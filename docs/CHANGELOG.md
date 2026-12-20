@@ -1,80 +1,107 @@
-# Journal des versions
+# Changelog
 
-[Retour à la documentation](README.md)
+[Documentation](README.md) · [English translations of historical commits](#historical-commit-messages)
 
-Les sections ci-dessous consolident les notes de livraison. Les options dans le code ou en chantier ne sont pas des gains de performance mesurés.
+## 0.7.1 Orbit — large world navigation
 
-## 0.7.1 — mémoire des grandes cartes
+- Explore a close-up view while keeping the full world available for rendering. The launcher anticipates camera rotation and temporarily hides sectors outside the view and orbit. Press **Esc** to restore the initial foreground.
+- On a 1,536 × 1,024 block map, median close-up performance increased from 9.07 to 18.51 FPS on the same file. Peak RAM dropped from 8.23 to 5.67 GiB. The full panorama reached 12.11 FPS. Large camera jumps can still take several seconds. See the [Windows benchmarks and limitations](export-071.md).
+- Reuse small textured rectangles in Geometry Nodes and select the Anvil reader count based on available memory.
+- Recover completed Rust mesh batches after interruption. Geonexis validates the grid and palette again, then Blender rebuilds the scene.
+- Save and reload up to 128 independent regions, each with its own output file. Import the MiEx `runRaytracingOptimiser` setting. Ray tracing partitions are optional.
+- Read four decoration slots from Java pot NBT and use the matching client textures.
 
-- Sur 1 536 × 1 024 blocs, 11,51 images/s et 8,35 Gio au pic médian sur trois ouvertures. [Comparaison détaillée](export-071.md). Fusion des plans décalés et des bandes UV sur les axes compatibles. Réutilisation des sous-ensembles de prototypes et ajustement des lots selon la RAM Windows.
-- Exceptions de fusion par texture et import partiel des clés MiEx `runOptimiser`, `runFaceOptimiser` et `noFaceOptimisation`.
-- Profil Navigation 8 × 8, regroupement des faces unitaires fréquentes par bloc et ouverture progressive des zones. Sur le 1 024² entier de la première série Navigation, 21,15 images/s en médiane sur trois ouvertures dans Blender 5.3.1.
-- Reprise facultative de la visibilité des secteurs terminés dans un dossier choisi. Sélection d’une région nommée dans les réglages JSON MiEx.
-- Estimation dans le panneau d’export, avec coût de la vue active et de la scène complète. Sélection compacte jusqu’à 6 144 chunks, sous réserve des limites de contenu.
-- Fusion des tuiles équivalentes et des feuilles découpées compatibles. Partage de rectangles avec UV répétées et suppression de l’indice de modèle après sélection dans Geometry Nodes.
-- Normales planes pour les faces Minecraft. Les faces de feuilles opposées pouvaient produire des taches noires avec le lissage par défaut. [Contrôles et comparaisons](export-071.md).
+### Earlier 0.7.1 builds
 
-## 0.7.0 — cartes de 4 096 chunks
+- Adaptive navigation reached 11.51 FPS and a median peak of 8.35 GiB across three openings of the 1,536 × 1,024 map. Merge offset planes and UV strips along compatible axes, reuse subsets of prototypes and adjust loading batches to available Windows RAM.
+- Add texture-specific merge exclusions and partial support for MiEx `runOptimiser`, `runFaceOptimiser` and `noFaceOptimisation`.
+- Introduce the 8 × 8 navigation profile, group frequent unit faces by block and load zones progressively. The original navigation build reached a median of 21.15 FPS over three openings of the full 1,024² map in Blender 5.3.1.
+- Save completed sector visibility in an optional work directory and select a named region from MiEx JSON settings.
+- Estimate active and full-scene costs before export. Support compact selections up to 6,144 chunks within content budgets.
+- Merge equivalent tiles and compatible cutout foliage. Share rectangles with repeating UVs and remove the model index after Geometry Nodes selects the instance.
+- Use flat shading to avoid black patches on opposing leaf faces. [Validation and comparisons](export-071.md).
 
-- Lectures Anvil concurrentes dans un ordre reproductible et compression sans perte des sections en mémoire. Les faces répétées qui restent après fusion peuvent partager leur modèle.
-- [Export et mesures Windows](export-070.md). Vue initiale facultative centrée sur les secteurs marqués, arrière-plan conservé au rendu. Progression par secteur et annulation avant publication. Les presets natifs enregistrent les deux nouvelles options.
-- Modèle statique de la statue de golem en cuivre assise avec les ressources du client Java, quand les packs ne fournissent pas déjà une géométrie.
+## 0.7.0 — maps of 4,096 chunks
 
-## 0.6.9 — grandes scènes Java texturées
+- Read Anvil chunks concurrently in deterministic order and compress sections losslessly in memory. Repeated faces can share a model after merging.
+- Start with marked sectors visible while keeping the background in renders. Track progress by sector and cancel before publishing. Native presets store the new options. [Windows results](export-070.md).
+- Build a static seated copper golem statue from Java client assets when a pack supplies no geometry.
 
-- Grille commune Rust, fusion avec répétition UV, bibliothèque de prototypes partagés et une seule session Blender par sélection. Conservation des faces inclinées et débordantes des packs.
-- Le mode compact produit un fichier autonome. L’ancien parcours par secteurs reste disponible. [Essais sous Windows et limites](export-069.md) · [Travail restant](feuille-de-route-java.md).
+## 0.6.9 — large textured Java scenes
 
-## 0.6.8 — sélection, filtrage et fichier Blender unique
+- Use a shared Rust grid, repeating UVs, a prototype library and one Blender session per selection. Preserve slanted and overhanging pack geometry.
+- Export a self-contained compact scene while retaining the tiled workflow. [Windows tests](export-069.md) · [Roadmap](feuille-de-route-java.md).
 
-- Contrôle par famille et identifiant, volumes au bloc, exclusion de secteurs sur la carte, cavités, blocs individuels, origine personnalisée et préréglages.
-- Modèles statiques Rust pour coffres et crânes de squelette, en conservant la priorité des modèles explicites des packs.
-- Assemblage automatique du mode .blend, mutualisation des images et des matériaux générés compatibles, compression sans perte et lecture de contrôle avant publication.
-- Occlusion conservatrice pour certaines surcharges de blocs, suppression des lancements de Blender pour les secteurs vidés par un filtre. [Essais Windows et limites](export-068.md).
+## 0.6.8 — selection, filtering and single-file export
 
-## 0.6.7 — carte native et navigation
+- Filter by family, identifier, block volume, sector and cavity. Select individual blocks, custom origins and presets.
+- Add static Rust models for chests and skeleton skulls while preserving explicit pack models.
+- Assemble Blender scenes automatically, share compatible images and generated materials, compress losslessly and verify the file before publication.
+- Use conservative occlusion for selected block overrides and skip Blender launches for empty filtered sectors. [Results](export-068.md).
 
-- Le lecteur Anvil est lié à la fenêtre Rust. Les tuiles et le zoom rapproché partagent un cache de surfaces limité par dimension.
-- Au zoom rapproché, les profils Équilibré et Détail lisent chaque colonne. Ajout du relief à quatre voisins, de la profondeur de l’eau, de teintes par biome et de couleurs de secours pour les matériaux teintés.
-- Nouvelle vue Altitude, survol en blocs, TP précis, échelle et commandes de cadrage. [Tests Windows et limites](carte-067.md).
-- La version de secours 0.6.5 reste installée à part. La candidate intermédiaire 0.6.6 a introduit la réouverture des lots de secteurs. La qualification de la 0.6.7 porte sur la carte.
+## 0.6.7 — native map navigation
 
-## 0.6.5 — profils de carte et secteurs parallèles
+- Connect the Anvil reader directly to the Rust window. Share a bounded surface cache per dimension across tiles and close zoom levels.
+- Read every column at close range in Balanced and Detail modes. Add four-neighbor relief, water depth, biome tints and fallback colors for tinted materials.
+- Add an elevation view, block coordinates on hover, precise teleport coordinates, scale and framing controls. [Windows tests](carte-067.md).
+- Keep 0.6.5 as a separate fallback. The intermediate 0.6.6 build added reopening of sector batches. The 0.6.7 tests focus on the map.
 
-- Profils d'aperçu 2D **Éco / Équilibré / Détail**. **Équilibré** est le défaut ; les profils ajustent le chargement, l'affinage et le cache de la carte, jamais les scènes Blender.
-- Export par secteurs : **1** traitement à la fois par défaut, **2** possibles selon les moyens de la machine ; pas de réduction de qualité. Aucun gain de durée chiffré sans mesure comparable.
-- La fenêtre Rust sépare maintenant son écran, ses tâches d'aperçu et le déclenchement de l'export. Le lanceur et le parcours utilisateur restent les mêmes.
+## 0.6.5 — map profiles and parallel sectors
 
-## 0.6.4 — couleurs des packs et grands exports texturés
+- Add Economy, Balanced and Detail profiles. Balanced is the default. Profiles affect 2D loading, refinement and caching only.
+- Process one sector at a time by default or two when resources allow. Scene quality stays unchanged. Comparable timing data was unavailable.
+- Separate UI, preview tasks and export dispatch in the Rust app while preserving the launcher and workflow.
 
-- L'aperçu garde le relief et emploie, si résolue, la couleur moyenne de la face supérieure du bloc dans le JAR et ses packs. Le survol indique le bloc. Ça ne dessine pas les pixels du motif sur toute la carte.
-- Sélection automatique d'un JAR client local seulement si `level.dat` fournit une version correspondante et si l'utilisateur n'a pas choisi manuellement sa base. Ordre des packs commun à la carte et à Blender.
-- Export Blender texturé des grandes zones par secteurs ; subdivision des secteurs trop denses, sans dégrader la résolution. Affichage Blender adapté à la taille, budgets et assemblage bornés.
-- Limites conservées : modèles spéciaux, raccords géométriques, LOD d'export et comparaison MiEx.
+## 0.6.4 — pack colors and large textured exports
 
-## 0.6.3 — biomes, carte haute définition et premier filtre de grottes
+- Use the average color of each resolved top face in the relief map. Hover to identify blocks. The map shows average colors rather than full texture patterns.
+- Select a local client JAR automatically only when its version matches `level.dat` and the user has not already chosen base assets. Share pack order between the map and Blender.
+- Split dense sectors while retaining resolution. Adapt viewport framing to scene size and bound assembly costs.
+- Outstanding work included special models, geometry seams, export LOD and MiEx comparisons.
 
-- Tuiles de vraie surface plus détaillées à l'échelle d'un monde, avec affinage progressif ; visu **Biomes** et identifiants lus dans la sauvegarde.
-- **Textures Minecraft** devient le choix Blender par défaut. **Sans textures** reste disponible pour la géométrie simple.
-- **Masquer les cavités fermées** en OBJ et Blender simple seulement, en préservant les entrées ouvertes. Aucun remplissage ni changement dans Minecraft.
+## 0.6.3 — biomes, detailed maps and cave filtering
 
-## 0.6.2 — préréglages de scène Blender
+- Refine surface tiles progressively at world scale. Display biome identifiers read from the save.
+- Make Minecraft textures the default in Blender and retain the basic untextured option.
+- Hide enclosed cavities in OBJ and basic Blender exports while preserving open entrances. Leave the Minecraft save unchanged.
 
-- **Terrain brut**, **Aperçu de jour** et **Plan isométrique**. Caméra et éclairage modifiables ; un seul jeu par scène assemblée. Pas de rendu automatique.
+## 0.6.2 — Blender scene presets
 
-## 0.6.1 — détail de carte, sélection et options d'export
+- Add raw terrain, daylight preview and isometric framing. Keep one editable camera and lighting setup per assembled scene. Rendering remains manual.
 
-- Aperçu de près à un pas de 4, puis 2, puis 1 bloc selon le zoom. Affinage sans faire disparaître l'image précédente ; grille adaptative.
-- TP X/Z, manipulation du cadre, marquage FG et rangements de premier/arrière-plan dans Blender ; import JSON MiEx partiel.
-- Fusion coplanaire configurable pour la géométrie simple uniquement.
+## 0.6.1 — map detail and export options
 
-## 0.6 et versions précédentes
+- Refine close previews from four to two to one block per sample while retaining the previous image. Adapt the grid to zoom.
+- Add X/Z navigation, selection editing, foreground marking, foreground and background organization in Blender and partial MiEx JSON import.
+- Make coplanar merging configurable for basic geometry.
 
-- **0.6** : relief échantillonné à partir des chunks stockés, aussi au dézoom, chargé par tuiles.
-- **0.5** : inventaire entier d'une sauvegarde Java, dimensions, vue monde, export Blender par secteurs et manifeste d'assemblage.
-- **0.4** : fenêtre native Rust, navigation et choix des packs ; découpe verticale pour l'export.
-- **0.3** : première sortie Blender texturée avec modèles et images de packs Java.
-- **0.2** : ouverture du monde, sélection et création d'un fichier Blender depuis le prototype.
-- **0.1** : moteur Rust Anvil → OBJ, culling et fusion greedy du terrain simple.
+## 0.6 and earlier
 
-Pour les conditions d'usage, voir le [guide utilisateur](utilisation.md) et le [guide Blender](export-blender.md). Pour les fonctions de MiEx non couvertes, voir [l'audit de parité](parite-miex.md).
+- **0.6** — Sample terrain from stored chunks, including at distant zoom levels, and load it in tiles.
+- **0.5** — Index a Java save, list dimensions, display the world map and export Blender sectors with an assembly manifest.
+- **0.4** — Introduce the native Rust window, navigation, pack selection and vertical cropping.
+- **0.3** — Export the first textured Blender scenes using Java pack models and images.
+- **0.2** — Open a world, select an area and create a Blender file from the prototype.
+- **0.1** — Export Anvil terrain to OBJ in Rust with face culling and greedy meshing.
+
+[User guide](utilisation.md) · [Blender guide](export-blender.md) · [MiEx feature comparison](parite-miex.md)
+
+## Historical commit messages
+
+These English translations link to the original French commits. Their identifiers and history are unchanged.
+
+### [ac571d5](https://github.com/TsumunDev/Geonexis-/commit/ac571d5bda3185b4147a2606ac4f304ebce0ac64) — perf: speed up exploration and resume sector processing in 0.7.1
+
+Prepare sectors around the view and share repeated rectangles. Adjust the reader count to available RAM and resume validated mesh generation.
+
+Add region batches, ray tracing partitions and Java pot patterns. Document the measurements and their limitations.
+
+### [bd840c0](https://github.com/TsumunDev/Geonexis-/commit/bd840c0aebc0b94b1b6cbae5c20df29b0d2cf0cb) — perf: optimize large map navigation in Geonexis 0.7.1
+
+Merge planes and UV strips along compatible axes. Reduce the number of instance points and adapt loading to available RAM. Integrate visibility recovery, MiEx settings and Blender measurements.
+
+### [65faa4d](https://github.com/TsumunDev/Geonexis-/commit/65faa4dd6e1700537cdfe194ef1e5747b446c9ab) — feat: release Geonexis 0.7.0 and its Java roadmap
+
+Combine the Rust engine, native window and Blender bridge to export textured selections as self-contained scenes.
+
+Document the Windows build, measurements and full-view limitations. Prepare the handoff for work on memory and export cost, including validation criteria for future versions.

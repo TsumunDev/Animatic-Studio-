@@ -1,31 +1,58 @@
-# Mesurer un export
+# Benchmarking Geonexis
 
-Pour le flux Blender actuel, voir [le protocole 0.7.1](../docs/export-071.md), [les résultats](qa-0.7.1/) et [la comparaison MiEx](../docs/export-069.md). Les mondes, anciens binaires et scènes mentionnés dans les rapports restent locaux. Les instructions ci-dessous concernent le banc OBJ historique.
+See the [0.7.1 protocol](../docs/export-071.md), [recorded results](qa-0.7.1/) and [MiEx comparison](../docs/export-069.md). Worlds, older binaries and benchmark scenes remain local.
 
-## Navigation Blender
+## Blender navigation
 
-[Protocole détaillé](../docs/export-071.md) et [relevés adaptatifs](qa-0.7.1/adaptive/). Sous PowerShell 7, `viewport-windows.ps1` accepte `initial`, `steps`, `full-steps`, `all-tiles`, `progressive` et `progressive-close`. Ce dernier mesure la vue rapprochée au centre, distance 160, hauteur de visée Y 80. Les zones restent actives. `-Backend` permet de choisir `auto`, `opengl` ou `vulkan`. Le rapport donne le moteur graphique effectivement utilisé. Utiliser uniquement des scènes locales de confiance et un nouveau nom de rapport. La garde de 9 200 Mio surveille le processus de test. Chaque essai doit indiquer son plafond et les éventuels arrêts. Le champ `open_first_draw_s` de `progressive` attend la vue entière. Pour `full-steps`, le temps des étapes suivantes part du changement de visibilité. `compact_surface.py -- --group-8` compare les grilles 2 et 8 en regroupant les secteurs spatialement.
+Use PowerShell 7 and [viewport-windows.ps1](viewport-windows.ps1) with a trusted local scene and a new report filename. See the [Orbit results](qa-0.7.1/orbit/) and [adaptive results](qa-0.7.1/adaptive/).
 
-## Banc OBJ
+```powershell
+./benchmarks/viewport-windows.ps1 -Blender $blender -Scene $scene -Report $report -Mode progressive -Backend auto
+```
 
-Python 3.9+ (standard, sans `-O`). À la racine du projet, **compiler en release**. Générer d’abord la carte synthétique dans un nouveau dossier avec `python3 fixtures/generate_demo.py demo-world`. Remplacer ci-dessous `chemin/region` par `demo-world` ou son dossier de régions et choisir des noms de sortie libres. Sous Windows, utiliser `python` et `target/release/geonexis.exe`. Les coordonnées sont des **chunks** et les bornes sont inclusives.
+| Mode | Measurement |
+|---|---|
+| `initial` | Saved opening view |
+| `steps`, `full-steps` | Staged visibility changes. Each subsequent stage starts when visibility changes. |
+| `all-tiles` | All tiles enabled at once |
+| `progressive` | Full view after progressive loading. `open_first_draw_s` includes the wait for all zones. |
+| `progressive-close` | Close-up centered at distance 160 and target Y 80 with all zones active |
+| `follow` | Close-range exploration with visibility checks |
+| `travel` | Camera jumps and restoration of visibility on saving a temporary copy |
+
+Choose `auto`, `opengl` or `vulkan`. The report identifies the actual backend. The default process memory guard is 9,200 MiB. Record the limit and any early stops for each run. Use `compact_surface.py -- --group-8` to compare 2- and 8-chunk grids by grouping sectors spatially.
+
+## Legacy OBJ benchmark
+
+Use Python 3.9 or later with assertions enabled. From the repository root, build in release mode. Generate a synthetic world in a new directory. You can substitute a world or region directory for `demo-world` in the export commands. Use new output names. On Windows, use `python` and `target/release/geonexis.exe`. Coordinates are inclusive chunk bounds.
 
 ```sh
 cargo build --release --locked
-python3 benchmarks/run.py target/release/geonexis chemin/region -1 -1 0 0 --warmups 1 --runs 5 --exact-surface --label demo --output mesure.json
-target/release/geonexis export chemin/region demo.obj -1 -1 0 0 --greedy
+python3 fixtures/generate_demo.py demo-world
+python3 benchmarks/run.py target/release/geonexis demo-world -1 -1 0 0 --warmups 1 --runs 5 --exact-surface --label demo --output results.json
+target/release/geonexis export demo-world demo.obj -1 -1 0 0 --greedy
 python3 benchmarks/inspect_obj.py demo.obj --exact-surface
 blender -b --factory-startup --python-exit-code 1 -P benchmarks/blender_smoke.py -- demo.obj --report import-blender.json
 ```
 
-- **Mesure** : lancement d’un processus natif par essai, cache système non purgé, modes cull/greedy alternés en ordre inverse, médiane et valeurs brutes. Écriture sur le volume temporaire, avec la synchronisation finale du fichier (`sync_all`) demandée par la CLI. Les lectures et contrôles Python après l’export ne sont pas chronométrés et ne comptent pas dans la RAM du binaire. Un extrait du journal CLI est gardé. Fermer Blender et les logiciels lourds pendant le bench et relever l’OS, le CPU, le disque, la RAM, le profil Cargo et la version du compilateur avant une comparaison matérielle.
-- **Mémoire** : pic résident OS du processus exporteur, pas usage de VRAM, pas allocations Rust. Linux : valeur `VmHWM` lue dans `/proc/self/status` par l’exporteur après export ; macOS : `wait4` par enfant ; Windows CPython : PeakWorkingSetSize ; sinon `null`. Sous Unix, le champ auxiliaire `subprocess_wait_peak_bytes` issu de `wait4` peut aussi refléter le lanceur avant exec ; ce n’est pas le chiffre retenu sous Linux. Ne pas substituer une estimation d’allocations manquante par zéro.
-- **Géométrie** : le contrôleur vérifie les indices, rectangles non dégénérés, bornes, surfaces par matériau/axe/sens, identité binaire entre répétitions d’un même mode. Sur petite sélection, `--exact-surface` compare le condensat des **cellules de surface orientées**, avec position et matériau, indépendamment du découpage ; au-delà de 250 000 faces unitaires il s’arrête exprès. Sans l’option, les totaux de surface sont comparés, pas l’ensemble exact. Le contrôleur Python conserve les sommets en mémoire (et les cellules en mode exact) : privilégier les petits extraits pour la QA.
-- **Blender** : contrôle réellement l’import via `bpy`, le nombre de maillages et de quads, les bornes, les normales axiales, l’aire et l’ombrage plat. Il ne valide ni textures, ni fidélité artistique, ni performances d’animation. En sortie OBJ, une unité vaut un bloc, Y monte et l’origine par défaut est mondiale. Avec Forward −Z / Up Y, Blender utilise (x, −z, y). Au-delà d’environ 2²⁴ unités, les coordonnées flottantes dans Blender ne distinguent plus tous les blocs : employer l’option CLI `--local-origin` pour soustraire l’ancre X/Z de la sélection ; l’OBJ retient le décalage d’origine dans ses commentaires.
-- **Pour une comparaison MiEx** : copie figée du même monde, mêmes bornes, même géométrie (eau, transparence, formes, cavités, textures, LOD), profil de compilation et puissance identiques, versions et matériel consignés. Mesurer aussi taille totale (assets inclus), nombre de triangles *après* import, nombre d’objets et matériaux, durée d’import, RAM Blender, contrôle visuel au même cadrage. La fixture est un test fonctionnel, **pas** un chiffre de vitesse pour une carte 2 500 × 2 500. Geonexis v0 n’a ni textures ni parité de rendu ; ne pas publier de « plus rapide que MiEx » à partir de ces chiffres.
+### Timing and memory
 
-## Choix de format
+Each trial starts a native process. The system cache stays warm. The benchmark alternates the order of culling and greedy modes, reports raw values and medians and retains a CLI log excerpt. Timings include writing to the temporary volume and the final `sync_all`. Subsequent Python reads and checks are outside the timed interval and exporter memory measurements. Close Blender and other demanding programs. Record the OS, CPU, storage, RAM, Cargo profile and compiler version.
 
-- **OBJ maintenant** : écrit les sommets et les quads avec des indices absolus à partir de 1. Pas d’index global en mémoire : les sommets sont réutilisés au sein d’une section, pas nécessairement entre sections. Un seul objet en ombrage plat ; les changements de matériaux sont des commentaires d’identifiants, pas des matériaux Blender. L’ASCII est facile à examiner, moins adapté aux très grosses scènes. [Manuel Wavefront de Blender](https://docs.blender.org/manual/en/4.2/files/import_export/obj.html) ; [paramètres de l’importeur officiel](https://docs.blender.org/api/latest/bpy.ops.wm.html#bpy.ops.wm.obj_import).
-- **GLB ensuite** : le standard prévoit géométrie indexée, primitives, matériaux PBR et textures, et empaquete un JSON et des données binaires. Les quads de surface devront être triangulés. Les longueurs et plages de tampons imposent de préparer les métadonnées ; préférer des tuiles en fichiers distincts à un seul fichier géant (en-tête GLB avec longueur totale sur 32 bits). Recommandation, non implémentée. [Spécification Khronos glTF 2.0, géométrie et conteneur](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html).
-- **USD pour le plateau** : références, couches et composition permettent par exemple de réutiliser le décor dans plusieurs plans et d’y superposer un éclairage par épisode sans modifier le terrain. Budget d’intégration/QA supérieur ; tester les variantes et la lecture dans la version de Blender du studio avant de s’engager. Pas d’export USD livré. [Introduction OpenUSD](https://openusd.org/release/intro.html).
+Peak resident memory covers the exporter process. VRAM and individual Rust allocations are outside this metric. Linux uses `VmHWM` from `/proc/self/status` after export, macOS uses per-child `wait4` and Windows CPython uses `PeakWorkingSetSize`. Unsupported readings remain `null`. On Unix, `subprocess_wait_peak_bytes` can include launcher memory before exec. Linux uses the exporter’s own reading. Keep missing values distinct from zero.
+
+### Geometry and Blender checks
+
+The inspector checks indices, nondegenerate rectangles, bounds, surface totals by material, axis and direction, and byte identity across runs of the same mode. For small selections, `--exact-surface` compares oriented unit surface cells by position and material independently of tessellation. It stops above 250,000 unit faces. Without this option, only surface totals are compared. The Python inspector retains vertices and, in exact mode, cells in memory.
+
+The Blender smoke test imports through `bpy` and checks meshes, quads, bounds, axis-aligned normals, area and flat shading. It does not evaluate textures, artistic fidelity or animation performance. OBJ uses one unit per block, Y up and world coordinates by default. With Forward −Z and Up Y, Blender uses (x, −z, y). Beyond approximately 2²⁴ units, floating-point positions can no longer distinguish every block. Use `--local-origin` to subtract the selection’s X/Z anchor. OBJ comments record the offset.
+
+### Comparing against MiEx
+
+Use a frozen copy of the same world, matching bounds, water, transparency, shapes, cavities, textures and LOD. Record software versions, hardware, build profile and power settings. Measure total size including assets, triangles after import, object and material counts, import time and Blender RAM. Compare images at the same camera position. The synthetic fixture tests functionality. It cannot establish performance on a 2,500 × 2,500 map or visual parity with MiEx.
+
+## Format trade-offs
+
+- **OBJ** uses one-based absolute vertex and quad indices. Vertices are shared within sections without a global in-memory index. The flat-shaded object records material identifiers in comments. ASCII is easy to inspect and costly for very large scenes. See the [Blender OBJ manual](https://docs.blender.org/manual/en/4.2/files/import_export/obj.html) and [import settings](https://docs.blender.org/api/latest/bpy.ops.wm.html#bpy.ops.wm.obj_import).
+- **GLB** is a proposed format. It packages JSON and binary buffers for indexed geometry, primitives, PBR materials and textures. Quads require triangulation. Prepare metadata for buffer lengths and ranges. Separate tiles avoid the 32-bit total length limit in the GLB header. See the [Khronos glTF 2.0 specification](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html).
+- **USD** is a potential production workflow. References, layers and composition could reuse terrain across shots and add episode lighting separately. Test variants and Blender compatibility before committing to the integration and validation cost. Geonexis does not ship a USD exporter. See the [OpenUSD introduction](https://openusd.org/release/intro.html).

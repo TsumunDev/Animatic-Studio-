@@ -1,19 +1,17 @@
-# Geonexis • Documentation
+# Geonexis documentation
 
-Geonexis Studio ouvre une sauvegarde Minecraft Java, la parcourt en carte 2D et exporte une sélection vers Blender. L'interface et le lecteur sont en Rust ; la création des scènes Blender utilise son API Python.
+Start with the [Windows build and first export](../README.md). Open a closed copy of your Minecraft Java world and try a small textured selection before exporting a large scene.
 
-| Je veux… | Point de départ |
-| --- | --- |
-| Reprendre le développement ou planifier une mise à jour | [Handoff 0.7.1](HANDOFF.md) · [Roadmap par version](feuille-de-route-java.md) |
-| Lancer Geonexis, ouvrir une carte ou régler l'aperçu | [Installation et utilisation](utilisation.md) |
-| Exporter des textures, des secteurs ou un plan NewWorld | [Export Blender et dépannage](export-blender.md) |
-| Compiler, trouver le code ou reproduire un test | [Architecture pratique et contrôle qualité](architecture-pratique.md) |
-| Exporter une grande sélection Java dans un fichier autonome | [Navigation et reprise](utilisation.md#export-071) · [Mode compact et mesures 0.7.1](export-071.md) · [Comparaison MiEx](export-069.md) · [Feuille de route Java](feuille-de-route-java.md) |
-| Retirer des blocs ou des secteurs, choisir une origine et créer un seul fichier | [Export 0.6.8 et mesures](export-068.md) |
-| Vérifier le détail et la vitesse de la carte | [Carte 0.6.7 et banc Windows](carte-067.md) |
-| Voir ce qui a changé | [Journal des versions](CHANGELOG.md) |
-| Comparer aux commandes et réglages MiEx | [Audit de parité avec sources épinglées](parite-miex.md) |
+| Task | Guide |
+|---|---|
+| Install the app and navigate the map | [Native app](../native/README.md) · [Detailed user guide](utilisation.md) |
+| Export textures, sectors or a NewWorld shot | [Blender export and troubleshooting](export-blender.md) |
+| Export a large area to one file | [Navigation and recovery](utilisation.md#export-071) · [Compact export measurements](export-071.md) |
+| Filter blocks, exclude sectors or set an origin | [0.6.8 export tests](export-068.md) |
+| Benchmark viewport performance and memory | [Benchmark guide](../benchmarks/README.md) · [0.6.7 map tests](carte-067.md) |
+| Compare Geonexis with MiEx | [Feature coverage and source references](parite-miex.md) · [512 × 512 test](export-069.md) |
+| Build, locate code or reproduce tests | [Architecture and quality checks](architecture-pratique.md) |
+| Continue development | [0.7.1 handoff](HANDOFF.md) · [Java roadmap](feuille-de-route-java.md) |
+| Review releases and translated commit messages | [Changelog](CHANGELOG.md) |
 
-Depuis une copie des sources, suis [la construction Windows](../README.md). Une fois l’application installée, commence par **Lancer-Geonexis.cmd**, puis ouvre une copie fermée de ton monde. Pour un premier essai, exporte une petite sélection texturée, puis passe aux secteurs pour un plan étendu.
-
-L'application lit les sauvegardes ; elle ne les modifie pas. Les anciens guides et preuves servent d'archives : pour savoir ce qui fonctionne maintenant, utilise les guides de ce dossier.
+Geonexis reads saves without modifying them. Historical reports describe their tested builds. Some detailed guides and reports are still in French.

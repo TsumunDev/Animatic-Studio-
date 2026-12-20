@@ -1,19 +1,25 @@
-# Geonexis · Studio natif
+# Geonexis native app
 
-Interface Rust de Geonexis 0.7.0, construite avec eframe et egui. La carte et la navigation utilisent la bibliothèque Rust locale. Les exports lancent le moteur et, pour les scènes Blender, le pont de la même distribution. Voir [la construction Windows](../README.md) et [le guide de reprise](../docs/HANDOFF.md).
+The 0.7.1 desktop app uses Rust, eframe and egui. Map navigation calls the local Rust library. Exports use the engine and Blender bridge from the same distribution. See the [Windows build instructions](../README.md) and [development handoff](../docs/HANDOFF.md).
 
-## Démarrer
+## Start the app
 
-`cargo run --release -- --geonexis CHEMIN_MOTEUR --world DOSSIER_MONDE`
+From the `native` directory, replace the placeholders with local paths.
 
-Windows : `geonexis-native.exe` peut être placé à côté du moteur. Appeler avec `--blender EXE --python EXE --pipeline studio/pipeline.py` si la détection ne trouve pas les exécutables. La fenêtre « Outils » permet également d’indiquer leurs chemins. Le mode OBJ ne nécessite ni Blender ni Python.
+```sh
+cargo run --release -- --geonexis ENGINE_PATH --world WORLD_DIRECTORY
+```
 
-- **Monde :** sélectionner la racine d’une sauvegarde Java ou un dossier de régions. Lecture seule.
-- **Cadrage :** glisser gauche pour tracer une sélection inclusive ; glisser droit pour déplacer la carte ; molette ou +/− pour zoomer. « Aller à X Z » prend des coordonnées de blocs, y compris négatives. « Bornes » prend les quatre coordonnées de chunks.
-- **Ressources :** choisir le JAR client local ou le dossier d’assets puis ajouter éventuellement des packs ZIP/dossiers. Le pack le plus haut est prioritaire. La base ne peut pas écraser un pack.
-- **Exports** — OBJ, Blender simple, texturé compact ou par secteurs. Le mode compact accepte jusqu’à 4 096 chunks sous réserve des [budgets de scène](../docs/export-070.md). Le seuil de huit chunks texturés concerne le routage classique. Aucun fichier existant n’est remplacé.
-- **Carte** — relief, biomes, altitude et couleurs de packs selon les ressources. La qualité de carte ne modifie pas le détail 3D. La découpe Y est facultative.
+On Windows, you can place `geonexis-native.exe` next to the engine. If detection fails, set paths in **Outils** (Tools) or pass `--blender EXE --python EXE --pipeline studio/pipeline.py` with the appropriate paths. OBJ export needs only the engine.
 
-## Validation
+## Use the map
 
-Tests Rust : `cargo test --locked`. Pour un test réel de la fenêtre sur un poste graphique, fixer `GEONEXIS_NATIVE_SMOKE_WORLD` à un monde de test et `GEONEXIS_NATIVE_SMOKE_REPORT` vers un fichier JSON qui n’existe pas. Le programme charge la carte au démarrage, écrit le comptage des échantillons après le premier aperçu valide et ferme la fenêtre. Un échec ou un délai dépassé est indiqué dans le rapport. Utiliser un monde dont l’aperçu contient des surfaces.
+- **Monde** (World) opens a Java save or region folder in read-only mode.
+- Drag with the left button to select an inclusive area. Drag with the right button to pan. Zoom with the wheel or +/−. **Aller à X Z** accepts block coordinates, including negative values. **Bornes** takes four chunk coordinates.
+- Select a local client JAR or assets directory, then add resource packs as ZIP files or folders. Higher packs take precedence over lower packs and the base assets.
+- Choose OBJ, basic Blender, compact textured Blender or tiled export. Compact mode accepts up to 6,144 chunks within the [scene budgets](../docs/export-071.md). The eight-chunk threshold applies to classic textured export. Existing outputs are protected.
+- Map views include relief, biomes, elevation and resource pack colors. Preview quality is independent of 3D detail. Vertical cropping is optional.
+
+## Test the app
+
+Run `cargo test --locked`. To test the actual window on a graphical desktop, set `GEONEXIS_NATIVE_SMOKE_WORLD` to a test world with visible terrain and `GEONEXIS_NATIVE_SMOKE_REPORT` to a new JSON path. The app loads the map, records sample counts after the first valid preview and closes the window. The report also records failures and timeouts.
