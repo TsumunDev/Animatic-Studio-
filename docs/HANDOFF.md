@@ -4,7 +4,19 @@
 
 ## Reprise actuelle
 
-La distribution Windows reconstruite est `releases/0.7.1-adaptive/`. Le lanceur racine la sélectionne. Les paquets Cargo conservent leurs numéros internes et les distributions précédentes restent séparées. Aucun monde, JAR, asset ou binaire à versionner. Toujours donner à MiEx une copie jetable du monde.
+La distribution Windows active est `releases/0.7.1-orbit/`. Utiliser **Explorer de près…** sur `bench071d/entire.blend` pour naviguer, ou **Ouvrir toute la carte par zones…** pour comparer les 96 secteurs actifs. Le fichier 1 024² est `bench071d/pair.blend`. Garder les anciennes distributions intactes. Voir le [guide des commandes](utilisation.md#export-071).
+
+Banc Windows 11 / Blender 5.3.1. Sur le même fichier 1 536 × 1 024, comparer `follow` à `progressive-close` pour le cadre proche et `progressive` pour le panorama. Médianes respectives de 18,51, 9,07 et 12,11 images/s. Le trajet `travel` retrouve 57 secteurs au retour et le premier plan à la sauvegarde sur copie. Le saut le plus lent prend 2,99 s. Sur 1 024², le panorama est à 19,26 images/s pour 5,44 Gio, contre 20,01 et 5,46 sur le témoin adaptatif remesuré. La cible historique de 21,15 reste ouverte. Les mesures de la série 512² sont des passages uniques. [Protocole, écarts et suite](export-071.md).
+
+Sur les six régions, `compact_surface.py` donne 96 secteurs et 47 440 392 surfaces sans écart entre le témoin Orbit avec pots et le regroupement final. Sur 512², 8 138 893 surfaces correspondent au témoin adaptatif. Le lot sur deux cadres superposés produit deux fichiers et les 2 388 857 surfaces du 256² correspondent avec et sans partitionnement. Après annulation, 5 secteurs sur 16 sont réutilisés et le contrôle de surface à neuf passe. Avec une autre origine, aucun secteur réutilisé. Aucun essai de saturation du disque ou de coupure électrique. La prochaine passe doit cibler le coût de réactivation après translation, les pics sur les petites cartes graphiques et la fidélité des pots orientés avec pack.
+
+Les boîtes par secteur sont calculées dans `Builder.extent`, y compris les prototypes. Contrôler leur portée dans `benchmarks/compact_validate.py`. L’opérateur de vue mesure le champ, prépare une orbite et rétablit l’état au retour à l’édition. Le lanceur est compilé avec le script. Reconstruire le frontal après toute retouche. Les palettes locales, le regroupement Blender après réalisation et les lots Rust de 700 000 entrées n’ont pas apporté de gain stable. Conserver les valeurs de référence du rapport pour les prochains essais. Sur le grand cadre, vérifier les motifs des pots en plus du décompte des faces.
+
+Le journal gx2 de `checkpoint.rs` et `replay.rs` remplace la reprise de visibilité. Conserver le contrôle d’annulation, de changement d’origine et de comparaison à neuf. Les lots de régions passent par `native/src/studio/regions.rs`, la coupe spatiale optionnelle par `rays.rs` et les pots par `world/pots.rs` et `special/pot.rs`. La pile de packs et le monde se choisissent au lancement du lot. Ne pas redistribuer les ressources de test.
+
+## Archive de la série adaptative
+
+La distribution Windows reconstruite est `releases/0.7.1-adaptive/`. Le lanceur de cette série la sélectionnait. Les paquets Cargo conservent leurs numéros internes et les distributions précédentes restent séparées. Aucun monde, JAR, asset ou binaire à versionner. Toujours donner à MiEx une copie jetable du monde.
 
 Pour essayer directement le 1 024², utiliser **Ouvrir toute la carte par zones…** avec le fichier local `bench071c/wide.blend` du répertoire d’essais Geonexis. Pour les six régions, `bench071c/tuned.blend`. Les fichiers s’ouvrent directement sur quatre secteurs. Le lanceur attend plusieurs dessins et interroge la RAM libre avant chaque ajout sous Windows. Il peut interrompre les ajouts pour préserver une marge prévisionnelle de 3 Gio. Les zones restent actives au rendu. **Échap** arrête la progression. [Recette et limites](utilisation.md#export-071).
 
@@ -18,7 +30,7 @@ Pour la fusion, suivre `Palette.model`, `Face::repeat_axes`, `rectangles` et `Bu
 
 La [qualification de la première reprise](../benchmarks/qa-0.7.1/navigation/tests.txt) inclut une annulation, un essai d’origine différente et la reprise de 5 secteurs sur 16 avec comparaison à neuf. Le journal réutilise la visibilité seule. Choix d’une région MiEx parmi plusieurs et lecture du conteneur `settings` couverts par les tests Rust. Le parcours de clics, Échap en cours de chargement, l’interruption brutale et le comportement avec d’autres pilotes restent à qualifier.
 
-Pour la suite, isoler d’abord le coût des familles dans les 24 zones avec un autre terrain et un pack. Mesurer les appels de dessin et les pics lors du passage en aperçu de matériaux. Calibrer les estimations de coût par zone sur une autre machine et compléter le suivi de la mémoire GPU partagée. Traiter les 159 faces de substitution de `minecraft:decorated_pot`. Voir les [écarts MiEx à reprendre](parite-miex.md) et les priorités J07, J13, J14, J18, J23, J29 et J35.
+Pour la suite, isoler d’abord le coût des familles dans les 24 zones avec un autre terrain et un pack. Mesurer les appels de dessin et les pics lors du passage en aperçu de matériaux. Calibrer les estimations de coût par zone sur une autre machine et compléter le suivi de la mémoire GPU partagée. Les 159 faces de substitution de `minecraft:decorated_pot` ont été traitées dans Orbit. Voir les [écarts MiEx à reprendre](parite-miex.md) et les priorités J07, J13, J14, J18, J23, J29 et J35.
 
 ## Repères du code
 

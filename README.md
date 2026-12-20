@@ -14,7 +14,7 @@ Sur une copie neuve, utilise Rust stable avec Cargo, une chaîne de compilation 
 .\build-windows.ps1
 ```
 
-Le [script](build-windows.ps1) compile les deux projets avec leurs fichiers de verrouillage, réunit le moteur, la fenêtre et le pont dans `releases/0.7.1-adaptive/` et refuse de remplacer une installation. Double-clique ensuite sur [Lancer-Geonexis.cmd](Lancer-Geonexis.cmd) ou sur `releases/0.7.1-adaptive/bin/geonexis-native.exe`. Pour compiler sans le script, voir [le guide technique](docs/architecture-pratique.md).
+Le [script](build-windows.ps1) compile les deux projets avec leurs fichiers de verrouillage, réunit le moteur, la fenêtre et le pont dans `releases/0.7.1-orbit/` et refuse de remplacer une installation. Double-clique ensuite sur [Lancer-Geonexis.cmd](Lancer-Geonexis.cmd) ou sur `releases/0.7.1-orbit/bin/geonexis-native.exe`. Pour compiler sans le script, voir [le guide technique](docs/architecture-pratique.md).
 
 ## Exporter une carte texturée
 
@@ -23,13 +23,15 @@ Le [script](build-windows.ps1) compile les deux projets avec leurs fichiers de v
 3. Choisis **Blender (.blend)** puis **Textures Minecraft** et laisse la scène compacte active. Pour les grandes cartes, clique sur **Navigation 8 × 8** puis **Préparer l’ouverture progressive**. Le premier plan marqué est conservé ou le centre est choisi si rien n’est marqué.
 4. Consulte **Estimation avant export**, en particulier la RAM de la vue entière. Clique sur **Exporter…** et donne un nom neuf hors de la sauvegarde. Dans Blender, **Échap** arrête l’ajout de zones. Pour reprendre la navigation sur le fichier d’origine, utilise **Ouvrir toute la carte par zones…** dans Geonexis. Un double-clic direct sur le fichier garde la visibilité enregistrée.
 
+Pour un export récent avec premier plan, **Explorer de près…** limite le travail des Geometry Nodes aux secteurs autour du champ de vision. **Échap** restaure le premier plan. Le [guide](docs/utilisation.md#export-071) détaille les régions indépendantes, le partitionnement pour les rayons et la reprise de géométrie.
+
 ## Résultats et limites
 
-La 0.7.1 adaptative atteint **11,51 images/s** sur 1 536 × 1 024 blocs avec les 24 zones visibles ensemble, contre 6,87 dans la série témoin. Le pic RAM de Blender passe de 10,00 à 8,35 Gio. Le fichier passe de 160,8 à 176,4 Mo. Le contrôle des 47 439 741 surfaces retrouve les 96 secteurs sans écart à la précision du banc. Le panorama reste saccadé sur la RTX 2050 du banc. Ces mesures concernent Windows, Blender 5.3.1 et la vue solide texturée sous Vulkan. Aucun LOD automatique.
+Sur **1 536 × 1 024**, Orbit atteint **18,51 images/s** en rotation rapprochée avec **Explorer de près…**, contre **9,07** au même endroit avec tous les secteurs actifs. Le pic RAM médian descend de 8,23 à 5,67 Gio. Les 96 secteurs restent dans le fichier. L’exploration masque temporairement ceux qui sont hors champ et hors de l’orbite préparée. Un grand déplacement peut encore prendre plusieurs secondes. Le panorama intégral atteint **12,11 images/s**. Voir les [mesures Windows et les limites](docs/export-071.md) sous Blender 5.3.1 avec une RTX 2050.
 
 Le volet **Fusion par texture** permet de conserver des surfaces unitaires sur des textures précises. [Réglages et import MiEx](docs/utilisation.md#export-071).
 
-La limite compacte est de **6 144 chunks**. Les budgets de faces, de sections et de positions peuvent arrêter un export plus petit. Les fluides, les biomes, certains blocs spéciaux et les animations restent incomplets. La zone élargie contient notamment des pots décorés de substitution.
+La limite compacte est de **6 144 chunks**. Les budgets de faces, de sections et de positions peuvent arrêter un export plus petit. Les fluides, les biomes, certains blocs spéciaux et les animations restent incomplets. Les pots décorés utilisent désormais les textures du client et les quatre motifs NBT reconnus.
 
 ## Pour aller plus loin
 

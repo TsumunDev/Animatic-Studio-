@@ -2,9 +2,94 @@
 
 [Reprise](HANDOFF.md) · [Référence 0.7.0](export-070.md) · [Feuille de route](feuille-de-route-java.md)
 
+## 0.7.1 Orbit · exploration et secteurs réutilisables
+
+[Utilisation](utilisation.md#export-071) · [Relevés de vue](../benchmarks/qa-0.7.1/orbit/viewport.json) · [Exports](../benchmarks/qa-0.7.1/orbit/exports.json) · [Réouvertures](../benchmarks/qa-0.7.1/orbit/reopen.json) · [Tests](../benchmarks/qa-0.7.1/orbit/tests.txt)
+
+### Vue rapprochée et panorama
+
+Windows 11, Blender 5.3.1, RTX 2050 de 4 Gio, Vulkan, vue solide texturée 1 048 × 683. Même Overworld Java 26.3, client de même version, sans pack supplémentaire. Hauteur −64 à 319, aucun filtre ni LOD. Le 1 536 × 1 024 couvre six régions et 6 144 chunks. Le banc compte 30 intervalles après amorçage sur 35 dessins. Chaque colonne donne la médiane de trois ouvertures séparées. La RAM est le maximum résident Windows du processus Blender. Le GPU est échantillonné par processus, les deux maxima ne sont pas forcément simultanés.
+
+| Sélection et série | Images/s | p95, ms | Premier dessin mesuré, s | Pic RAM, Gio | GPU dédié / partagé, Gio |
+|---|---:|---:|---:|---:|---:|
+| 1 536 × 1 024, proche, 96 secteurs actifs (`full`) | 9,07 | 133,31 | 23,21 | 8,23 | 3,74 / 0,74 |
+| Même fichier et cadre, **Explorer de près…** (`fly`) | **18,51** | **61,71** | 17,80 | **5,67** | **3,05 / 0,15** |
+| 1 536 × 1 024, panorama intégral (`far`) | 12,11 | 97,19 | 25,09 | 8,24 | 3,72 / 0,70 |
+| 1 024², panorama adaptatif remesuré (`base`) | 20,01 | 57,11 | 14,94 | 5,46 | 3,28 / 0,15 |
+| 1 024², panorama Orbit (`pairFinal`) | 19,26 | 59,83 | 15,24 | 5,44 | 3,31 / 0,15 |
+
+La rotation proche vise Y 80 à distance 160. **Explorer de près…** conserve dans la vue 17 760 036 des 28 222 698 quads pendant cette rotation. Ce gain vient principalement de la désactivation temporaire des secteurs hors champ. Les données restent dans le fichier, le rendu reste complet. Sur 105 dessins, le contrôle des huit coins de chaque boîte masquée n’a trouvé aucun secteur susceptible de couper le cadre. Le contrôle séparé des 96 secteurs rouverts vérifie les boîtes sur la géométrie évaluée. La valeur de 18,51 images/s ne s’applique ni à la vue entière ni aux translations rapides.
+
+[Trajet avec sauts et sauvegarde sur copie](../benchmarks/qa-0.7.1/orbit/travel.json). Au centre, au nord-ouest, au sud-est et au retour, le nombre de secteurs actifs est de 57, 31, 30 et 57. Le contrôle après déplacement aboutit en 0,30, 1,11, 2,33 et 2,99 s, vérification à partir de 0,25 s. Il porte sur la visibilité stabilisée. Des pauses ou des trous temporaires sont possibles pendant un saut. Après enregistrement sur copie, les zones retrouvent la visibilité initiale et le chemin de la scène ouverte reste inchangé.
+
+La première variante qui changeait les secteurs à chaque rotation (`followB`) chutait à 7,48 images/s et 601 ms de p95. Le lanceur prépare désormais 24 angles autour du pivot, avec une marge de 25 % et un contrôle du champ courant. Une activation simultanée de cette orbite (`near1` à `near3`) donnait 19,10 images/s mais 3,81 / 1,55 Gio côté GPU. L’activation progressive retenue réduit ce pic. Les autres variantes intermédiaires du journal restent exploratoires. Le premier panorama `far1` a subi une charge concurrente et reste compté à 9,39 images/s, suivies de 12,11 et 12,16. La cible historique de 21,15 images/s sur 1 024² reste ouverte. La baisse de 3,7 % face au témoin remesuré ne permet pas de revendiquer une accélération sur cette taille.
+
+Deux derniers essais sur copies 1 024² en `-Mode progressive` restent hors distribution. En joignant dans Blender les objets de chaque secteur après réalisation (`GeometryNodeJoinGeometry` et `GeometryNodeObjectInfo`, séries `join`), la cadence varie de 21,50 à 12,53 images/s pour environ 6,0 Gio. Le témoin intercalé `same1` donne 19,16 images/s, le second témoin a été écarté avant lancement faute de marge mémoire. Dans une copie Rust compilée en release, le seuil `batch.pending` de `produce` passe de 400 000 à 700 000 en mode dense 8 × 8 (`longer`). Les points tombent à 11 772 514 et les faces stockées montent à 2 201 970. Le fichier pèse 129 672 477 octets. Les trois passages donnent 15,55, 17,52 et 21,80 images/s. La charge du poste a varié et aucune des variantes ne démontre un gain stable.
+
+### Géométrie, ressources et comparaison à MiEx
+
+Le moteur compare un pavage supplémentaire aux balayages existants et réutilise des groupes de faces incluant des rectangles courts. Les Geometry Nodes réalisent toujours les instances par secteur. Sur le grand cadre, les points passent de 18 649 159 à 18 008 672, les quads évalués de 28 253 410 à 28 222 698. Le fichier augmente de 176 382 360 à 181 666 122 octets. L’export `entire` prend 83,65 s sous charge variable, `pair` 46,39 s pour 116 937 314 octets, `small` 20,89 s pour 36 044 536 octets. Ces durées isolées ne démontrent aucun gain de temps d’export.
+
+Contrôle du regroupement sur six régions avec `benchmarks/compact_surface.py`. Entre `export-orbit` (témoin intermédiaire avec pots corrigés, avant regroupement des rectangles courts) et `export-entire` (distribution retenue), les 96 secteurs et les 47 440 392 surfaces unitaires correspondent. Le banc déplie les rectangles, conserve les doublons et compare positions et UV des quatre coins dans l’ordre à 0,0001 près, avec signature de matériau et empreinte des images intégrées. Cette comparaison isole le regroupement. Elle ne démontre pas une identité avec l’ancienne version qui remplaçait les pots.
+
+Les 159 faces de substitution de pots décorés de la version adaptative sont remplacées. La réouverture donne 476 images, 542 matériaux, aucun substitut et 47 440 392 surfaces avant fusion. Le modèle statique lit les quatre motifs NBT reconnus. Une comparaison visuelle des orientations avec le client et les packs reste nécessaire. Les approximations sur l’eau et les blocs immergés subsistent.
+
+Sur 512², X 128…159 et Z −48…−17, ouverture directe des trois fichiers sur la même zone. Un passage chacun, temps au premier dessin et pic RAM Windows. Les témoins 0.7.0 et MiEx sont les fichiers déjà exportés, rouverts dans la même session de mesure.
+
+| Source | Images/s | p95, ms | Premier dessin, s | Pic RAM, Gio |
+|---|---:|---:|---:|---:|
+| Orbit (`new512`) | 48,50 | 22,48 | 8,67 | 2,14 |
+| 0.7.0 (`old512`) | 13,76 | 88,32 | 10,41 | 3,55 |
+| MiEx, import USD compressé (`mx512`) | 9,99 | 110,62 | 19,71 | 5,65 |
+
+Les scènes MiEx et Geonexis n’ont pas la même représentation des modèles et des matériaux. Aucun débit MiEx n’est attribué aux grandes tailles après les arrêts mémoire documentés plus bas. Sur 512² entre Geonexis adaptatif et Orbit, les 8 138 893 surfaces des 16 secteurs correspondent à la précision du banc. Les rendus Workbench paysage et feuillage ont un écart absolu moyen de 0,033 et 0,072 sur 255. Respectivement 0,065 % et 0,205 % des pixels diffèrent de plus de 10 sur au moins un canal. Les images ne sont donc pas strictement identiques.
+
+### Reprise, régions et rayons
+
+- Sur le cadre 256² X 128…143, Z −48…−33 et origine 2303, 185, −512, arrêt après cinq secteurs de 4 × 4 chunks. Aucun fichier final publié. Relance à X 2305, zéro secteur repris. Retour à X 2303, cinq repris sur seize et dossier de travail vide après publication. Le fichier neuf et la reprise ont les mêmes 2 388 857 surfaces. La grille et la palette sont relues, le secteur en cours est recalculé et Blender reconstruit sa scène. Le journal gx2 conserve le travail de maillage Rust terminé.
+- Même cadre, lot de deux régions superposées, secteurs de 8 × 8 chunks, partitionnement de rayons désactivé puis activé. Les deux sorties correspondent sur les quatre secteurs et les 2 388 857 surfaces. Le compteur d’objets maillés passe de 16 à 32. Le lot produit des fichiers autonomes, sans découper les chevauchements entre fichiers.
+- Cycles CPU, quatre fils, 320 × 180, deux échantillons, deux rebonds, ordre sans / avec / avec / sans. Les deux moyennes du plan large et du plan serré sont respectivement de 1,34 et 1,09 s sans partitionnement, 1,26 et 1,10 s avec. Les temps comprennent la préparation du rendu. Une comparaison géométrique tournait aussi sur la machine. Ces essais courts ne justifient pas l’activation par défaut.
+- Sur Windows, la lecture Rust démarre avec un, deux, quatre ou huit lecteurs selon les paliers de RAM disponible de 3 584, 4 608 et 8 192 Mio. Le processeur et le nombre de chunks bornent ce choix. Le banc a utilisé huit lecteurs. Les autres paliers sont vérifiés en test unitaire. Le réglage ne limite pas la mémoire totale de Blender.
+
+### Vérifications de la distribution
+
+Le 20 décembre 2026, les contrôles `cargo fmt --check`, `cargo check --release --locked`, `cargo clippy --release --locked --all-targets -- -D warnings`, `cargo test --release --locked` et `cargo build --release --locked` ont réussi à la racine et dans `native`. Les suites comptent 64 tests moteur, cinq intégrations et 61 tests du frontal. Les six tests dépendant de ressources locales ont ensuite réussi séparément en release avec `-- --ignored`. Le [contrôle de la fenêtre native](../benchmarks/qa-0.7.1/orbit/window.json) confirme le dessin du terrain Java. Les commandes `python -B -m unittest discover -s studio` et `python -B -m unittest discover -s studio/tests` donnent 51 succès et un test ignoré, faute de pouvoir créer un lien symbolique sous cette configuration Windows. Les images du client, mondes, packs et scènes restent locaux.
+
+### Rejouer les contrôles Orbit
+
+Utiliser PowerShell 7 dans le dépôt. Renseigner `$b`, `$jar`, `$world`, `$largeWorld` et `$out` avec Blender, le client, la copie fermée de quatre régions, celle de six régions et un dossier neuf. Les commandes de mesure GPU requièrent un bureau Windows.
+
+```powershell
+$r = 'releases/0.7.1-orbit'
+$base = @('-b','--factory-startup','--disable-autoexec','--offline-mode','--python-exit-code','1')
+$opts = @('--geonexis',"$r/bin/geonexis-studio.exe",'--assets',$jar,'--side',8,'--scene-preset','raw','--y-range=-64,319','--dense')
+$large = @(128,-64,223,-1,'--origin',2815,185,-512,'--focus')
+foreach ($x in 5..6) { foreach ($z in 3..4) { $large += @('--foreground',$x,$z) } }
+$wide = @(128,-64,191,-1,'--origin',2559,185,-512,'--focus')
+foreach ($x in 3..4) { foreach ($z in 3..4) { $wide += @('--foreground',$x,$z) } }
+& $b @base --python "$r/studio/blender_compact.py" -- $largeWorld "$out/entire.blend" @large @opts
+& $b @base --python "$r/studio/blender_compact.py" -- $world "$out/pair.blend" @wide @opts
+& $b @base --python "$r/studio/blender_compact.py" -- $world "$out/small.blend" 128 -48 159 -17 --origin 2303 185 -512 @opts
+foreach ($file in 'entire','pair','small') {
+    & $b @base "$out/$file.blend" --python benchmarks/compact_validate.py
+}
+foreach ($i in 1..3) {
+    foreach ($mode in 'follow','progressive','progressive-close') {
+        ./benchmarks/viewport-windows.ps1 -Blender $b -Scene "$out/entire.blend" -Report "$out/$mode$i.json" -Mode $mode -LimitMiB 11776
+    }
+    ./benchmarks/viewport-windows.ps1 -Blender $b -Scene "$out/pair.blend" -Report "$out/pair$i.json" -Mode progressive -LimitMiB 11776
+}
+./benchmarks/viewport-windows.ps1 -Blender $b -Scene "$out/entire.blend" -Report "$out/travel.json" -Mode travel -LimitMiB 11776
+./benchmarks/viewport-windows.ps1 -Blender $b -Scene "$out/small.blend" -Report "$out/small.json" -Mode initial
+```
+
+Reprendre `initial` sur les deux témoins 512² avec des rapports neufs. Pour les deux fichiers à comparer, utiliser `& $b @base --python benchmarks/compact_surface.py -- $reference $candidate`. Pour la reprise, utiliser le cadre 256² ci-dessus, remplacer `--side 8` par `--side 4` et ajouter `--work $work --watch $watch` avec deux dossiers privés neufs. Retirer le dossier témoin vide après cinq fichiers `.mesh`, attendre l’arrêt puis relancer sans `--watch`. Comparer à une destination neuve sans reprise. Les commandes Workbench figurent sous la série adaptative.
+
+Pour le lot, renseigner `GX_WORLD`, `GX_ASSETS`, `GEONEXIS_BIN`, `BLENDER_BIN`, `GX_PIPELINE` et `GX_REGIONS` avec le monde, le client, le moteur, Blender, `$r/studio/pipeline.py` et un chemin de dossier inexistant. Exécuter `cargo test --manifest-path native/Cargo.toml --release --locked real_regions -- --ignored`. Utiliser ensuite `& $b @base $scene --python benchmarks/compact_cycles.py` sur les sorties numérotées 001, 002, 002 et 001.
+
 ## Navigation adaptative · carte de 1 536 × 1 024
 
-Le paquet courant est `releases/0.7.1-adaptive/`. Les deux séries précédentes sont conservées plus bas. Utiliser **Navigation 8 × 8** et **Préparer l’ouverture progressive** dans le [panneau compact](utilisation.md#export-071). Pour un fichier déjà exporté avec premier plan, choisir **Ouvrir toute la carte par zones…**. Le nouveau découpage des surfaces exige un nouvel export.
+Le paquet de cette série est `releases/0.7.1-adaptive/`. Les deux séries précédentes sont conservées plus bas. Utiliser **Navigation 8 × 8** et **Préparer l’ouverture progressive** dans le [panneau compact](utilisation.md#export-071). Pour un fichier déjà exporté avec premier plan, choisir **Ouvrir toute la carte par zones…**. Le nouveau découpage des surfaces exige un nouvel export.
 
 ### Mesure du 20 décembre 2026
 

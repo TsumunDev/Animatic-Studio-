@@ -383,6 +383,16 @@ impl Studio {
                         Err(err) => self.notice = Notice::error(err),
                     }
                 }
+                JobResult::Regions(result) => {
+                    self.exporting = false;
+                    self.compact_progress = None;
+                    self.notice = match result {
+                        Ok((n, folder)) => {
+                            Notice::new(format!("{n} régions exportées dans {}", folder.display()))
+                        }
+                        Err(e) => Notice::error(e),
+                    };
+                }
                 JobResult::Blend(result) => {
                     let progressive = self.compact_progress.take().is_some_and(|p| p.progressive);
                     self.exporting = false;
@@ -408,6 +418,9 @@ impl Studio {
                             } else {
                                 String::new()
                             };
+                            if let Some(n) = stats.resumed {
+                                note.push_str(&format!(" · {n} secteurs de géométrie repris"));
+                            }
                             if let Some(reason) = &launch_error {
                                 note.push_str(&format!(" · Ouverture impossible · {reason}"));
                             }

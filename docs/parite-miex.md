@@ -6,6 +6,14 @@ Référence du 19 décembre 2026, clone [Development/MiEx](https://github.com/Br
 
 **Périmètre et licence.** Inspection de l’arborescence, du registre de commandes, des menus et de leurs lecteurs, des ressources par défaut et des intégrations. Les essais Windows portent sur Anvil 26.3, USD et Blender. Bedrock, Hytale, les anciens mondes et les autres logiciels ont été étudiés sur source. [Licence BSD à trois clauses](https://github.com/BramStoutProductions/MiEx/blob/631e9fc2fde8c749bf59d4c3495492e62a83ef6c/LICENSE), Bram Stout Productions. Les adaptations de compilation et de mesure sont privées, hors du clone. Aucun code Java ni extension MiEx embarqué. En cas de redistribution de code dérivé, conserver copyright, conditions et avertissement dans les sources, ou dans la documentation accompagnant les binaires. Aucun parrainage implicite. Les packs et JAR ont leurs propres droits.
 
+## Réévaluation 0.7.1 Orbit
+
+Dans `ChunkExporter.flushMeshes`, le commutateur global MiEx précède les optimisations de faces et de rayons. Geonexis respecte cette désactivation et importe `runRaytracingOptimiser`, y compris au niveau de la région. Le [partitionnement Rust](../src/blocks/compact/rays.rs) cherche une réduction de plus de 25 % de la surface des boîtes pondérée par le nombre de sections. Il teste sept coupures par axe et descend sur deux niveaux. La référence MiEx utilise une hiérarchie sur les primitives. Ses seuils de remplissage avant/arrière et `raytracingOptimiserUseMeshSubsets` ne sont pas reproduits.
+
+Les [lots](../native/src/studio/regions.rs) produisent une scène compacte indépendante par région. Le monde et la pile de ressources restent communs. Les paramètres compatibles peuvent être ajoutés depuis le dialogue MiEx, sans commande ou chemin exécutable. Les exclusions croisées, la priorité spatiale entre deux régions et les secteurs désactivés ne sont pas transférés comme un assemblage.
+
+Le [lecteur NBT](../src/world/pots.rs) traite `sherds` et l’ancien `shards` pour les pots décorés. Le [modèle statique](../src/special/pot.rs) utilise les dimensions du client Java 26.3, son atlas de base et une texture par côté. Le modèle d’un pack contenant des éléments reste prioritaire. Les inventaires, animations et autres modèles pilotés par NBT ne sont pas généralisés.
+
 ## Nouvelle lecture pour la 0.7.1 Navigation
 
 La relecture du même commit MiEx couvre les 78 paramètres statiques déjà inventoriés dans `Config`, les lecteurs d’export, les menus et le registre de 34 commandes. Les priorités suivantes viennent des comportements des lecteurs. La présence d’une clé ne suffit pas à démontrer la prise en charge. [Mesures Windows](export-071.md) et [suivi des travaux](feuille-de-route-java.md).

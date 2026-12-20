@@ -91,6 +91,11 @@ for start in range(0, len(sectors), 64):
     for collection in page:
         for obj in collection.objects:
             assert obj.name in bpy.context.view_layer.objects
+            if "gx_min" in collection:
+                evaluated = obj.evaluated_get(graph)
+                bounds = np.array(evaluated.bound_box, dtype=np.float64) + tuple(obj.location)
+                assert np.all(bounds.min(axis=0) >= np.array(collection["gx_min"]) - 0.001), obj.name
+                assert np.all(bounds.max(axis=0) <= np.array(collection["gx_max"]) + 0.001), obj.name
             if obj.name in expected_by_name:
                 expected = expected_by_name.pop(obj.name)
                 evaluated = obj.evaluated_get(graph).data

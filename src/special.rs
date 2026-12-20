@@ -1,6 +1,7 @@
 //! Static block entities with an empty vanilla Java block model.
 //! Emit cuboids in model units (sixteenths) and UVs in the same 0..16 convention.
 //! The asset reader uses these only when the resource stack provides no elements.
+mod pot;
 use crate::world::BlockState;
 use std::io::{self, Write};
 
@@ -146,7 +147,8 @@ pub fn append(out: &mut impl Write, state: &BlockState) -> io::Result<()> {
     if statue.is_none()
         && !matches!(
             id,
-            "minecraft:chest"
+            "minecraft:decorated_pot"
+                | "minecraft:chest"
                 | "minecraft:trapped_chest"
                 | "minecraft:ender_chest"
                 | "minecraft:skeleton_skull"
@@ -171,6 +173,9 @@ pub fn append(out: &mut impl Write, state: &BlockState) -> io::Result<()> {
         "west" => 90.,
         _ => return Ok(()),
     };
+    if id == "minecraft:decorated_pot" {
+        return pot::append(out, state, turn);
+    }
     if let Some(suffix) = statue {
         return if prop("copper_golem_pose") == Some("sitting") {
             seated(out, suffix, turn)

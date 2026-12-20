@@ -59,7 +59,7 @@ mod tests {
     #[test]
     fn named_regions_are_independent_and_bounded() {
         let v = serde_json::json!({"settings":{"chunkSize":2,"exportRegions":{
-            "Nord":{"minX":-128,"minZ":0,"maxX":-1,"maxZ":31,"chunkSize":8},
+            "Nord":{"minX":-128,"minZ":0,"maxX":-1,"maxZ":31,"chunkSize":8,"runRaytracingOptimiser":true},
             "Sud":{"minX":0,"minZ":0,"maxX":31,"maxZ":31,"fgChunks":["chunk_1_1"]}
         }}});
         let read = |v: &serde_json::Value| parse(v.to_string().as_bytes());
@@ -69,6 +69,8 @@ mod tests {
         assert_eq!(a.bounds, Some([-8, 0, -1, 1]));
         assert_eq!(a.tile_side, Some(8));
         assert!(a.foreground.is_none());
+        assert_eq!(a.ray_partition, Some(true));
+        assert_eq!(entries[1].loaded.preset.ray_partition, None);
         assert_eq!(entries[1].loaded.preset.foreground, Some(vec![(0, 0)]));
         let mut bad = v.clone();
         bad["settings"]["exportRegions"]["Nord"]["disabledChunks"] = serde_json::json!([{}]);

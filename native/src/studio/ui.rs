@@ -211,6 +211,14 @@ impl Studio {
                     Err(e)=>Notice::error(e)
                 };
             }
+            if ui.add_enabled(!self.exporting,egui::Button::new("Explorer de près…"))
+                .on_hover_text("Carte compacte avec premier plan · masque les secteurs hors champ pendant la navigation. Échap avant de modifier ou d’enregistrer.")
+                .clicked() && let Some(path)=FileDialog::new().add_filter("Blender",&["blend"]).pick_file(){
+                self.notice=match self.tools.as_ref().ok_or_else(||"Vérifie les outils.".to_string()).and_then(|tools|tools.open_navigation(&path,true,true)){
+                    Ok(())=>Notice::new("Exploration · Échap rétablit le premier plan dans Blender."),
+                    Err(e)=>Notice::error(e)
+                };
+            }
             if ui.button("Préréglages…").clicked() { self.preset_open = true; }
             ui.separator();
             self.available_scene_presets(ui);
@@ -253,6 +261,8 @@ impl Studio {
                     ui.checkbox(&mut self.compact,"Scène compacte · gestion des surfaces");
                     if self.compact {
                         self.navigation_controls(ui);
+                        ui.collapsing("Régions indépendantes",|ui|self.region_controls(ui));
+                        ui.checkbox(&mut self.ray_partition,"Partitionner pour le lancer de rayons").on_hover_text("Découpe spatiale des secteurs jusqu’à quatre lots. Plus d’objets, fusion limitée aux lots. À comparer au rendu.");
                         ui.collapsing("Fusion par texture", |ui| {
                             ui.checkbox(&mut self.face_fusion,"Fusionner les surfaces compatibles");
                             ui.label("Textures à garder séparées, une par ligne ou séparées par une virgule");
@@ -263,7 +273,7 @@ impl Studio {
                             ui.colored_label(WARN,"Fusion limitée. Coût potentiellement supérieur à la prévision.");
                         }
                         ui.collapsing("Reprise et dossier de travail", |ui| {
-                            ui.small("Choisis un disque local avec liens physiques. Relance le même export après interruption pour réutiliser la visibilité des secteurs terminés. Les maillages sont reconstruits.");
+                            ui.small("Choisis un disque local avec liens physiques. Relance le même export après interruption pour réutiliser les maillages Rust terminés. Blender reconstruit la scène.");
                             if ui.button("Choisir un dossier de travail…").clicked()
                                 && let Some(p)=FileDialog::new().pick_folder() {
                                 self.work_dir=Some(p);
@@ -312,7 +322,7 @@ impl Studio {
                     ui.small(format!("{} faces stockées · {} après instanciation",stored,scene.quads));
                     ui.small(format!("{} faces économisées par fusion · {} instances de {} modèles",scene.merged.unwrap_or(0),scene.instances.unwrap_or(0),scene.prototypes.unwrap_or(0)));
                 }
-                if let Some(n)=scene.resumed {ui.small(format!("Reprise · visibilité de {n} secteurs réutilisée"));}
+                if let Some(n)=scene.resumed {ui.small(format!("Reprise · géométrie de {n} secteurs réutilisée"));}
                 if scene.checkpoint_retained {ui.colored_label(WARN,"Scène publiée. Fichiers de reprise encore présents.");}
                 if scene.vanilla_cull == Some(true) {
                     ui.small("Optimisation cubes vanilla vérifiés");
@@ -538,7 +548,7 @@ impl Studio {
         });
     }
 
-    fn make_preset(&self) -> Preset {
+    pub(super) fn make_preset(&self) -> Preset {
         Preset {
             filters: Some(self.filters.clone()),
             grid: Some(self.show_grid),
@@ -555,6 +565,7 @@ impl Studio {
             instances: Some(self.instances),
             dense: Some(self.dense),
             focus: Some(self.focus),
+            ray_partition: Some(self.ray_partition),
             face_fusion: Some(self.face_fusion),
             no_fusion: Some(presets::fusion::exceptions(&self.no_fusion).unwrap_or_default()),
             scene_preset: Some(self.scene_preset),
@@ -565,7 +576,7 @@ impl Studio {
         }
     }
 
-    fn apply_preset(&mut self, p: Preset) {
+    pub(super) fn apply_preset(&mut self, p: Preset) {
         self.progressive = false;
         self.filters = p.filters.unwrap_or_default();
         if let Some(grid) = p.grid {
@@ -596,6 +607,9 @@ impl Studio {
         }
         if let Some(value) = p.dense {
             self.dense = value;
+        }
+        if let Some(v) = p.ray_partition {
+            self.ray_partition = v;
         }
         if let Some(value) = p.face_fusion {
             self.face_fusion = value;
@@ -677,6 +691,9 @@ impl Studio {
                     if let Some([x,z,end_x,end_z])=item.loaded.preset.bounds {
                         ui.label(format!("Chunks X {x}…{end_x} · Z {z}…{end_z}"));
                     }
+                    if let Some(active)=item.loaded.preset.ray_partition {
+                        ui.label(if active {"Partitionnement des rayons activé"} else {"Partitionnement des rayons désactivé"});
+                    }
                     if let Some(active)=item.loaded.preset.face_fusion {ui.label(if active {"Fusion compacte activée"} else {"Fusion compacte désactivée"});}
                     if let Some(ids)=&item.loaded.preset.no_fusion {ui.label(format!("Exceptions de fusion · {}",ids.len()));}
                     if let Some(cells)=&item.loaded.preset.foreground {
@@ -687,6 +704,19 @@ impl Studio {
                         ui.label("Ouvre un monde pour appliquer le cadre et le premier plan.");
                     }
                     for note in &item.loaded.warnings { ui.small(note); }
+                    if item.loaded.preset.bounds.is_some() && self.regions.len()<128 && !self.exporting
+                        && ui.button("Ajouter cette région au lot compact").on_hover_text("Reprend les valeurs compatibles. Les champs absents utilisent les réglages compacts par défaut.").clicked(){
+                        let mut region=item.loaded.preset.clone();
+                        region.format=Some(Format::Blend);
+                        region.visual=Some(Visual::Textured);
+                        region.compact=Some(true);
+                        region.tile_side.get_or_insert(8);
+                        region.instances.get_or_insert(true);
+                        region.dense.get_or_insert(true);
+                        region.focus.get_or_insert(region.foreground.as_ref().is_some_and(|v|!v.is_empty()));
+                        self.regions.push(region);
+                        self.notice=Notice::new("Région ajoutée. Retrouve le lot sous Scène compacte → Régions indépendantes.");
+                    }
                     if ui.add_enabled(item.loaded.preset != Preset::default(),
                         egui::Button::new("Appliquer les options compatibles")).clicked() {
                         apply = Some((item.name.clone(), item.loaded.preset.clone()));

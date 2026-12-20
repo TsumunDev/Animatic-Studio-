@@ -1,6 +1,7 @@
 //! Read-only Java Anvil block data. Only the requested chunk is read; the NBT visitor
 //! skips unrelated tags without building a general-purpose NBT tree. Classic root
 //! "Level" chunks predate our supported schema and are rejected explicitly.
+mod pots;
 use flate2::read::{GzDecoder, ZlibDecoder};
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -848,6 +849,7 @@ fn decode(bytes: &[u8], cx: i32, cz: i32, want_biomes: bool) -> R<Chunk> {
     }
     p.string()?;
     let mut map = BTreeMap::new();
+    let mut pots = pots::Pots::new();
     let mut biome_map = BTreeMap::new();
     let mut seen = false;
     let mut data_version = None;
@@ -861,6 +863,7 @@ fn decode(bytes: &[u8], cx: i32, cz: i32, want_biomes: bool) -> R<Chunk> {
                 }
             }
             (b"Level", 10) => return Err(bad("pre-1.18 Level chunks are not supported")),
+            (b"block_entities", 9) => pots::read(&mut p, cx, cz, &mut pots)?,
             (b"sections", 9) if !seen => {
                 seen = true;
                 let (kind, n) = p.list()?;
@@ -922,6 +925,7 @@ fn decode(bytes: &[u8], cx: i32, cz: i32, want_biomes: bool) -> R<Chunk> {
     if !p.rest.is_empty() {
         return Err(bad("trailing bytes after chunk root"));
     }
+    pots::apply(&mut map, pots)?;
     let base = map.keys().next().copied().unwrap_or(0);
     let n = map
         .keys()
@@ -987,6 +991,55 @@ mod tests {
         head(out, 8, key);
         string(out, id.as_bytes())
     }
+    #[test]
+    fn pot_block_entity_reaches_the_static_model_in_java_order() {
+        let mut v = vec![];
+        head(&mut v, 10, b"");
+        head(&mut v, 9, b"block_entities");
+        v.push(10);
+        v.extend(1i32.to_be_bytes());
+        int(&mut v, b"x", -1);
+        int(&mut v, b"y", 0);
+        int(&mut v, b"z", 1);
+        blockstr(&mut v, b"id", "minecraft:decorated_pot");
+        head(&mut v, 9, b"sherds");
+        v.push(8);
+        v.extend(4i32.to_be_bytes());
+        for id in ["angler", "arms_up", "blade", "heart"] {
+            string(&mut v, format!("minecraft:{id}_pottery_sherd").as_bytes());
+        }
+        v.push(0);
+        head(&mut v, 9, b"sections");
+        v.push(10);
+        v.extend(1i32.to_be_bytes());
+        head(&mut v, 1, b"Y");
+        v.push(0);
+        head(&mut v, 10, b"block_states");
+        head(&mut v, 9, b"palette");
+        v.push(8);
+        v.extend(1i32.to_be_bytes());
+        string(&mut v, b"minecraft:decorated_pot");
+        v.extend([0, 0, 0]);
+        let chunk = decode(&v, -1, 0, false).unwrap();
+        assert!(chunk.block_state(14, 0, 1).unwrap().properties.is_empty());
+        let mut json = b"{\"id\":0".to_vec();
+        crate::special::append(&mut json, chunk.block_state(15, 0, 1).unwrap()).unwrap();
+        json.push(b'}');
+        let result: serde_json::Value = serde_json::from_slice(&json).unwrap();
+        let faces = &result["builtin"][0]["faces"];
+        for (dir, id) in [
+            ("north", "angler"),
+            ("west", "arms_up"),
+            ("east", "blade"),
+            ("south", "heart"),
+        ] {
+            assert!(faces[dir]["texture"]
+                .as_str()
+                .unwrap()
+                .ends_with(&format!("/{id}_pottery_pattern")));
+        }
+    }
+
     fn sample() -> Vec<u8> {
         let mut v = vec![];
         head(&mut v, 10, b"");

@@ -1,0 +1,98 @@
+core fmt 0
+core check 0
+core clippy 0
+core test 0
+core build 0
+native fmt 0
+native check 0
+native clippy 0
+native test 0
+native build 0
+
+core-test
+test result: ok. 64 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.79s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+native-test
+test backend::map_route ... ignored, requires a closed Java world and the original CLI
+test backend::tests::real_single_tiled ... ignored, Requires Blender and a closed Java 26.3 fixture
+test compact::tests::real_compact ... ignored, requires a local 26.3 fixture, packaged engine and Blender
+test map::navigation_checks::map_render_route ... ignored, requires local 26.3 assets and the benchmark world
+test sectors::tests::real_bridge ... ignored, Requires a trusted tiled fixture, Blender and an empty destination
+test studio::regions::real_regions ... ignored, uses the local 26.3 reference, a new output directory and Blender
+test result: ok. 61 passed; 0 failed; 6 ignored; 0 measured; 0 filtered out; finished in 0.36s
+
+real
+test compact::tests::real_compact ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 66 filtered out; finished in 30.10s
+
+real_single_tiled
+test backend::tests::real_single_tiled ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 66 filtered out; finished in 16.87s
+
+real_bridge
+test sectors::tests::real_bridge ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 66 filtered out; finished in 6.43s
+
+map_route
+test backend::map_route ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 66 filtered out; finished in 7.79s
+
+map_render_route
+test map::navigation_checks::map_render_route ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 66 filtered out; finished in 2.39s
+
+assets-confirm
+test_symlink_cannot_escape_directory_pack (test_assets.TestAssetPack.test_symlink_cannot_escape_directory_pack) ... skipped 'symlinks are unavailable on this machine'
+Ran 11 tests in 0.570s
+OK (skipped=1)
+
+python
+Ran 25 tests in 30.427s
+OK (skipped=1)
+
+python-tests
+Ran 27 tests in 21.059s
+OK
+
+regions
+test studio::regions::real_regions ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 66 filtered out; finished in 25.31s
+
+raycheck
+QA_SURFACE (2303, 185, -512) (128, -48, 143, -33) sectors 4 different 0 []
+
+packed-surface
+QA_SURFACE (2303, 185, -512) (128, -48, 143, -33) sectors 16 different 0 []
+
+detail
+QA_SURFACE (2303, 185, -512) (128, -48, 159, -17) sectors 16 different 0 []
+
+bigQA
+QA_SURFACE (2815, 185, -512) (128, -64, 223, -1) sectors 96 different 0 []
+
+cycles1
+QA_OBJECTS 16
+QA_CYCLES 320 1.388
+QA_CYCLES 95 1.104
+
+cycles2
+QA_OBJECTS 32
+QA_CYCLES 320 1.246
+QA_CYCLES 95 1.079
+
+cycles2-b
+QA_OBJECTS 32
+QA_CYCLES 320 1.281
+QA_CYCLES 95 1.13
+
+cycles1-b
+QA_OBJECTS 16
+QA_CYCLES 320 1.29
+QA_CYCLES 95 1.081
+
+Workbench
+landscape MAE 0.03301703559027778 gt10 0.0006477864583333333
+canopy MAE 0.07214301215277778 gt10 0.0020524088541666666

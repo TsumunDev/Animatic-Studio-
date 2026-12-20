@@ -79,6 +79,8 @@ pub struct Preset {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub focus: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub ray_partition: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub face_fusion: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub no_fusion: Option<Vec<String>>,
@@ -144,7 +146,7 @@ fn miex_cell(v: &Value) -> Option<(i32, i32)> {
     Some((index(x)?, index(z)?))
 }
 
-fn validate(preset: &Preset) -> Result<(), String> {
+pub(crate) fn validate(preset: &Preset) -> Result<(), String> {
     if let Some(ids) = &preset.no_fusion
         && &fusion::exceptions(&ids.join(","))? != ids
     {
@@ -187,6 +189,13 @@ pub fn save(path: &Path, preset: &Preset) -> Result<(), String> {
     let mut bytes = serde_json::to_vec_pretty(&document)
         .map_err(|e| format!("Écriture JSON impossible : {e}"))?;
     bytes.push(b'\n');
+    publish(path, &bytes)
+}
+
+fn publish(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err("Le préréglage dépasse 256 Kio.".into());
+    }
     let mut out = OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -198,9 +207,34 @@ pub fn save(path: &Path, preset: &Preset) -> Result<(), String> {
                 format!("Impossible de créer le préréglage : {e}")
             }
         })?;
-    out.write_all(&bytes)
+    out.write_all(bytes)
         .and_then(|_| out.sync_all())
         .map_err(|e| format!("Préréglage non enregistré : {e}"))
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RegionFile {
+    schema: String,
+    regions: Vec<Preset>,
+}
+const REGIONS: &str = "geonexis-regions-v1";
+
+pub fn save_regions(path: &Path, regions: &[Preset]) -> Result<(), String> {
+    if !(1..=MAX_ENTRIES).contains(&regions.len()) {
+        return Err("Choisis 1 à 128 régions.".into());
+    }
+    for p in regions {
+        validate(p)?;
+    }
+    let document = RegionFile {
+        schema: REGIONS.into(),
+        regions: regions.to_vec(),
+    };
+    publish(
+        path,
+        &serde_json::to_vec_pretty(&document).map_err(|e| e.to_string())?,
+    )
 }
 
 pub fn load_all(path: &Path) -> Result<Vec<NamedPreset>, String> {
@@ -227,6 +261,27 @@ fn parse(bytes: &[u8]) -> Result<Vec<NamedPreset>, String> {
     let root = value
         .as_object()
         .ok_or("Le préréglage doit être un objet JSON, pas un script.")?;
+    if root.get("schema").and_then(Value::as_str) == Some(REGIONS) {
+        let doc: RegionFile = serde_json::from_value(value).map_err(|e| e.to_string())?;
+        if !(1..=MAX_ENTRIES).contains(&doc.regions.len()) {
+            return Err("Nombre de régions invalide.".into());
+        }
+        return doc
+            .regions
+            .into_iter()
+            .enumerate()
+            .map(|(i, preset)| {
+                validate(&preset)?;
+                Ok(NamedPreset {
+                    name: format!("Région {}", i + 1),
+                    loaded: LoadedPreset {
+                        preset,
+                        warnings: vec![],
+                    },
+                })
+            })
+            .collect();
+    }
     if root.get("schema").is_some_and(Value::is_string) {
         let envelope: Envelope = serde_json::from_value(value)
             .map_err(|e| format!("Préréglage Geonexis invalide : {e}"))?;
@@ -288,6 +343,7 @@ fn is_miex_settings(map: &Map<String, Value>) -> bool {
     const KEYS: &[&str] = &[
         "chunkSize",
         "resourcePacks",
+        "runRaytracingOptimiser",
         "runFaceOptimiser",
         "noFaceOptimisation",
         "runOptimisers",
@@ -521,7 +577,22 @@ fn read_miex(root: &Map<String, Value>) -> LoadedPreset {
         warnings.push("Monde et dimension MiEx ignorés : le monde ouvert reste inchangé.".into());
     }
     fusion::read(root, &mut preset, &mut warnings);
-    if ["runRaytracingOptimiser", "exportBlockAnimations"]
+    if let Some(v) = region
+        .and_then(|m| m.get("runRaytracingOptimiser"))
+        .or_else(|| root.get("runRaytracingOptimiser"))
+    {
+        preset.ray_partition = v.as_bool();
+        if preset.ray_partition.is_none() {
+            warnings.push("Partitionnement MiEx invalide, ignoré.".into());
+        }
+    }
+    if ["runOptimiser", "runOptimisers"]
+        .iter()
+        .any(|key| root.get(*key).and_then(Value::as_bool) == Some(false))
+    {
+        preset.ray_partition = Some(false);
+    }
+    if ["raytracingOptimiserUseMeshSubsets", "exportBlockAnimations"]
         .iter()
         .any(|k| root.contains_key(*k))
         || root.keys().any(|k| k.starts_with("entity"))
@@ -572,6 +643,7 @@ mod tests {
             instances: Some(false),
             dense: Some(false),
             focus: Some(true),
+            ray_partition: Some(true),
             face_fusion: Some(true),
             no_fusion: Some(vec!["minecraft:block/stone".into()]),
             scene_preset: Some(ScenePreset::Isometric),

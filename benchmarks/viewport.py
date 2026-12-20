@@ -9,10 +9,12 @@ from pathlib import Path
 from mathutils import Quaternion
 
 report, started, *options = sys.argv[sys.argv.index("--")+1:]
-assert options in ([], ["--all-tiles"], ["--steps"], ["--full-steps"], ["--progressive"], ["--progressive-close"])
+assert options in ([], ["--all-tiles"], ["--steps"], ["--full-steps"], ["--progressive"], ["--progressive-close"], ["--near"], ["--follow"])
 staged = options in (["--steps"], ["--full-steps"])
-close_up = options == ["--progressive-close"]
+close_up = options in (["--progressive-close"], ["--near"], ["--follow"])
 progressive = close_up or options == ["--progressive"]
+follow = options == ["--follow"]
+missed = []
 stages = []
 steps = []
 phase = time.time()
@@ -49,6 +51,13 @@ requested = 0
 
 def drawn():
     if bpy.context.area == area and requested > len(samples):
+        if follow:
+            from mathutils import Vector
+            def needed(c):
+                corners = [rv.perspective_matrix @ Vector((x,y,z,1.0)) for x in (c["gx_min"][0],c["gx_max"][0])
+                           for y in (c["gx_min"][1],c["gx_max"][1]) for z in (c["gx_min"][2],c["gx_max"][2])]
+                return not any(all(sign*v[axis] > v.w for v in corners) for sign in (-1,1) for axis in (0,1))
+            missed.append(sum(1 for c in bpy.data.collections if c.hide_viewport and "gx_min" in c and needed(c)))
         distances.append(rv.view_distance)
         samples.append((time.perf_counter(), time.time()))
 
@@ -82,7 +91,13 @@ def tick():
             rendered = [o for name in ("Geonexis Background", "Geonexis Foreground")
                         for o in bpy.data.collections[name].all_objects if o.type=="MESH" and o.visible_get()]
             data["faces"] = sum(len(o.evaluated_get(graph).data.polygons) for o in rendered)
-            if data["faces"] != bpy.context.scene["geonexis_quads"]:
+            if follow:
+                data.update(missed=missed, total_faces=bpy.context.scene["geonexis_quads"])
+                if any(missed) or data["faces"] <= 0:
+                    print("Visibility failure", missed, data["faces"], flush=True)
+                    bpy.ops.wm.quit_blender()
+                    return None
+            elif data["faces"] != bpy.context.scene["geonexis_quads"]:
                 print("Incomplete visibility", data["faces"], bpy.context.scene["geonexis_quads"], flush=True)
                 bpy.ops.wm.quit_blender()
                 return None
@@ -127,4 +142,14 @@ def tick():
 
 
 handle = bpy.types.SpaceView3D.draw_handler_add(drawn, (), 'WINDOW', 'POST_PIXEL')
-bpy.app.timers.register(tick, first_interval=0.1)
+def checked_tick():
+    try:
+        return tick()
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        bpy.ops.wm.quit_blender()
+        return None
+
+
+bpy.app.timers.register(checked_tick, first_interval=0.1)

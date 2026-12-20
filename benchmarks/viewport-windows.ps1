@@ -5,7 +5,7 @@ param(
     [Parameter(Mandatory)][string]$Blender,
     [Parameter(Mandatory)][string]$Scene,
     [Parameter(Mandatory)][string]$Report,
-    [ValidateSet('initial','steps','full-steps','all-tiles','progressive','progressive-close')][string]$Mode='initial',
+    [ValidateSet('initial','steps','full-steps','all-tiles','progressive','progressive-close','near','follow','travel')][string]$Mode='initial',
     [ValidateSet('auto','opengl','vulkan')][string]$Backend='auto',
     [ValidateRange(1024,32768)][int]$LimitMiB=9200
 )
@@ -26,11 +26,16 @@ if ($Backend -ne 'auto') {
 }
 foreach($arg in @('--factory-startup','--disable-autoexec','--offline-mode','-p',25,25,1280,800,
         $source,'--python-exit-code',1,'--python',"$PSScriptRoot/viewport.py",'--',$dest)){
-    if ($Mode -in 'progressive','progressive-close' -and $arg -eq '--python') {
+    if ($Mode -in 'progressive','progressive-close','near','follow','travel' -and $arg -eq '--python') {
         $start.ArgumentList.Add('--python-expr')
-        $start.ArgumentList.Add([IO.File]::ReadAllText("$PSScriptRoot/../studio/blender_navigation.py"))
+        $prefix = if($Mode -in 'follow','travel'){"GX_FOLLOW = True`n"}elseif($Mode -eq 'near'){"GX_NEAR = True`n"}else{''}
+        $start.ArgumentList.Add($prefix+[IO.File]::ReadAllText("$PSScriptRoot/../studio/blender_navigation.py"))
     }
-    $start.ArgumentList.Add([string]$arg)
+    if($Mode -eq 'travel' -and $arg -eq "$PSScriptRoot/viewport.py"){
+        $start.ArgumentList.Add("$PSScriptRoot/compact_travel.py")
+    } else {
+        $start.ArgumentList.Add([string]$arg)
+    }
 }
 $clock=[Diagnostics.Stopwatch]::StartNew()
 $start.ArgumentList.Add(([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()/1000).ToString([cultureinfo]::InvariantCulture))

@@ -34,6 +34,18 @@ fn read_worker(
     }
 }
 
+// Keep a reserve for Blender, the grid and the OS. Missing telemetry
+// retains the original four-worker cap. The channel has no queue.
+fn worker_count(cpu: usize, free_mib: Option<u64>, jobs: usize) -> usize {
+    let budget = match free_mib {
+        Some(0..=3583) => 1,
+        Some(3584..=4607) => 2,
+        None | Some(4608..=8191) => 4,
+        Some(_) => 8,
+    };
+    budget.min(cpu).min(jobs)
+}
+
 pub fn ordered(
     dir: &Path,
     b: &Selection,
@@ -50,10 +62,14 @@ pub fn ordered(
             }
         }
     }
-    let count = thread::available_parallelism()
-        .map_or(1, usize::from)
-        .min(4)
-        .min(jobs.len());
+    let count = worker_count(
+        thread::available_parallelism().map_or(1, usize::from),
+        std::env::var("GEONEXIS_FREE_MIB")
+            .ok()
+            .and_then(|v| v.parse().ok()),
+        jobs.len(),
+    );
+    eprintln!("GX_READERS {count}");
     thread::scope(|scope| {
         let mut streams = Vec::new();
         for index in 0..count {
@@ -72,4 +88,18 @@ pub fn ordered(
         }
         Ok(())
     })
+}
+
+#[test]
+fn memory_limits_parallelism() {
+    for (m, n) in [
+        (None, 4),
+        (Some(2000), 1),
+        (Some(4000), 2),
+        (Some(12000), 8),
+    ] {
+        assert_eq!(worker_count(16, m, 100), n);
+        assert_eq!(worker_count(16, m, 1), 1);
+        assert!(worker_count(3, m, 10) <= 3);
+    }
 }

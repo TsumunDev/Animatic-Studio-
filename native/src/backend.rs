@@ -505,6 +505,9 @@ impl Tools {
                 .arg(x.to_string())
                 .arg(z.to_string());
         }
+        if options.ray_partition {
+            cmd.arg("--ray-partition");
+        }
         if options.disable_fusion {
             cmd.arg("--no-fusion");
         }
@@ -813,6 +816,14 @@ impl Tools {
         self.launch_blender(scene, false)
     }
     pub fn launch_blender(&self, scene: &Path, progressive: bool) -> Result<(), String> {
+        self.open_navigation(scene, progressive, false)
+    }
+    pub fn open_navigation(
+        &self,
+        scene: &Path,
+        progressive: bool,
+        follow: bool,
+    ) -> Result<(), String> {
         let blender = file(
             self.blender
                 .as_deref()
@@ -825,9 +836,14 @@ impl Tools {
         if progressive {
             // Fixed program compiled into the native launcher. No code read
             // from the scene, its parent directory or an imported preset.
-            command
-                .arg("--python-expr")
-                .arg(include_str!("../../studio/blender_navigation.py"));
+            command.arg("--python-expr").arg(if follow {
+                concat!(
+                    "GX_FOLLOW = True\n",
+                    include_str!("../../studio/blender_navigation.py")
+                )
+            } else {
+                include_str!("../../studio/blender_navigation.py")
+            });
         }
         let mut child = command
             .stdin(Stdio::null())

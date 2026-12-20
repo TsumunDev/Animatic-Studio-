@@ -4,7 +4,9 @@ mod bundles;
 mod checkpoint;
 mod geometry;
 mod grid;
+mod rays;
 mod reader;
+mod replay;
 mod section;
 use super::{record, Result, Selection};
 use geometry::{rectangles, Face, Mesh};
@@ -19,7 +21,7 @@ use std::{
 pub const MAX_CHUNKS: u64 = 6144;
 type Pos = [i32; 3];
 type Key = (u16, usize, u8);
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, Deserialize)]
 enum Repeat {
     Model(Key),
     Face(u16, usize, usize, Pos),
@@ -247,7 +249,7 @@ impl Batch {
                 } else if self.broad && !f.missing {
                     // Culling has already been resolved. Non-tiled parts of a
                     // mixed block can share a point with its remaining planes.
-                    self.bundles.cells.push((p, f.source));
+                    self.bundles.cells.push((p, (f.source, [1; 3])));
                     self.pending += 1;
                 } else if stats.dense {
                     self.repeats
@@ -278,8 +280,10 @@ impl Batch {
                 let mut scale = [1, w, h];
                 p.rotate_right(axis);
                 scale.rotate_right(axis);
-                if stats.dense && self.broad && w == 1 && h == 1 {
-                    self.bundles.cells.push((p, face.source));
+                if stats.dense && self.broad && w * h <= 4 {
+                    self.bundles
+                        .cells
+                        .push((p, (face.source, scale.map(|s| s as u8))));
                 } else if stats.dense && w * h <= 4 {
                     self.repeats
                         .entry(Repeat::Face(id, v, i, scale))
@@ -411,7 +415,7 @@ fn produce(
     b: &Selection,
     side: i32,
     models: &[Model],
-    mode: Mode,
+    (mode, partition): (Mode, bool),
     mut journal: Option<checkpoint::Journal>,
     out: &mut impl Write,
 ) -> Result<()> {
@@ -453,9 +457,20 @@ fn produce(
     }
     writeln!(out, "G {} {} {}", tiles.len(), g.data.len(), g.bytes)?;
     let mut decoded = [0u16; 4096];
-    for ((tx, tz), parts) in tiles {
+    for ((tx, tz), mut parts) in tiles {
         let origin = [(b.x0 + tx * side) * 16, 0, (b.z0 + tz * side) * 16];
         writeln!(out, "S {tx} {tz}")?;
+        if let Some(cache) = journal.as_mut() {
+            if replay::restore(cache, tx, tz, &mut stats, out)? {
+                continue;
+            }
+        }
+        let mut cuts = std::collections::BTreeSet::new();
+        if partition {
+            rays::split(&mut parts, 0, &mut cuts);
+        }
+        let mut capture = replay::Capture::new(out, journal.as_ref(), tx, tz)?;
+        let out = &mut capture;
         let submit = |batch: &mut Batch,
                       stats: &mut Stats,
                       pos: Pos,
@@ -485,27 +500,10 @@ fn produce(
 
             Ok(())
         };
-        if let Some(cache) = journal.as_mut() {
-            if let Some(entries) = cache.read(tx, tz, &parts)? {
-                for value in entries {
-                    let (pos, part) = parts[(value >> 18) as usize];
-                    let i = ((value >> 6) & 4095) as usize;
-                    submit(
-                        &mut batch,
-                        &mut stats,
-                        pos,
-                        i,
-                        part[i],
-                        (value & 63) as u8,
-                        out,
-                    )?;
-                }
+        for (pos, packed) in parts {
+            if cuts.contains(&pos) {
                 batch.flush(models, origin, &mut stats, out)?;
-                continue;
             }
-        }
-        let mut cells = Vec::new();
-        for (number, (pos, packed)) in parts.into_iter().enumerate() {
             // In a section made exclusively of closed opaque blocks, only
             // the shell can contribute. Inspect all six boundary planes.
             let shell = packed.all(|id| {
@@ -542,16 +540,11 @@ fn produce(
                         continue;
                     }
                 }
-                if journal.is_some() && cells.len() <= checkpoint::LIMIT {
-                    cells.push(checkpoint::encode(number, i, mask));
-                }
                 submit(&mut batch, &mut stats, pos, i, id, mask, out)?;
             }
         }
         batch.flush(models, origin, &mut stats, out)?;
-        if let Some(cache) = &journal {
-            cache.save(tx, tz, &cells)?;
-        }
+        capture.finish(&stats)?;
     }
     if let Some(cache) = journal {
         cache.report();
@@ -591,6 +584,10 @@ pub fn run(args: &[OsString]) -> Result<()> {
     if !matches!(mode, Mode::Compact) {
         params.pop();
     }
+    let partition = params.last().is_some_and(|p| p == "--ray-partition");
+    if partition {
+        params.pop();
+    }
     let work = if params.len() >= 9 && params[params.len() - 3] == "--work" {
         let context = params.pop().unwrap();
         let path = params.pop().unwrap();
@@ -617,7 +614,15 @@ pub fn run(args: &[OsString]) -> Result<()> {
             )
         })
         .transpose()?;
-    produce(&grid, &b, side, &models, mode, journal, &mut out)?;
+    produce(
+        &grid,
+        &b,
+        side,
+        &models,
+        (mode, partition),
+        journal,
+        &mut out,
+    )?;
     eprintln!(
         "GX_TIMES {} {}",
         read.as_millis(),

@@ -93,6 +93,13 @@ class Builder:
 
     def extent(self, xyz, loc, layer):
         lo, hi = xyz.min(axis=0) + loc, xyz.max(axis=0) + loc
+        # Bounds include protruding models and the actual spans of GN prototypes.
+        # Store them in Blender coordinates, including the world origin shift.
+        if "gx_min" in layer:
+            layer["gx_min"] = np.minimum(layer["gx_min"], lo).tolist()
+            layer["gx_max"] = np.maximum(layer["gx_max"], hi).tolist()
+        else:
+            layer["gx_min"], layer["gx_max"] = lo.tolist(), hi.tolist()
         self.low = np.minimum(self.low, lo)
         self.high = np.maximum(self.high, hi)
         if self.foreground and layer.name in self.groups[1].children:
@@ -295,6 +302,8 @@ def build(a, folder):
                 with source.open("rb") as file:
                     signature.update(hashlib.file_digest(file,"sha256").digest())
         cmd.extend(["--work",a.work,signature.hexdigest()])
+    if a.ray_partition:
+        cmd.append("--ray-partition")
     if a.dense:
         cmd.append("--dense")
     elif a.expanded:
@@ -305,7 +314,14 @@ def build(a, folder):
     with AssetPack([a.assets, *a.pack]) as pack, tempfile.TemporaryFile(dir=folder) as err:
         palette = Palette(pack, folder, not a.no_fusion, a.no_fusion_texture)
         flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-        with subprocess.Popen(list(map(str, cmd)), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        from blender_navigation import available_ram
+        free = available_ram()
+        env = os.environ.copy()
+        env["GEONEXIS_SCRATCH"] = str(folder)
+        env.pop("GEONEXIS_FREE_MIB", None)
+        if free is not None:
+            env["GEONEXIS_FREE_MIB"] = str(free // 1024**2)
+        with subprocess.Popen(list(map(str, cmd)), env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                               stderr=err, creationflags=flags) as proc:
             try:
                 check_active(a.watch)
@@ -322,7 +338,7 @@ def build(a, folder):
                 proc.wait()
                 err.seek(0)
                 detail = err.read(4096).decode("utf-8", "replace")
-                if detail:
+                if detail and (a.watch is None or a.watch.is_dir()):
                     raise RuntimeError(detail) from exc
                 raise
         done = time.perf_counter()
@@ -330,10 +346,12 @@ def build(a, folder):
         for line in err.read(4096).splitlines():
             if line.startswith(b"GX_RESUME ") and a.work:
                 _, key, reused = line.decode("ascii").split()
-                if not re.fullmatch("gx1-[0-9a-f]{64}-[0-9a-f]{16}", key):
+                if not re.fullmatch("gx2-[0-9a-f]{64}-[0-9a-f]{16}", key):
                     raise ValueError("Identité de reprise incorrecte.")
                 a.journal = (key, builder.tiles)
                 result["resumed"] = int(reused)
+            if line.startswith(b"GX_READERS "):
+                result["readers"] = int(line.split()[1])
             if line.startswith(b"GX_TIMES "):
                 _, read_ms, stream_ms = line.split()
                 result.update(read_ms=int(read_ms), stream_ms=int(stream_ms))
@@ -359,6 +377,7 @@ def main():
     parser.add_argument("--scene-preset", choices=("raw","preview","isometric"), default="raw")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--dense", action="store_true")
+    parser.add_argument("--ray-partition", action="store_true")
     parser.add_argument("--no-fusion", action="store_true")
     parser.add_argument("--no-fusion-texture", action="append", default=[])
     parser.add_argument("--focus", action="store_true")
@@ -405,6 +424,7 @@ def main():
         scene = bpy.context.scene
         scene["geonexis_bounds_chunks"] = a.bounds
         scene["geonexis_focus"] = a.focus
+        scene["geonexis_ray_partition"] = a.ray_partition
         scene["geonexis_dense"] = a.dense
         scene["geonexis_tiles"] = result["tiles"]
         scene["geonexis_zones"] = result["zones"]
@@ -439,7 +459,7 @@ def main():
                     if file.read(100) != key.encode("ascii"):
                         raise OSError("Reprise étrangère")
                     for tx,tz in tiles:
-                        (root/f"{tx}_{tz}.cells").unlink(missing_ok=True)
+                        (root/f"{tx}_{tz}.mesh").unlink(missing_ok=True)
                 owner.unlink()
                 root.rmdir()
             except OSError:

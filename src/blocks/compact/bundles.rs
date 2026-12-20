@@ -1,10 +1,10 @@
-//! Share recurring combinations of unit faces with one point per block.
-//! Rectangles and rare patterns stay on the ordinary instancing path.
+//! Share recurring combinations of textured faces with one point per anchor.
+//! Large rectangles and rare patterns stay on the ordinary instancing path.
 use super::{Face, Mesh, Model, Pos, Repeat, Result, Stats};
 use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
 
-pub type Plane = (u16, u16, u16);
+pub type Plane = ((u16, u16, u16), [u8; 3]);
 #[derive(Default)]
 pub struct Bundles {
     pub cells: Vec<(Pos, Plane)>,
@@ -24,9 +24,9 @@ impl Bundles {
         }
         let mut groups = HashMap::<Vec<Plane>, Vec<Pos>>::new();
         self.cells.sort_unstable();
-        let fallback = |(id, v, i): Plane, p, singles: &mut BTreeMap<Repeat, Vec<Pos>>| {
+        let fallback = |((id, v, i), span): Plane, p, singles: &mut BTreeMap<Repeat, Vec<Pos>>| {
             singles
-                .entry(Repeat::Face(id, v.into(), i.into(), [1; 3]))
+                .entry(Repeat::Face(id, v.into(), i.into(), span.map(i32::from)))
                 .or_default()
                 .push(p);
         };
@@ -59,14 +59,14 @@ impl Bundles {
             let index = if let Some(&idx) = stats.bundles.get(&pattern) {
                 idx
             } else if positions.len() * (pattern.len() - 1) >= 128
-                && stats.bundles.len() < 384
+                && stats.bundles.len() < 576
                 && stats.model_count() < 2048
             {
                 let idx = stats.model_count() as u32;
                 let mut mesh = Mesh::default();
-                for &(id, v, i) in &pattern {
+                for &((id, v, i), span) in &pattern {
                     let f: &Face = &models[id as usize].variants[v as usize][i as usize];
-                    mesh.add(f, [0; 3], [1; 3]);
+                    mesh.add(f, [0; 3], span.map(i32::from));
                 }
                 stats.stored += mesh.count() as u64;
                 mesh.send(out, "T", [0; 3], idx)?;
@@ -127,12 +127,12 @@ mod tests {
         };
         let mut batch = Bundles::default();
         for x in 0..128 {
-            batch.cells.push(([x, 0, 0], (0, 0, 1)));
-            batch.cells.push(([x, 0, 0], (0, 0, 0)));
+            batch.cells.push(([x, 0, 0], ((0, 0, 1), [1; 3])));
+            batch.cells.push(([x, 0, 0], ((0, 0, 0), [1; 3])));
         }
-        batch.cells.push(([0, 1, 0], (0, 0, 1)));
+        batch.cells.push(([0, 1, 0], ((0, 0, 1), [1; 3])));
         for i in 0..3 {
-            batch.cells.push(([1, 1, 0], (0, 0, i)));
+            batch.cells.push(([1, 1, 0], ((0, 0, i), [1; 3])));
         }
         let mut stats = Stats::default();
         let mut singles = BTreeMap::new();

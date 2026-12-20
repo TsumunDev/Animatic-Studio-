@@ -261,13 +261,104 @@ pub fn rectangles(cells: &mut [(i32, i32)], axes: u8, mut emit: impl FnMut(i32, 
             first = second;
         }
     }
+    // Runs can miss a good cover on stepped terrain. Try growing a strip
+    // through longer neighbours too. Never discard overlaps or enlarge UVs.
+    if first.len() >= 4 && first.len() < cells.len() {
+        for transpose in [true, false] {
+            if let Some(better) = greedy(cells, transpose, first.len()) {
+                first = better;
+            }
+            if transpose {
+                for p in cells.iter_mut() {
+                    *p = (p.1, p.0);
+                }
+            }
+        }
+    }
     for (x, y, w, h) in first {
         emit(x, y, w, h);
     }
 }
+type Rect = (i32, i32, i32, i32);
+
+fn greedy(cells: &[(i32, i32)], transpose: bool, limit: usize) -> Option<Vec<Rect>> {
+    let (mut y0, mut x0) = cells[0];
+    let (mut y1, mut x1) = cells[0];
+    for &(y, x) in cells {
+        x0 = x0.min(x);
+        y0 = y0.min(y);
+        x1 = x1.max(x);
+        y1 = y1.max(y);
+    }
+    let stride = (x1 - x0 + 2) as usize;
+    let size = stride * (y1 - y0 + 2) as usize;
+    if size > 262144 || size > cells.len() * 16 {
+        return None;
+    }
+    let mut bits = vec![false; size];
+    for &(y, x) in cells {
+        let v = &mut bits[(y - y0) as usize * stride + (x - x0) as usize];
+        if *v {
+            return None;
+        }
+        *v = true;
+    }
+    let mut rects = Vec::new();
+    for i in 0..size {
+        if !bits[i] {
+            continue;
+        }
+        if rects.len() + 1 >= limit {
+            return None;
+        }
+        let mut w = 1;
+        while bits[i + w] {
+            w += 1;
+        }
+        let mut j = i;
+        while bits[j..j + w].iter().all(|v| *v) {
+            bits[j..j + w].fill(false);
+            j += stride;
+        }
+        let x = x0 + (i % stride) as i32;
+        let y = y0 + (i / stride) as i32;
+        let (w, h) = (w as i32, ((j - i) / stride) as i32);
+        rects.push(if transpose {
+            (y, x, h, w)
+        } else {
+            (x, y, w, h)
+        });
+    }
+    Some(rects)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn all_small_plane_covers_preserve_multiplicity() {
+        for mask in 1u32..4096 {
+            let mut cells: Vec<_> = (0..12)
+                .filter(|i| mask & (1 << i) != 0)
+                .map(|i| (i / 4 - 2, i % 4 - 2))
+                .collect();
+            if mask % 7 == 0 {
+                cells.push(cells[0]);
+            }
+            let mut expected = cells.clone();
+            let mut actual = vec![];
+            rectangles(&mut cells, 3, |x, y, w, h| {
+                for j in y..y + h {
+                    for i in x..x + w {
+                        actual.push((j, i));
+                    }
+                }
+            });
+            expected.sort_unstable();
+            actual.sort_unstable();
+            assert_eq!(actual, expected);
+        }
+    }
     #[test]
     fn protruding_grass_never_uses_the_cube_occlusion_mask() {
         let mut blade = Face {

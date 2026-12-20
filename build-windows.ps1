@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 Push-Location -LiteralPath $PSScriptRoot
 try {
     $releases = Join-Path $PSScriptRoot 'releases'
-    $dest = Join-Path $releases '0.7.1-adaptive'
+    $dest = Join-Path $releases '0.7.1-orbit'
     if (Test-Path -LiteralPath $dest) {
         throw "Already installed: $dest. Build in a fresh checkout to keep this installation intact."
     }
@@ -26,7 +26,7 @@ try {
     [IO.Directory]::CreateDirectory((Join-Path $stage 'studio')) | Out-Null
     Copy-Item -LiteralPath "$build/geonexis.exe" -Destination "$stage/bin/geonexis-studio.exe"
     Copy-Item -LiteralPath "$build/geonexis-native.exe" -Destination "$stage/bin/geonexis-native.exe"
-    foreach ($file in 'assemble_tiles.py','assets.py','blender_compact.py','blender_import.py',
+    foreach ($file in 'assemble_tiles.py','assets.py','blender_compact.py','blender_navigation.py','blender_import.py',
         'blender_scene_preset.py','blender_textured.py','compact_palette.py','map_palette.py',
         'pipeline.py','tiled_export.py','vanilla_defaults.py','vanilla_model_defaults.json') {
         Copy-Item -LiteralPath "$PSScriptRoot/studio/$file" -Destination "$stage/studio/$file"

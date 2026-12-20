@@ -41,7 +41,7 @@ pub(super) fn read(root: &Map<String, Value>, preset: &mut Preset, warnings: &mu
     }
     preset.face_fusion = enabled;
     if root.contains_key("runOptimiser") || root.contains_key("runOptimisers") {
-        warnings.push("Seule la fusion de surfaces du mode compact est adaptée. Les instances et le partitionnement pour les rayons sont indépendants.".into());
+        warnings.push("Le commutateur global désactive aussi le partitionnement pour les rayons. Les instances restent indépendantes.".into());
     }
     if let Some(value) = root.get("noFaceOptimisation") {
         let parsed = value.as_array().filter(|a| a.len() <= 64).and_then(|a| {
@@ -64,6 +64,7 @@ mod tests {
         let items=super::super::parse(br#"{"settings":{"runOptimiser":false,"runFaceOptimiser":true,"noFaceOptimisation":["minecraft:block/grass_block_top"]}}"#).unwrap();
         let p = &items[0].loaded.preset;
         assert_eq!(p.face_fusion, Some(false));
+        assert_eq!(p.ray_partition, Some(false));
         assert_eq!(
             p.no_fusion.as_ref().unwrap(),
             &["minecraft:block/grass_block_top"]
