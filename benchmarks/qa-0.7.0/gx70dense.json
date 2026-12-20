@@ -1,0 +1,110 @@
+{
+  "code": 0,
+  "secs": 18.4401167,
+  "combined": 1819049984,
+  "rust": 60551168,
+  "blender": 1825210368,
+  "size": 41304089,
+  "report": {
+    "tiles": 256,
+    "sections": 17068,
+    "grid_bytes": 43448368,
+    "quads": 6821094,
+    "unmerged": 8138893,
+    "merged": 1317799,
+    "stored": 885831,
+    "instances": 3463430,
+    "prototypes": 889,
+    "missing_faces": 0,
+    "individual_objects": 0,
+    "meshes": 1145,
+    "vertices": 1871661,
+    "textures": 228,
+    "materials": 247,
+    "missing_textures": 0,
+    "asset_issues": [
+      "debug_cube_fallback",
+      "unsupported_fluid_height_flow",
+      "unsupported_waterlogged_fluid_overlay"
+    ],
+    "palette_s": 3.606970100023318,
+    "geometry_s": 7.3543101999675855,
+    "save_s": 1.681744500005152,
+    "blend": "gx70dense.blend",
+    "origin_xz": [
+      2303,
+      -512
+    ],
+    "open_requested": false,
+    "open_launched": false,
+    "mode": "textured",
+    "blender_version": "5.3.1",
+    "scene_preset": "raw"
+  },
+  "reopen": {
+    "origin": [
+      2303,
+      185,
+      -512
+    ],
+    "bounds": [
+      128,
+      -48,
+      159,
+      -17
+    ],
+    "sectors": 256,
+    "focus": false,
+    "foreground": 256,
+    "fallback": 0,
+    "images": 228,
+    "materials": 247,
+    "stored": 885831,
+    "individual": 0,
+    "instances": 3463430,
+    "model_count": 889,
+    "counts": [
+      [
+        "minecraft:block/stone",
+        870828
+      ],
+      [
+        "minecraft:block/grass_block_side_overlay",
+        462089
+      ],
+      [
+        "minecraft:block/sculk",
+        349020
+      ],
+      [
+        "minecraft:block/deepslate",
+        233783
+      ],
+      [
+        "minecraft:block/snow",
+        183636
+      ],
+      [
+        "minecraft:block/bedrock",
+        180087
+      ],
+      [
+        "minecraft:block/jungle_leaves",
+        157578
+      ],
+      [
+        "minecraft:block/vine",
+        106843
+      ],
+      [
+        "minecraft:block/sculk_vein",
+        103545
+      ],
+      [
+        "minecraft:block/deepslate_top",
+        82695
+      ]
+    ],
+    "quads": 6821094
+  }
+}

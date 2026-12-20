@@ -1,0 +1,47 @@
+world: world
+  dimension: minecraft/overworld
+  chunkSize: 2
+  exportRegions:
+    name: Region 1
+    safeName: region_1
+    minX: 2048
+    minY: -64
+    minZ: -768
+    maxX: 2559
+    maxY: 319
+    maxZ: -257
+    offsetX: 2303
+    offsetY: 185
+    offsetZ: -512
+    lodCenterX: 0
+    lodCenterZ: 0
+    lodWidth: 0
+    lodDepth: 0
+    lodYDetail: 4
+    lodBaseLevel: 0
+    enableLOD: false
+    disabledChunks:
+    fgChunks:
+    chunkSize: 2
+    excludeRegions:
+    excludeRegionsAsAir: false
+    actAsExcludeRegion: true
+    onlyIndividualBlocks: false
+    defaultValues: false
+
+  resourcePacks:
+    BlenderEEVEE
+    base_resource_pack
+  runOptimiser: true
+  removeCaves: false
+  fillInCaves: false
+  exportBlockAnimations: false
+  entityStartFrame: 0
+  entityEndFrame: 1000
+  entityFPS: 24
+  entityRandomSeed: 0
+  entitySpawnDensity: 1000
+  entitySunLightLevel: 15
+  entitySpawnRules:
+  entityExport:
+  entitySimulate:

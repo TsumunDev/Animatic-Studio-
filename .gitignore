@@ -1,0 +1,49 @@
+# Compilations locales et distributions Windows
+/target/
+/native/target/
+/bin/
+/releases/
+*.exe
+*.dll
+*.pdb
+__pycache__/
+*.py[cod]
+*.tmp
+*.log
+
+# Ressources et sorties de l'utilisateur
+/.local-assets/
+/demo-world/
+/examples/
+*.blend
+*.blend[0-9]*
+*.obj
+*.mca
+*.mcr
+*.mcc
+level.dat*
+*.jar
+*.zip
+*.usd
+*.usda
+*.usdc
+*.usdz
+*.secteurs/
+
+# Bancs de développement. Seuls les relevés portables relus sont suivis.
+/benchmarks/*.json
+/benchmarks/chronogenesis-*/
+/benchmarks/qa-*/
+!/benchmarks/qa-0.6.7/
+!/benchmarks/qa-0.6.8/
+!/benchmarks/qa-0.6.9/
+!/benchmarks/qa-0.7.0/
+/benchmarks/qa-0.6.8/*.viewport.json
+
+# Configuration locale
+.env
+.env.*
+*.pem
+*.pfx
+*.key
+*.p12

@@ -1,0 +1,103 @@
+{
+  "code": 0,
+  "secs": 32.8611558,
+  "combined": 1628295168,
+  "rust": 177827840,
+  "blender": 1634725888,
+  "size": 119883920,
+  "report": {
+    "quads": 6821094,
+    "unmerged": 8138893,
+    "merged": 1317799,
+    "stored": 3538984,
+    "instances": 809849,
+    "prototypes": 461,
+    "missing_faces": 0,
+    "individual_objects": 0,
+    "meshes": 717,
+    "vertices": 4934988,
+    "textures": 228,
+    "materials": 247,
+    "missing_textures": 0,
+    "asset_issues": [
+      "debug_cube_fallback",
+      "unsupported_fluid_height_flow",
+      "unsupported_waterlogged_fluid_overlay"
+    ],
+    "palette_s": 7.057918300037272,
+    "geometry_s": 16.181746099959128,
+    "save_s": 2.8819156999816187,
+    "blend": "Geonexis-Java-512.blend",
+    "origin_xz": [
+      2303,
+      -512
+    ],
+    "open_requested": false,
+    "open_launched": false,
+    "mode": "textured",
+    "blender_version": "5.3.1",
+    "scene_preset": "raw"
+  },
+  "reopen": {
+    "origin": [
+      2303,
+      185,
+      -512
+    ],
+    "bounds": [
+      128,
+      -48,
+      159,
+      -17
+    ],
+    "images": 228,
+    "materials": 247,
+    "stored": 3538984,
+    "individual": 0,
+    "instances": 809849,
+    "model_count": 461,
+    "counts": [
+      [
+        "minecraft:block/jungle_leaves",
+        157578
+      ],
+      [
+        "minecraft:block/sculk",
+        143528
+      ],
+      [
+        "minecraft:block/vine",
+        106843
+      ],
+      [
+        "minecraft:block/sculk_vein",
+        103545
+      ],
+      [
+        "minecraft:block/snow",
+        94978
+      ],
+      [
+        "minecraft:block/oak_leaves",
+        59162
+      ],
+      [
+        "minecraft:block/spruce_leaves",
+        42372
+      ],
+      [
+        "minecraft:block/short_grass",
+        18214
+      ],
+      [
+        "minecraft:block/water_still",
+        11955
+      ],
+      [
+        "minecraft:block/seagrass",
+        11630
+      ]
+    ],
+    "quads": 6821094
+  }
+}

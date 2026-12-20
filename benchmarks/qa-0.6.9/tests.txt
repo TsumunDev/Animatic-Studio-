@@ -1,0 +1,43 @@
+verify69-core-test
+test result: ok. 51 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.61s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+verify69-native-test
+test result: ok. 53 passed; 0 failed; 5 ignored; 0 measured; 0 filtered out; finished in 0.30s
+real69release
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 57 filtered out; finished in 19.41s
+real69classic
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 57 filtered out; finished in 15.92s
+verify-legacy69-real_bridge
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 57 filtered out; finished in 6.44s
+verify-legacy69-map_route
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 57 filtered out; finished in 6.89s
+verify-legacy69-map_render_route
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 57 filtered out; finished in 2.58s
+qa69-studio
+Ran 25 tests in 45.390s
+OK (skipped=1)
+qa69-studio-tests
+Ran 25 tests in 39.310s
+OK
+qaverify69classic
+GX_VERIFIED {"version": "5.3.1", "objects": 8, "quads": 48, "images": 2, "materials": 2, "bytes": 94814, "source_bytes": 1161936}
+gx69vgrass.overlay
+GX_OVERLAY {"origin": [2160, -528], "images": 79, "faces": 20736}
+gx69vgrass.surface
+QA_SURFACE (2160, 0, -528) (135, -33, 136, -32) 74313 74313 removed 0 added 0
+gx69vdetail.surface
+QA_SURFACE (2344, 64, -648) (145, -42, 147, -40) 114343 114343 removed 0 added 0
+gx69release.validate
+GX_REOPENED {"origin": [2344, 64, -648], "bounds": [145, -42, 147, -40], "images": 91, "materials": 98, "stored": 43116, "individual": 6, "instances": 7113, "model_count": 100, "counts": [["minecraft:block/snow", 2039], ["minecraft:block/spruce_leaves", 1809], ["minecraft:block/sculk_vein", 1397], ["minecraft:block/sculk", 894], ["minecraft:block/powder_snow", 215], ["minecraft:block/cave_vines_plant", 161], ["minecraft:block/seagrass", 114], ["minecraft:block/water_still", 100], ["minecraft:block/vine", 72], ["minecraft:block/short_grass", 68]], "quads": 73634}
+gx69release.direct.validate
+GX_REOPENED {"origin": [2344, 64, -648], "bounds": [145, -42, 147, -40], "images": 91, "materials": 98, "stored": 73634, "individual": 6, "instances": 0, "model_count": 0, "counts": [], "quads": 73634}
+gx69release.surface
+QA_SECTORS gx69release.direct.blend 4 114343
+QA_SECTORS gx69release.blend 4 114343
+QA_SURFACE (2344, 64, -648) (145, -42, 147, -40) sectors 4 different 0 []
+Geonexis-Java-512.surface
+QA_SECTORS gx69expanded512.blend 256 8138893
+QA_SECTORS Geonexis-Java-512.blend 256 8138893
+QA_SURFACE (2303, 185, -512) (128, -48, 159, -17) sectors 256 different 0 []

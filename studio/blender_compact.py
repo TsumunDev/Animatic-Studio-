@@ -1,0 +1,377 @@
+"""One background Blender for the entire Rust mesh stream. Blender 5.x."""
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+import bpy
+import numpy as np
+from mathutils import Vector
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import pipeline
+from assets import AssetPack
+from blender_scene_preset import apply_scene_preset
+from compact_palette import Palette
+
+
+def check_active(watch):
+    if watch is not None and not watch.is_dir():
+        raise RuntimeError("Export annulé.")
+
+
+def array(stream, count, dtype="<f4"):
+    raw = stream.read(count * 4)
+    if len(raw) != count * 4:
+        raise ValueError("Maillage Rust tronqué.")
+    return np.frombuffer(raw, dtype=dtype)
+
+
+def instancer(collection):
+    tree = bpy.data.node_groups.new("Geonexis | Instances de blocs", "GeometryNodeTree")
+    for direction in ("INPUT", "OUTPUT"):
+        tree.interface.new_socket(name="Geometry", in_out=direction, socket_type="NodeSocketGeometry")
+    def add(kind, x, y):
+        node = tree.nodes.new(kind)
+        node.location = (x, y)
+        return node
+    source = add("NodeGroupInput", -460, 180)
+    models = add("GeometryNodeCollectionInfo", -460, 10)
+    models.inputs["Collection"].default_value = collection
+    models.inputs["Separate Children"].default_value = True
+    models.inputs["Reset Children"].default_value = True
+    index = add("GeometryNodeInputNamedAttribute", -460, -200)
+    index.data_type = "INT"
+    index.inputs["Name"].default_value = "gx_model"
+    instances = add("GeometryNodeInstanceOnPoints", -160, 150)
+    instances.inputs["Pick Instance"].default_value = True
+    # Keep only points and shared prototypes on disk. A mesh per evaluated
+    # sector avoids one draw submission for each of the millions of instances.
+    realize = add("GeometryNodeRealizeInstances", 110, 150)
+    realize.label = "Regrouper les instances du secteur"
+    output = add("NodeGroupOutput", 360, 150)
+    link = tree.links.new
+    link(source.outputs[0], instances.inputs["Points"])
+    link(models.outputs[0], instances.inputs["Instance"])
+    link(index.outputs[0], instances.inputs["Instance Index"])
+    link(instances.outputs[0], realize.inputs[0])
+    link(realize.outputs[0], output.inputs[0])
+    return tree
+
+
+def position(p, origin):
+    return (p[0]-origin[0], origin[2]-p[2], p[1]-origin[1])
+
+
+class Builder:
+    def __init__(self, palette, origin, foreground):
+        self.palette, self.origin, self.foreground = palette, origin, foreground
+        self.scene = bpy.context.scene
+        self.groups = [bpy.data.collections.new("Geonexis " + layer) for layer in ("Background", "Foreground")]
+        for group in self.groups:
+            self.scene.collection.children.link(group)
+        self.library = bpy.data.collections.new("Geonexis | Modèles locaux")
+        self.points = []
+        self.meshes = self.vertices = self.stored = self.instances = self.realized = 0
+        self.counts = []
+        self.extents = []
+        self.low = np.full(3, np.inf)
+        self.high = -self.low
+        self.focus_low, self.focus_high = self.low.copy(), self.high.copy()
+
+    def extent(self, xyz, loc, layer):
+        lo, hi = xyz.min(axis=0) + loc, xyz.max(axis=0) + loc
+        self.low = np.minimum(self.low, lo)
+        self.high = np.maximum(self.high, hi)
+        if self.foreground and layer.name in self.groups[1].children:
+            self.focus_low = np.minimum(self.focus_low, lo)
+            self.focus_high = np.maximum(self.focus_high, hi)
+
+    def mesh(self, stream, tag, args, layer):
+        x, y, z, code, nv, nf = args
+        if not (1 <= nf <= 600000 and 3 <= nv <= nf*4):
+            raise ValueError("Taille de maillage inattendue.")
+        xyz = array(stream, 3*nv).reshape((-1, 3))
+        loops = array(stream, nf*4, "<i4")
+        uv = array(stream, nf*8)
+        slots = array(stream, nf, "<i4")
+        if (loops.min() < 0 or loops.max() >= nv or slots.min() < 0 or slots.max() >= len(self.palette.materials)
+                or not np.isfinite(uv).all() or not np.isfinite(xyz).all()):
+            raise ValueError("Indices ou coordonnées hors limites.")
+        loc = position((x, y, z), self.origin)
+        name = f"Terrain {x} {z} · {self.meshes}"
+        if tag == "T":
+            if code != len(self.counts):
+                raise ValueError("Prototype hors séquence.")
+            self.counts.append(nf)
+            self.extents.append((xyz.min(axis=0), xyz.max(axis=0)))
+            name = f"GX modèle {code:05}"
+            layer = self.library
+            loc = (0, 0, 0)
+        else:
+            self.extent(xyz, loc, layer)
+            self.realized += nf
+            if tag == "B":
+                pivot = np.array([0.5, -0.5, 0.5], np.float32)
+                name = f"{self.palette.ids[code]} · {x} {y} {z}"
+                xyz = xyz-pivot
+                loc = np.asarray(loc)+pivot
+        mesh = bpy.data.meshes.new(name)
+        mesh.vertices.add(nv)
+        mesh.vertices.foreach_set("co", xyz.ravel())
+        mesh.loops.add(len(loops))
+        mesh.loops.foreach_set("vertex_index", loops)
+        mesh.polygons.add(nf)
+        mesh.polygons.foreach_set("loop_start", np.arange(0, 4*nf, 4, dtype=np.int32))
+        used, local = np.unique(slots, return_inverse=True)
+        for i in used:
+            mesh.materials.append(self.palette.materials[i])
+            self.palette.used.add(int(i))
+        mesh.polygons.foreach_set("material_index", local.astype(np.int32).ravel())
+        layer_uv = mesh.uv_layers.new(name="UVMap", do_init=False)
+        layer_uv.uv.foreach_set("vector", uv)
+        mesh.update(calc_edges=True)
+        obj = bpy.data.objects.new(name, mesh)
+        obj.location = loc
+        if tag == "B":
+            obj["geonexis_xyz"] = [x, y, z]
+            obj["geonexis_block_id"] = self.palette.ids[code]
+        layer.objects.link(obj)
+        self.stored += nf
+        self.meshes += 1
+        self.vertices += nv
+
+    def point_cloud(self, stream, args, layer):
+        x, y, z, count = args
+        if not 0 < count <= 400000:
+            raise ValueError("Lot d’instances invalide.")
+        data = array(stream, 4*count, "<i4").reshape((-1, 4))
+        idx = data[:, 3].copy()
+        if idx.min() < 0 or idx.max() >= len(self.counts):
+            raise ValueError("Modèle absent de la bibliothèque.")
+        xyz = data[:, :3].astype(np.float32)
+        mesh = bpy.data.meshes.new(f"Répétitions {x} {z}")
+        mesh.vertices.add(count)
+        mesh.vertices.foreach_set("co", xyz.ravel())
+        attr = mesh.attributes.new("gx_model", "INT", "POINT")
+        attr.data.foreach_set("value", idx)
+        mesh.update()
+        obj = bpy.data.objects.new(mesh.name, mesh)
+        loc = position((x, y, z), self.origin)
+        obj.location = loc
+        layer.objects.link(obj)
+        self.points.append(obj)
+        self.instances += count
+        self.realized += int(np.array(self.counts, np.int64)[idx].sum())
+        spans = np.asarray(self.extents)[idx]
+        self.extent(xyz+spans[:, 0], loc, layer)
+        self.extent(xyz+spans[:, 1], loc, layer)
+
+    def read(self, stream, watch, options):
+        zones = {}
+        x0, z0, x1, z1 = options.bounds
+        span = 8 * options.side * 16
+        layer = None
+        tiles = grid_bytes = sections = done = 0
+        while True:
+            check_active(watch)
+            record = stream.readline(257)
+            if not record.endswith(b"\n"):
+                raise ValueError("Flux de scène interrompu.")
+            tag, *nums = record.decode("ascii").split()
+            args = list(map(int, nums))
+            if tag == "G":
+                tiles, sections, grid_bytes = args
+            elif tag == "S":
+                if watch:
+                    print(f"GX_STEP {done} {tiles}", flush=True)
+                done += 1
+                tx, tz = args
+                layer = bpy.data.collections.new(f"Tile {tx}, {tz}")
+                front = not self.foreground or (tx, tz) in self.foreground
+                parent = self.groups[int(front)]
+                if options.focus and not front:
+                    # Independent viewport switches. Never disable a zone for rendering.
+                    key = (tx // 8, tz // 8)
+                    if key not in zones:
+                        x, z = x0 * 16 + key[0]*span, z0 * 16 + key[1]*span
+                        xmax = min(x+span, (x1+1)*16) - 1
+                        zmax = min(z+span, (z1+1)*16) - 1
+                        zone = bpy.data.collections.new(f"Zone X {x}…{xmax} Z {z}…{zmax}")
+                        zone.hide_viewport = True
+                        parent.children.link(zone)
+                        zones[key] = zone
+                    parent = zones[key]
+                parent.children.link(layer)
+            elif tag in ("M", "B", "T") and layer:
+                self.mesh(stream, tag, args, layer)
+            elif tag == "P" and layer:
+                self.point_cloud(stream, args, layer)
+            elif tag == "E":
+                before, saved, stored, instances, prototypes, missing, individual = args
+                if (before-saved, stored, instances, prototypes) != (self.realized, self.stored, self.instances, len(self.counts)):
+                    raise ValueError("Discordance des compteurs de faces ou d’instances.")
+                if done != tiles:
+                    raise ValueError("Nombre de secteurs incohérent.")
+                if watch:
+                    print(f"GX_STEP {tiles} {tiles}", flush=True)
+                return dict(tiles=tiles, zones=len(zones), sections=sections, grid_bytes=grid_bytes, quads=self.realized, unmerged=before, merged=saved, stored=stored,
+                            instances=instances, prototypes=prototypes, missing_faces=missing,
+                            individual_objects=individual, meshes=self.meshes, vertices=self.vertices)
+            else:
+                raise ValueError("Enregistrement de scène inconnu.")
+
+    def finish(self, preset, focus):
+        if self.points:
+            tree = instancer(self.library)
+            for obj in self.points:
+                obj.modifiers.new("Blocs répétés", "NODES").node_group = tree
+        scene = self.scene
+        scene["geonexis_world_origin_xyz"] = self.origin
+        scene["geonexis_world_origin_xz"] = self.origin[::2]
+        scene["geonexis_compact"] = 1
+        scene.view_settings.view_transform = "Standard"
+        lo, hi = Vector(self.low), Vector(self.high)
+        apply_scene_preset(bpy, preset, (lo, hi))
+        clip = (hi-lo).length * 12
+        if focus:
+            lo, hi = Vector(self.focus_low), Vector(self.focus_high)
+        for screen in bpy.data.screens:
+            for area in screen.areas:
+                if focus and area.type == "OUTLINER":
+                    area.spaces.active.show_restrict_column_viewport = True
+                if area.type == "VIEW_3D":
+                    view = area.spaces.active
+                    view.shading.type = "SOLID"
+                    view.shading.color_type = "TEXTURE"
+                    view.overlay.show_overlays = False
+                    view.region_3d.view_distance = max(4., (hi-lo).length * 1.10)
+                    view.region_3d.view_location = (lo+hi)*0.5
+                    view.region_3d.view_rotation = Vector((0.95,-1.20,0.90)).to_track_quat("Z","Y")
+                    view.region_3d.view_perspective = "ORTHO"
+                    view.clip_end = max(view.clip_end, clip)
+        bpy.context.view_layer.update()
+        bpy.data.orphans_purge(do_recursive=True)
+
+
+def build(a, folder):
+    cmd = [a.geonexis, "compact", a.world, *a.bounds, a.side]
+    if a.rules:
+        cmd.extend(pipeline.rule_flags(a.rules))
+    if a.y_range:
+        cmd.append("--y-range="+a.y_range)
+    if a.dense:
+        cmd.append("--dense")
+    elif a.expanded:
+        cmd.append('--expanded')
+    elif a.no_instances:
+        cmd.append('--no-instances')
+    start = time.perf_counter()
+    with AssetPack([a.assets, *a.pack]) as pack, tempfile.TemporaryFile(dir=folder) as err:
+        palette = Palette(pack, folder)
+        flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+        with subprocess.Popen(list(map(str, cmd)), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              stderr=err, creationflags=flags) as proc:
+            try:
+                check_active(a.watch)
+                palette.exchange(proc, lambda: check_active(a.watch))
+                check_active(a.watch)
+                ready = time.perf_counter()
+                builder = Builder(palette, a.origin, set(map(tuple, a.foreground)))
+                result = builder.read(proc.stdout, a.watch, a)
+                if proc.stdout.read(1) or proc.wait():
+                    raise ValueError("Flux de scène incomplet.")
+            except BaseException as exc:
+                if proc.poll() is None:
+                    proc.kill()
+                proc.wait()
+                err.seek(0)
+                detail = err.read(4096).decode("utf-8", "replace")
+                if detail:
+                    raise RuntimeError(detail) from exc
+                raise
+        done = time.perf_counter()
+        mats = palette.mats
+        images = {node.image for i in palette.used for node in palette.materials[i].node_tree.nodes if node.type == "TEX_IMAGE"}
+        result.update(textures=len(images), materials=len(palette.used), missing_textures=len(mats.missing_textures),
+                      asset_issues=sorted(pack.issues)[:100], palette_s=ready-start, geometry_s=done-ready)
+        if a.focus:
+            if not any(len(c.objects) for c in builder.groups[1].children):
+                raise ValueError("Aucun secteur visible au premier plan. Modifie le marquage FG.")
+        builder.finish(a.scene_preset, a.focus)
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("world", type=Path)
+    parser.add_argument("out", type=Path)
+    parser.add_argument("bounds", type=int, nargs=4)
+    parser.add_argument("--geonexis", required=True, type=Path)
+    parser.add_argument("--assets", required=True, type=Path)
+    parser.add_argument("--pack", type=Path, action="append", default=[])
+    parser.add_argument("--scene-preset", choices=("raw","preview","isometric"), default="raw")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--dense", action="store_true")
+    parser.add_argument("--focus", action="store_true")
+    parser.add_argument("--watch", type=Path)
+    mode.add_argument("--no-instances", action="store_true")
+    mode.add_argument("--expanded", action="store_true", help="QA sans fusion ni instanciation")
+    parser.add_argument("--rules")
+    parser.add_argument("--side", type=int, default=2)
+    parser.add_argument("--origin", nargs=3, type=int)
+    parser.add_argument("--foreground", nargs=2, type=int, action="append", default=[])
+    parser.add_argument("--y-range")
+    a = parser.parse_args(sys.argv[sys.argv.index("--")+1:])
+    check_active(a.watch)
+    if a.focus and not a.foreground:
+        raise ValueError("Marque au moins une case avec Éditer FG.")
+    a.world, a.out = pipeline.checked_paths(a.world, a.out)
+    pipeline.checked_bounds(a.bounds)
+    if any((p/"level.dat").exists() or p.name.lower() in ("region","poi","entities") for p in a.out.parents):
+        raise ValueError("Choisis un dossier hors de la sauvegarde.")
+    if any(a.out.is_relative_to(path.resolve()) for path in [a.assets, *a.pack]):
+        raise ValueError("Sortie dans un dossier de ressources.")
+    a.origin = a.origin or [a.bounds[0]*16, 0, a.bounds[1]*16]
+    if any(abs(v)>30_000_000 for v in a.origin):
+        raise ValueError("Origine hors des limites.")
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    with tempfile.TemporaryDirectory(prefix=".gx-", dir=a.out.parent) as temp:
+        path = Path(temp)/"scene.blend"
+        result = build(a, Path(temp))
+        scene = bpy.context.scene
+        scene["geonexis_bounds_chunks"] = a.bounds
+        scene["geonexis_focus"] = a.focus
+        scene["geonexis_dense"] = a.dense
+        scene["geonexis_tiles"] = result["tiles"]
+        scene["geonexis_zones"] = result["zones"]
+        scene["geonexis_sector_chunks"] = a.side
+        if a.rules:
+            scene["geonexis_rules"] = a.rules
+        if a.y_range:
+            scene["geonexis_y_range"] = [int(x) for x in a.y_range.split(",")]
+        for key in ("stored", "quads", "instances", "merged", "unmerged", "prototypes"):
+            scene["geonexis_"+key] = result[key]
+        start = time.perf_counter()
+        check_active(a.watch)
+        status = bpy.ops.wm.save_as_mainfile(filepath=str(path), copy=True, compress=True,
+                                              check_existing=False, relative_remap=False)
+        if "FINISHED" not in status:
+            raise RuntimeError("Échec de l’enregistrement.")
+        with bpy.data.libraries.load(str(path), link=False) as (available, _):
+            if scene.name not in available.scenes or len(available.meshes) < result["meshes"]:
+                raise RuntimeError("Vérification de la scène impossible.")
+        check_active(a.watch)
+        pipeline.publish(path, a.out)
+        result.update(save_s=time.perf_counter()-start, blend=str(a.out), origin_xz=a.origin[::2],
+                      open_requested=False,open_launched=False, mode="textured",
+                      blender_version=bpy.app.version_string,scene_preset=a.scene_preset)
+        print("GEONEXIS_COMPACT "+json.dumps(result,ensure_ascii=True), flush=True)
+
+
+if __name__ == "__main__":
+    main()

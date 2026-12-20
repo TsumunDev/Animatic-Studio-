@@ -1,0 +1,24 @@
+route.log
+cli: total 6664747 us, pan p50 186431 p95 225141 us
+atlas: total 865334 us, pan p50 11335 p95 14170 us
+repeat: total 414921 us, pan p50 3023 p95 3988 us
+414208 samples, (hits,misses,bytes) (4224, 384, 948978)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 51 filtered out; finished in 8.00s
+render-map.log
+packs 0 palette 15/16 in 574385 us
+round 0 total 438333 us pan p50 14995 p95 20577 us stats (1288, 248, 607187)
+round 1 total 93890 us pan p50 3976 p95 4478 us stats (2824, 248, 607187)
+round 2 total 298 us pan p50 11 p95 15 us stats (2824, 248, 607187)
+packs 1 palette 15/16 in 735443 us
+round 0 total 432026 us pan p50 14027 p95 15483 us stats (1288, 248, 607187)
+round 1 total 94381 us pan p50 4180 p95 4406 us stats (2824, 248, 607187)
+round 2 total 256 us pan p50 10 p95 12 us stats (2824, 248, 607187)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 51 filtered out; finished in 2.71s
+mapmx.log
+Startup and world (us) 4477244
+pass 0 generated 248 total 2509341 us pan p50 64481 p95 143867 us pixel fff9fefe
+pass 1 generated 248 total 6067 us pan p50 249 p95 295 us pixel fff9fefe
+mapmxpack.log
+Startup and world (us) 7382801
+pass 0 generated 248 total 2160824 us pan p50 45613 p95 103247 us pixel fff9fefe
+pass 1 generated 248 total 3063 us pan p50 125 p95 160 us pixel fff9fefe

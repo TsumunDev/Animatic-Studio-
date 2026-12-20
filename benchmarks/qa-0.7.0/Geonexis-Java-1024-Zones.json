@@ -1,0 +1,112 @@
+{
+  "code": 0,
+  "secs": 67.9676453,
+  "combined": 1889587200,
+  "rust": 242860032,
+  "blender": 1890803712,
+  "size": 151445767,
+  "report": {
+    "tiles": 1024,
+    "zones": 16,
+    "sections": 66582,
+    "grid_bytes": 169618350,
+    "quads": 26863119,
+    "unmerged": 31476766,
+    "merged": 4613647,
+    "stored": 3151196,
+    "instances": 14010272,
+    "prototypes": 1489,
+    "missing_faces": 0,
+    "individual_objects": 0,
+    "meshes": 2513,
+    "vertices": 6917178,
+    "textures": 348,
+    "materials": 386,
+    "missing_textures": 0,
+    "asset_issues": [
+      "debug_cube_fallback",
+      "unsupported_fluid_height_flow",
+      "unsupported_waterlogged_fluid_overlay"
+    ],
+    "palette_s": 11.292404200008605,
+    "geometry_s": 45.68577069998719,
+    "save_s": 4.044925700000022,
+    "blend": "Geonexis-Java-1024-Zones.blend",
+    "origin_xz": [
+      2559,
+      -512
+    ],
+    "open_requested": false,
+    "open_launched": false,
+    "mode": "textured",
+    "blender_version": "5.3.1",
+    "scene_preset": "raw"
+  },
+  "reopen": {
+    "origin": [
+      2559,
+      185,
+      -512
+    ],
+    "bounds": [
+      128,
+      -64,
+      191,
+      -1
+    ],
+    "sectors": 1024,
+    "zones": 16,
+    "focus": true,
+    "foreground": 64,
+    "fallback": 0,
+    "images": 348,
+    "materials": 386,
+    "stored": 3151196,
+    "individual": 0,
+    "instances": 14010272,
+    "model_count": 1489,
+    "counts": [
+      [
+        "minecraft:block/stone",
+        3730976
+      ],
+      [
+        "minecraft:block/grass_block_side_overlay",
+        1885756
+      ],
+      [
+        "minecraft:block/sculk",
+        1425456
+      ],
+      [
+        "minecraft:block/deepslate",
+        923208
+      ],
+      [
+        "minecraft:block/snow",
+        788867
+      ],
+      [
+        "minecraft:block/bedrock",
+        636338
+      ],
+      [
+        "minecraft:block/sculk_vein",
+        417812
+      ],
+      [
+        "minecraft:block/deepslate_top",
+        377320
+      ],
+      [
+        "minecraft:block/water_still",
+        371050
+      ],
+      [
+        "minecraft:block/grass_block_top",
+        316289
+      ]
+    ],
+    "quads": 26863119
+  }
+}

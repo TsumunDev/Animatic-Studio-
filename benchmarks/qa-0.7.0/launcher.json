@@ -1,0 +1,13 @@
+{
+  "backend": "eframe-glow",
+  "window_frame_drawn": true,
+  "overview": {
+    "chunk_count": 4096,
+    "chunk_bounds": [
+      128,
+      -64,
+      191,
+      -1
+    ]
+  }
+}

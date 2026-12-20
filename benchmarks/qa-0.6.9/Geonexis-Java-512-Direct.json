@@ -1,0 +1,62 @@
+{
+  "code": 0,
+  "secs": 39.9351238,
+  "combined": 1654894592,
+  "rust": 173010944,
+  "blender": 1655836672,
+  "size": 196469130,
+  "report": {
+    "quads": 6821094,
+    "unmerged": 8138893,
+    "merged": 1317799,
+    "stored": 6821094,
+    "instances": 0,
+    "prototypes": 0,
+    "missing_faces": 0,
+    "individual_objects": 0,
+    "meshes": 256,
+    "vertices": 7583143,
+    "textures": 228,
+    "materials": 247,
+    "missing_textures": 0,
+    "asset_issues": [
+      "debug_cube_fallback",
+      "unsupported_fluid_height_flow",
+      "unsupported_waterlogged_fluid_overlay"
+    ],
+    "palette_s": 7.100979099981487,
+    "geometry_s": 22.266806700034067,
+    "save_s": 4.115421800001059,
+    "blend": "Geonexis-Java-512-Direct.blend",
+    "origin_xz": [
+      2303,
+      -512
+    ],
+    "open_requested": false,
+    "open_launched": false,
+    "mode": "textured",
+    "blender_version": "5.3.1",
+    "scene_preset": "raw"
+  },
+  "reopen": {
+    "origin": [
+      2303,
+      185,
+      -512
+    ],
+    "bounds": [
+      128,
+      -48,
+      159,
+      -17
+    ],
+    "images": 228,
+    "materials": 247,
+    "stored": 6821094,
+    "individual": 0,
+    "instances": 0,
+    "model_count": 0,
+    "counts": [],
+    "quads": 6821094
+  }
+}

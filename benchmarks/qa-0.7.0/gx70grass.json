@@ -1,0 +1,39 @@
+{
+  "size": 850514,
+  "report": {
+    "tiles": 1,
+    "sections": 57,
+    "grid_bytes": 138302,
+    "quads": 55839,
+    "unmerged": 74313,
+    "merged": 18474,
+    "stored": 9083,
+    "instances": 35516,
+    "prototypes": 1065,
+    "missing_faces": 0,
+    "individual_objects": 0,
+    "meshes": 1066,
+    "vertices": 17680,
+    "textures": 78,
+    "materials": 79,
+    "missing_textures": 0,
+    "asset_issues": [
+      "debug_cube_fallback",
+      "unsupported_fluid_height_flow",
+      "unsupported_waterlogged_fluid_overlay"
+    ],
+    "palette_s": 3.067098200030159,
+    "geometry_s": 0.627644499996677,
+    "save_s": 0.20554140000604093,
+    "blend": "gx70grass.blend",
+    "origin_xz": [
+      2160,
+      -528
+    ],
+    "open_requested": false,
+    "open_launched": false,
+    "mode": "textured",
+    "blender_version": "5.3.1",
+    "scene_preset": "isometric"
+  }
+}

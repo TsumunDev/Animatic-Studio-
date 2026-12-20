@@ -1,0 +1,182 @@
+{
+  "format": "geonexis-tiled-blend/1",
+  "world_origin_xz": [
+    2320,
+    -672
+  ],
+  "bounds_inclusive_chunks": [
+    145,
+    -42,
+    147,
+    -40
+  ],
+  "tile_axis_chunks": 2,
+  "rules": null,
+  "y_range": null,
+  "textured": true,
+  "tiles": [
+    {
+      "grid": [
+        0,
+        0
+      ],
+      "bounds_inclusive_chunks": [
+        145,
+        -42,
+        146,
+        -41
+      ],
+      "origin_xz": [
+        2320,
+        -672
+      ],
+      "offset_blender_xyz": [
+        0,
+        0,
+        0
+      ],
+      "foreground": true,
+      "status": "written",
+      "scene": "tiles/tile-0000-0000.blend",
+      "bytes": 19750051,
+      "meshes": 13,
+      "quads": 179239,
+      "vertices": 106578,
+      "blender_version": "5.3.1",
+      "textures": 88,
+      "asset_issues": [
+        "debug_cube_fallback",
+        "unsupported_fluid_height_flow",
+        "unsupported_waterlogged_fluid_overlay"
+      ],
+      "individual_objects": 0,
+      "missing_faces": 0,
+      "missing_faces_by_block": {},
+      "missing_textures": 0,
+      "vanilla_cull": true
+    },
+    {
+      "grid": [
+        1,
+        0
+      ],
+      "bounds_inclusive_chunks": [
+        147,
+        -42,
+        147,
+        -41
+      ],
+      "origin_xz": [
+        2352,
+        -672
+      ],
+      "offset_blender_xyz": [
+        32,
+        0,
+        0
+      ],
+      "foreground": true,
+      "status": "written",
+      "scene": "tiles/tile-0001-0000.blend",
+      "bytes": 9834049,
+      "meshes": 6,
+      "quads": 81930,
+      "vertices": 52455,
+      "blender_version": "5.3.1",
+      "textures": 54,
+      "asset_issues": [
+        "debug_cube_fallback",
+        "unsupported_fluid_height_flow",
+        "unsupported_waterlogged_fluid_overlay"
+      ],
+      "individual_objects": 0,
+      "missing_faces": 0,
+      "missing_faces_by_block": {},
+      "missing_textures": 0,
+      "vanilla_cull": true
+    },
+    {
+      "grid": [
+        0,
+        1
+      ],
+      "bounds_inclusive_chunks": [
+        145,
+        -40,
+        146,
+        -40
+      ],
+      "origin_xz": [
+        2320,
+        -640
+      ],
+      "offset_blender_xyz": [
+        0,
+        -32,
+        0
+      ],
+      "foreground": true,
+      "status": "written",
+      "scene": "tiles/tile-0000-0001.blend",
+      "bytes": 10548242,
+      "meshes": 6,
+      "quads": 81468,
+      "vertices": 55507,
+      "blender_version": "5.3.1",
+      "textures": 75,
+      "asset_issues": [
+        "debug_cube_fallback",
+        "unsupported_fluid_height_flow"
+      ],
+      "individual_objects": 0,
+      "missing_faces": 0,
+      "missing_faces_by_block": {},
+      "missing_textures": 0,
+      "vanilla_cull": true
+    },
+    {
+      "grid": [
+        1,
+        1
+      ],
+      "bounds_inclusive_chunks": [
+        147,
+        -40,
+        147,
+        -40
+      ],
+      "origin_xz": [
+        2352,
+        -640
+      ],
+      "offset_blender_xyz": [
+        32,
+        -32,
+        0
+      ],
+      "foreground": true,
+      "status": "written",
+      "scene": "tiles/tile-0001-0001.blend",
+      "bytes": 5338234,
+      "meshes": 3,
+      "quads": 34809,
+      "vertices": 26696,
+      "blender_version": "5.3.1",
+      "textures": 47,
+      "asset_issues": [
+        "debug_cube_fallback",
+        "unsupported_fluid_height_flow",
+        "unsupported_waterlogged_fluid_overlay"
+      ],
+      "individual_objects": 0,
+      "missing_faces": 0,
+      "missing_faces_by_block": {},
+      "missing_textures": 0,
+      "vanilla_cull": true
+    }
+  ],
+  "merge_faces": null,
+  "scene_preset": "isometric",
+  "axes": "Tile offset is (tile_x minus world_x, negative(tile_z minus world_z), 0) in Blender.",
+  "seams": "Each tile is cropped independently; chunk-edge caps may be redundant between tiles."
+}

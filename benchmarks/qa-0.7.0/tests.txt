@@ -1,0 +1,31 @@
+verify70-core-test
+test result: ok. 53 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.49s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+verify70-native-test
+test compact::tests::real_compact ... ignored, requires a local 26.3 fixture, packaged engine and Blender
+test result: ok. 54 passed; 0 failed; 5 ignored; 0 measured; 0 filtered out; finished in 0.25s
+qa70-studio
+Ran 25 tests in 32.339s
+OK (skipped=1)
+qa70-studio-tests
+Ran 25 tests in 24.504s
+OK
+real70zones
+test compact::tests::real_compact ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 58 filtered out; finished in 33.52s
+gx70zones.validate
+GX_REOPENED {"origin": [2344, 64, -648], "bounds": [145, -42, 147, -40], "sectors": 4, "zones": 1, "focus": true, "foreground": 1, "fallback": 0, "images": 91, "materials": 98, "stored": 21308, "individual": 6, "instances": 29085, "model_count": 264, "counts": [["minecraft:block/stone", 6246], ["minecraft:block/deepslate", 4459], ["minecraft:block/snow", 3409], ["minecraft:block/sculk", 3123], ["minecraft:block/bedrock", 1907], ["minecraft:block/spruce_leaves", 1809], ["minecraft:block/sculk_vein", 1397], ["minecraft:block/powder_snow", 1378], ["minecraft:block/moss_block", 920], ["minecraft:block/clay", 867]], "quads": 73634}
+gx70zones.surface
+QA_SECTORS gx70zones.direct.blend 4 114343
+QA_SECTORS gx70zones.blend 4 114343
+QA_SURFACE (2344, 64, -648) (145, -42, 147, -40) sectors 4 different 0 []
+gx70dense.surface
+QA_SECTORS gx69expanded512.blend 256 8138893
+QA_SECTORS gx70dense.blend 256 8138893
+QA_SURFACE (2303, 185, -512) (128, -48, 159, -17) sectors 256 different 0 []
+gx70grass.surface
+QA_SECTORS gx69vgrassref.blend 1 74313
+QA_SECTORS gx70grass.blend 1 74313
+QA_SURFACE (2160, 0, -528) (135, -33, 136, -32) sectors 1 different 0 []
