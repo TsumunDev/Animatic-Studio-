@@ -1,0 +1,53 @@
+core fmt 0
+core check 0
+core clippy 0
+core test 0
+core build 0
+native fmt 0
+native check 0
+native clippy 0
+native test 0
+native build 0
+
+core-test
+test result: ok. 58 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.54s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+native-test
+test backend::map_route ... ignored, requires a closed Java world and the original CLI
+test backend::tests::real_single_tiled ... ignored, Requires Blender and a closed Java 26.3 fixture
+test compact::tests::real_compact ... ignored, requires a local 26.3 fixture, packaged engine and Blender
+test map::navigation_checks::map_render_route ... ignored, requires local 26.3 assets and the benchmark world
+test sectors::tests::real_bridge ... ignored, Requires a trusted tiled fixture, Blender and an empty destination
+test result: ok. 60 passed; 0 failed; 5 ignored; 0 measured; 0 filtered out; finished in 0.21s
+
+real
+test compact::tests::real_compact ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 64 filtered out; finished in 26.88s
+
+python
+Ran 25 tests in 32.713s
+OK (skipped=1)
+
+python-tests
+Ran 27 tests in 29.598s
+OK
+
+fullQA
+QA_SURFACE (2815, 185, -512) (128, -64, 223, -1) sectors 96 different 0 []
+
+smallQA
+QA_SURFACE (2303, 185, -512) (128, -48, 159, -17) sectors 16 different 0 []
+
+exceptionsQA
+QA_SURFACE (2303, 185, -512) (128, -48, 131, -45) sectors 1 different 0 []
+QA_SURFACE (2303, 185, -512) (128, -48, 131, -45) sectors 1 different 0 []
+
+packQA
+QA_SURFACE (2160, 0, -528) (135, -33, 136, -32) sectors 1 different 0 []
+
+Workbench
+landscape (960, 640) MAE 0.092978515625 gt10 0.0017789713541666668
+canopy (960, 640) MAE 0.13145345052083335 gt10 0.0035367838541666666

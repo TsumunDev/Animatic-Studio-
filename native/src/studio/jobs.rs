@@ -384,7 +384,7 @@ impl Studio {
                     }
                 }
                 JobResult::Blend(result) => {
-                    self.compact_progress = None;
+                    let progressive = self.compact_progress.take().is_some_and(|p| p.progressive);
                     self.exporting = false;
                     self.notice = match result {
                         Ok(mut stats) => {
@@ -393,7 +393,8 @@ impl Studio {
                                 && let Some(tools) = &self.tools
                             {
                                 stats.open_requested = true;
-                                launch_error = tools.open_blender(&stats.blend).err();
+                                launch_error =
+                                    tools.launch_blender(&stats.blend, progressive).err();
                                 stats.open_launched = launch_error.is_none();
                             }
                             self.last_blend = Some(stats.clone());

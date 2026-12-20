@@ -38,6 +38,7 @@ level.dat*
 !/benchmarks/qa-0.6.8/
 !/benchmarks/qa-0.6.9/
 !/benchmarks/qa-0.7.0/
+!/benchmarks/qa-0.7.1/
 /benchmarks/qa-0.6.8/*.viewport.json
 
 # Configuration locale

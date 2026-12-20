@@ -1,5 +1,7 @@
 """One background Blender for the entire Rust mesh stream. Blender 5.x."""
 import argparse
+import hashlib
+import re
 import json
 import os
 from pathlib import Path
@@ -51,14 +53,19 @@ def instancer(collection):
     instances.inputs["Pick Instance"].default_value = True
     # Keep only points and shared prototypes on disk. A mesh per evaluated
     # sector avoids one draw submission for each of the millions of instances.
-    realize = add("GeometryNodeRealizeInstances", 110, 150)
+    # The index has served its purpose. Propagating it to every realized vertex
+    # retains millions of redundant integers in the dependency graph.
+    remove = add("GeometryNodeRemoveAttribute", 70, 150)
+    remove.inputs["Name"].default_value = "gx_model"
+    realize = add("GeometryNodeRealizeInstances", 300, 150)
     realize.label = "Regrouper les instances du secteur"
-    output = add("NodeGroupOutput", 360, 150)
+    output = add("NodeGroupOutput", 540, 150)
     link = tree.links.new
     link(source.outputs[0], instances.inputs["Points"])
     link(models.outputs[0], instances.inputs["Instance"])
     link(index.outputs[0], instances.inputs["Instance Index"])
-    link(instances.outputs[0], realize.inputs[0])
+    link(instances.outputs[0], remove.inputs[0])
+    link(remove.outputs[0], realize.inputs[0])
     link(realize.outputs[0], output.inputs[0])
     return tree
 
@@ -76,6 +83,7 @@ class Builder:
             self.scene.collection.children.link(group)
         self.library = bpy.data.collections.new("Geonexis | Modèles locaux")
         self.points = []
+        self.tiles = []
         self.meshes = self.vertices = self.stored = self.instances = self.realized = 0
         self.counts = []
         self.extents = []
@@ -135,6 +143,9 @@ class Builder:
         layer_uv = mesh.uv_layers.new(name="UVMap", do_init=False)
         layer_uv.uv.foreach_set("vector", uv)
         mesh.update(calc_edges=True)
+        # Blender 5.3 creates smooth polygons by default. Averaging normals
+        # across touching, opposite leaf faces can turn entire quads black.
+        mesh.shade_flat()
         obj = bpy.data.objects.new(name, mesh)
         obj.location = loc
         if tag == "B":
@@ -174,8 +185,11 @@ class Builder:
     def read(self, stream, watch, options):
         zones = {}
         x0, z0, x1, z1 = options.bounds
-        span = 8 * options.side * 16
-        layer = None
+        # Keep region switches near 256 blocks even with 128-block draw batches.
+        zone_side = min(8, 16 // options.side)
+        span = zone_side * options.side * 16
+        layer = active_zone = None
+        tile_start = 0
         tiles = grid_bytes = sections = done = 0
         while True:
             check_active(watch)
@@ -184,6 +198,8 @@ class Builder:
                 raise ValueError("Flux de scène interrompu.")
             tag, *nums = record.decode("ascii").split()
             args = list(map(int, nums))
+            if tag in ("S", "E") and active_zone is not None:
+                active_zone["geonexis_quads"] = active_zone.get("geonexis_quads", 0) + self.realized - tile_start
             if tag == "G":
                 tiles, sections, grid_bytes = args
             elif tag == "S":
@@ -191,12 +207,15 @@ class Builder:
                     print(f"GX_STEP {done} {tiles}", flush=True)
                 done += 1
                 tx, tz = args
+                self.tiles.append((tx, tz))
+                tile_start = self.realized
+                active_zone = None
                 layer = bpy.data.collections.new(f"Tile {tx}, {tz}")
                 front = not self.foreground or (tx, tz) in self.foreground
                 parent = self.groups[int(front)]
                 if options.focus and not front:
                     # Independent viewport switches. Never disable a zone for rendering.
-                    key = (tx // 8, tz // 8)
+                    key = (tx // zone_side, tz // zone_side)
                     if key not in zones:
                         x, z = x0 * 16 + key[0]*span, z0 * 16 + key[1]*span
                         xmax = min(x+span, (x1+1)*16) - 1
@@ -205,7 +224,7 @@ class Builder:
                         zone.hide_viewport = True
                         parent.children.link(zone)
                         zones[key] = zone
-                    parent = zones[key]
+                    active_zone = parent = zones[key]
                 parent.children.link(layer)
             elif tag in ("M", "B", "T") and layer:
                 self.mesh(stream, tag, args, layer)
@@ -234,6 +253,7 @@ class Builder:
         scene["geonexis_world_origin_xyz"] = self.origin
         scene["geonexis_world_origin_xz"] = self.origin[::2]
         scene["geonexis_compact"] = 1
+        scene["geonexis_flat"] = True
         scene.view_settings.view_transform = "Standard"
         lo, hi = Vector(self.low), Vector(self.high)
         apply_scene_preset(bpy, preset, (lo, hi))
@@ -264,6 +284,17 @@ def build(a, folder):
         cmd.extend(pipeline.rule_flags(a.rules))
     if a.y_range:
         cmd.append("--y-range="+a.y_range)
+    if a.work:
+        # The engine also checks the actual grid and the resolved model palette.
+        signature = hashlib.sha256(json.dumps([a.origin, a.scene_preset, a.focus,
+            sorted(a.foreground), a.rules, a.y_range, a.bounds, a.side], sort_keys=True).encode())
+        for source in [a.geonexis, a.assets, *a.pack]:
+            source = source.resolve(strict=True)
+            signature.update(json.dumps(str(source)).encode())
+            if source.is_file():
+                with source.open("rb") as file:
+                    signature.update(hashlib.file_digest(file,"sha256").digest())
+        cmd.extend(["--work",a.work,signature.hexdigest()])
     if a.dense:
         cmd.append("--dense")
     elif a.expanded:
@@ -272,7 +303,7 @@ def build(a, folder):
         cmd.append('--no-instances')
     start = time.perf_counter()
     with AssetPack([a.assets, *a.pack]) as pack, tempfile.TemporaryFile(dir=folder) as err:
-        palette = Palette(pack, folder)
+        palette = Palette(pack, folder, not a.no_fusion, a.no_fusion_texture)
         flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
         with subprocess.Popen(list(map(str, cmd)), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                               stderr=err, creationflags=flags) as proc:
@@ -295,6 +326,17 @@ def build(a, folder):
                     raise RuntimeError(detail) from exc
                 raise
         done = time.perf_counter()
+        err.seek(0)
+        for line in err.read(4096).splitlines():
+            if line.startswith(b"GX_RESUME ") and a.work:
+                _, key, reused = line.decode("ascii").split()
+                if not re.fullmatch("gx1-[0-9a-f]{64}-[0-9a-f]{16}", key):
+                    raise ValueError("Identité de reprise incorrecte.")
+                a.journal = (key, builder.tiles)
+                result["resumed"] = int(reused)
+            if line.startswith(b"GX_TIMES "):
+                _, read_ms, stream_ms = line.split()
+                result.update(read_ms=int(read_ms), stream_ms=int(stream_ms))
         mats = palette.mats
         images = {node.image for i in palette.used for node in palette.materials[i].node_tree.nodes if node.type == "TEX_IMAGE"}
         result.update(textures=len(images), materials=len(palette.used), missing_textures=len(mats.missing_textures),
@@ -317,8 +359,11 @@ def main():
     parser.add_argument("--scene-preset", choices=("raw","preview","isometric"), default="raw")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--dense", action="store_true")
+    parser.add_argument("--no-fusion", action="store_true")
+    parser.add_argument("--no-fusion-texture", action="append", default=[])
     parser.add_argument("--focus", action="store_true")
     parser.add_argument("--watch", type=Path)
+    parser.add_argument("--work", type=Path)
     mode.add_argument("--no-instances", action="store_true")
     mode.add_argument("--expanded", action="store_true", help="QA sans fusion ni instanciation")
     parser.add_argument("--rules")
@@ -328,6 +373,12 @@ def main():
     parser.add_argument("--y-range")
     a = parser.parse_args(sys.argv[sys.argv.index("--")+1:])
     check_active(a.watch)
+    if len(a.no_fusion_texture)>64 or any(len(t)>192 or not re.fullmatch(r"[a-z0-9._-]+:[a-z0-9._/-]+",t)
+                                         or any(s in ("", ".", "..") for s in t.split(":")[1].split("/"))
+                                         for t in a.no_fusion_texture):
+        raise ValueError("Liste de textures invalide.")
+    if not 1 <= a.side <= 8:
+        raise ValueError("Taille de secteur invalide.")
     if a.focus and not a.foreground:
         raise ValueError("Marque au moins une case avec Éditer FG.")
     a.world, a.out = pipeline.checked_paths(a.world, a.out)
@@ -339,10 +390,18 @@ def main():
     a.origin = a.origin or [a.bounds[0]*16, 0, a.bounds[1]*16]
     if any(abs(v)>30_000_000 for v in a.origin):
         raise ValueError("Origine hors des limites.")
+    if a.work:
+        a.work = a.work.resolve(strict=True)
+        if (not a.work.is_dir() or a.work.is_relative_to(pipeline.protected_world_root(a.world))
+                or any(a.work.is_relative_to(p.resolve()) for p in [a.assets, *a.pack])
+                or any((p/"level.dat").exists() or p.name.lower() in ("region","poi","entities")
+                       for p in [a.work, *a.work.parents])):
+            raise ValueError("Travail hors du monde et des ressources uniquement.")
     bpy.ops.wm.read_factory_settings(use_empty=True)
     with tempfile.TemporaryDirectory(prefix=".gx-", dir=a.out.parent) as temp:
         path = Path(temp)/"scene.blend"
-        result = build(a, Path(temp))
+        with tempfile.TemporaryDirectory(prefix=".gx-assets-", dir=a.work or temp) as scratch:
+            result = build(a, Path(scratch))
         scene = bpy.context.scene
         scene["geonexis_bounds_chunks"] = a.bounds
         scene["geonexis_focus"] = a.focus
@@ -350,6 +409,7 @@ def main():
         scene["geonexis_tiles"] = result["tiles"]
         scene["geonexis_zones"] = result["zones"]
         scene["geonexis_sector_chunks"] = a.side
+        scene["geonexis_zone_side"] = min(8, 16 // a.side)
         if a.rules:
             scene["geonexis_rules"] = a.rules
         if a.y_range:
@@ -367,6 +427,23 @@ def main():
                 raise RuntimeError("Vérification de la scène impossible.")
         check_active(a.watch)
         pipeline.publish(path, a.out)
+        if a.work and hasattr(a, "journal"):
+            # Never recursively remove a user-selected directory or a stale job.
+            key, tiles = a.journal
+            root = a.work/key
+            owner = root/"owner"
+            try:
+                if root.resolve(strict=True) != root or owner.resolve(strict=True) != owner:
+                    raise OSError("Reprise déplacée")
+                with owner.open("rb") as file:
+                    if file.read(100) != key.encode("ascii"):
+                        raise OSError("Reprise étrangère")
+                    for tx,tz in tiles:
+                        (root/f"{tx}_{tz}.cells").unlink(missing_ok=True)
+                owner.unlink()
+                root.rmdir()
+            except OSError:
+                result["checkpoint_retained"] = True
         result.update(save_s=time.perf_counter()-start, blend=str(a.out), origin_xz=a.origin[::2],
                       open_requested=False,open_launched=False, mode="textured",
                       blender_version=bpy.app.version_string,scene_preset=a.scene_preset)

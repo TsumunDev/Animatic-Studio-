@@ -1,6 +1,10 @@
 # Mesurer un export
 
-Pour le flux Blender actuel, voir [le protocole 0.7.0](../docs/export-070.md), [les résultats](qa-0.7.0/) et [la comparaison MiEx](../docs/export-069.md). Les mondes, anciens binaires et scènes mentionnés dans les rapports restent locaux. Les instructions ci-dessous concernent le banc OBJ historique.
+Pour le flux Blender actuel, voir [le protocole 0.7.1](../docs/export-071.md), [les résultats](qa-0.7.1/) et [la comparaison MiEx](../docs/export-069.md). Les mondes, anciens binaires et scènes mentionnés dans les rapports restent locaux. Les instructions ci-dessous concernent le banc OBJ historique.
+
+## Navigation Blender
+
+[Protocole détaillé](../docs/export-071.md) et [relevés adaptatifs](qa-0.7.1/adaptive/). Sous PowerShell 7, `viewport-windows.ps1` accepte `initial`, `steps`, `full-steps`, `all-tiles`, `progressive` et `progressive-close`. Ce dernier mesure la vue rapprochée au centre, distance 160, hauteur de visée Y 80. Les zones restent actives. `-Backend` permet de choisir `auto`, `opengl` ou `vulkan`. Le rapport donne le moteur graphique effectivement utilisé. Utiliser uniquement des scènes locales de confiance et un nouveau nom de rapport. La garde de 9 200 Mio surveille le processus de test. Chaque essai doit indiquer son plafond et les éventuels arrêts. Le champ `open_first_draw_s` de `progressive` attend la vue entière. Pour `full-steps`, le temps des étapes suivantes part du changement de visibilité. `compact_surface.py -- --group-8` compare les grilles 2 et 8 en regroupant les secteurs spatialement.
 
 ## Banc OBJ
 

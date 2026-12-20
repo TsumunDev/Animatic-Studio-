@@ -78,6 +78,10 @@ pub struct Preset {
     pub dense: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub focus: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub face_fusion: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub no_fusion: Option<Vec<String>>,
     pub scene_preset: Option<ScenePreset>,
     pub map_quality: Option<MapQuality>,
     pub tile_workers: Option<u8>,
@@ -141,6 +145,11 @@ fn miex_cell(v: &Value) -> Option<(i32, i32)> {
 }
 
 fn validate(preset: &Preset) -> Result<(), String> {
+    if let Some(ids) = &preset.no_fusion
+        && &fusion::exceptions(&ids.join(","))? != ids
+    {
+        return Err("Liste des exceptions de fusion invalide.".into());
+    }
     if let Some(f) = &preset.filters {
         f.encode(preset.format != Some(Format::Obj) && preset.visual != Some(Visual::Proxy))?;
     }
@@ -239,11 +248,18 @@ fn parse(bytes: &[u8]) -> Result<Vec<NamedPreset>, String> {
                 .into(),
         );
     }
+    // CommandGetExportSettings wraps the settings. Never interpret a command
+    // envelope or a path embedded in a preset.
+    let root = root
+        .get("settings")
+        .and_then(Value::as_object)
+        .filter(|m| m.contains_key("exportRegions") || is_miex_settings(m))
+        .unwrap_or(root);
+    if root.contains_key("command") {
+        return Err("Commande MiEx refusée.".into());
+    }
     if is_miex_settings(root) || root.contains_key("exportRegions") {
-        return Ok(vec![NamedPreset {
-            name: "MiEx".into(),
-            loaded: read_miex(root),
-        }]);
+        return regions::choices(root);
     }
     if root.len() > MAX_ENTRIES {
         return Err("Ce fichier contient trop de préréglages (maximum : 128).".into());
@@ -265,10 +281,15 @@ fn parse(bytes: &[u8]) -> Result<Vec<NamedPreset>, String> {
     Ok(options)
 }
 
+pub(crate) mod fusion;
+mod regions;
+
 fn is_miex_settings(map: &Map<String, Value>) -> bool {
     const KEYS: &[&str] = &[
         "chunkSize",
         "resourcePacks",
+        "runFaceOptimiser",
+        "noFaceOptimisation",
         "runOptimisers",
         "runOptimiser",
         "removeCaves",
@@ -499,7 +520,8 @@ fn read_miex(root: &Map<String, Value>) -> LoadedPreset {
     {
         warnings.push("Monde et dimension MiEx ignorés : le monde ouvert reste inchangé.".into());
     }
-    if ["runOptimisers", "runOptimiser", "exportBlockAnimations"]
+    fusion::read(root, &mut preset, &mut warnings);
+    if ["runRaytracingOptimiser", "exportBlockAnimations"]
         .iter()
         .any(|k| root.contains_key(*k))
         || root.keys().any(|k| k.starts_with("entity"))
@@ -550,6 +572,8 @@ mod tests {
             instances: Some(false),
             dense: Some(false),
             focus: Some(true),
+            face_fusion: Some(true),
+            no_fusion: Some(vec!["minecraft:block/stone".into()]),
             scene_preset: Some(ScenePreset::Isometric),
             map_quality: Some(MapQuality::Detail),
             tile_workers: Some(2),

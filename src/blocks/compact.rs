@@ -1,5 +1,7 @@
 //! Binary scene stream. Exchange the palette once with Blender's Java model resolver.
 //! No intermediate sector files. Coordinates stay in integer world space until batching.
+mod bundles;
+mod checkpoint;
 mod geometry;
 mod grid;
 mod reader;
@@ -14,23 +16,47 @@ use std::{
     io::{self, BufRead, BufReader, BufWriter, Read, Write},
     path::Path,
 };
+pub const MAX_CHUNKS: u64 = 6144;
 type Pos = [i32; 3];
 type Key = (u16, usize, u8);
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum Repeat {
     Model(Key),
-    Face(u16, usize, usize),
+    Face(u16, usize, usize, Pos),
 }
 impl Repeat {
     fn source(self, models: &[Model]) -> (&[Face], u8) {
         match self {
             Self::Model((id, v, mask)) => (&models[id as usize].variants[v], mask),
-            Self::Face(id, v, i) => (std::slice::from_ref(&models[id as usize].variants[v][i]), 0),
+            Self::Face(id, v, i, _) => {
+                (std::slice::from_ref(&models[id as usize].variants[v][i]), 0)
+            }
         }
     }
 }
 
 type SliceKey = (u16, usize, usize, i32);
+
+// States like leaf distance and persistence can share a plane only after
+// resolving variants. Keep ordered corners, winding, tint/material and UV.
+fn index_planes(models: &mut [Model]) {
+    let mut ids = HashMap::new();
+    for (id, model) in models.iter_mut().enumerate() {
+        for (v, faces) in model.variants.iter_mut().enumerate() {
+            for (i, face) in faces.iter_mut().enumerate() {
+                if !face.missing {
+                    let key = (
+                        face.mat,
+                        face.axis,
+                        face.v.map(|p| p.map(f32::to_bits)),
+                        face.uv.map(|p| p.map(f32::to_bits)),
+                    );
+                    face.source = *ids.entry(key).or_insert((id as u16, v as u16, i as u16));
+                }
+            }
+        }
+    }
+}
 
 #[derive(Deserialize)]
 struct Choice {
@@ -58,7 +84,7 @@ impl Model {
                 || c.weights.is_empty()
                 || c.weights.iter().any(|w| !(1..=1_000_000).contains(w))
             {
-                return Err("Poids de modèle invalide".into());
+                return Err("Poids de modÃ¨le invalide".into());
             }
             size *= c.weights.len();
             if size > 512 {
@@ -66,12 +92,15 @@ impl Model {
             }
         }
         if size != self.variants.len() {
-            return Err("Palette de variantes incohérente".into());
+            return Err("Palette de variantes incohÃ©rente".into());
         }
         self.solid = !split;
         self.split = split;
         self.closed = true;
         for faces in &mut self.variants {
+            if faces.len() > 32768 {
+                return Err("Trop de faces dans une variante".into());
+            }
             let mut covered = 0u8;
             for face in faces {
                 face.classify()?;
@@ -122,24 +151,28 @@ struct Stats {
     objects: u32,
     checked: u64,
     prototypes: HashMap<Repeat, u32>,
+    bundles: HashMap<Vec<bundles::Plane>, u32>,
     dense: bool,
 }
 impl Stats {
+    fn model_count(&self) -> usize {
+        self.prototypes.len() + self.bundles.len()
+    }
     fn check(&self) -> Result<()> {
-        let limit = if self.dense { 16_000_000 } else { 4_000_000 };
+        let limit = if self.dense { 24_000_000 } else { 4_000_000 };
         for (name, value, max, can_share) in [
-            ("faces stockées", self.stored, 10_000_000, true),
+            ("faces stockÃ©es", self.stored, 10_000_000, true),
             ("faces avant fusion", self.unmerged, 48_000_000, false),
             ("instances", self.instances, limit, true),
             ("objets individuels", u64::from(self.objects), 8192, false),
         ] {
             if value > max {
                 let hint = if can_share && !self.dense {
-                    "Essaie les instances avec Partager les faces isolées ou Blender par secteurs."
+                    "Essaie les instances avec Partager les faces isolÃ©es ou Blender par secteurs."
                 } else {
                     "Utilise Blender par secteurs."
                 };
-                return Err(format!("{value} {name} dépassent le plafond de {max}. {hint} Aucune simplification appliquée.").into());
+                return Err(format!("{value} {name} dÃ©passent le plafond de {max}. {hint} Aucune simplification appliquÃ©e.").into());
             }
         }
         Ok(())
@@ -148,6 +181,8 @@ impl Stats {
 #[derive(Default)]
 struct Batch {
     mesh: Mesh,
+    bundles: bundles::Bundles,
+    broad: bool,
     planes: BTreeMap<SliceKey, Vec<(i32, i32)>>,
     repeats: BTreeMap<Repeat, Vec<Pos>>,
     pending: usize,
@@ -203,14 +238,20 @@ impl Batch {
         } else {
             for (i, f) in faces.iter().enumerate().filter(|(_, f)| visible(f, mask)) {
                 if let Some(axis) = f.axis {
+                    let (state, choice, face) = f.source;
                     self.planes
-                        .entry((id, variant, i, p[axis]))
+                        .entry((state, choice as usize, face as usize, p[axis]))
                         .or_default()
                         .push((p[(axis + 2) % 3], p[(axis + 1) % 3]));
                     self.pending += 1;
+                } else if self.broad && !f.missing {
+                    // Culling has already been resolved. Non-tiled parts of a
+                    // mixed block can share a point with its remaining planes.
+                    self.bundles.cells.push((p, f.source));
+                    self.pending += 1;
                 } else if stats.dense {
                     self.repeats
-                        .entry(Repeat::Face(id, variant, i))
+                        .entry(Repeat::Face(id, variant, i, [1; 3]))
                         .or_default()
                         .push(p);
                     self.pending += 1;
@@ -232,14 +273,16 @@ impl Batch {
         for ((id, v, i, plane), mut cells) in std::mem::take(&mut self.planes) {
             let face = &models[id as usize].variants[v][i];
             let axis = face.axis.unwrap();
-            rectangles(&mut cells, |x, y, w, h| {
+            rectangles(&mut cells, face.repeat_axes(axis), |x, y, w, h| {
                 let mut p = [plane, x, y];
                 let mut scale = [1, w, h];
                 p.rotate_right(axis);
                 scale.rotate_right(axis);
-                if stats.dense && w == 1 && h == 1 {
+                if stats.dense && self.broad && w == 1 && h == 1 {
+                    self.bundles.cells.push((p, face.source));
+                } else if stats.dense && w * h <= 4 {
                     self.repeats
-                        .entry(Repeat::Face(id, v, i))
+                        .entry(Repeat::Face(id, v, i, scale))
                         .or_default()
                         .push(p);
                 } else {
@@ -251,22 +294,34 @@ impl Batch {
                 self.publish(origin, stats, out)?;
             }
         }
-        let mut points = Vec::new();
+        let mut points = self.bundles.emit(models, stats, &mut self.repeats, out)?;
         for (key, positions) in std::mem::take(&mut self.repeats) {
             let (faces, mask) = key.source(models);
-            let threshold = if matches!(key, Repeat::Face(..)) {
-                16
-            } else {
-                8
+            // Only promote common short rectangles. A scaled prototype
+            // owns its tiled UVs, so Blender never stretches a unit face.
+            let (span, threshold) = match key {
+                Repeat::Model(_) => ([1; 3], 8),
+                Repeat::Face(_, _, _, s) => (s, if s == [1; 3] { 16 } else { 32 }),
             };
-            if positions.len() >= threshold
-                && stats.prototypes.len() < 2048
+            // Weight the threshold by work per occurrence. A full
+            // model amortizes a point sooner than a lone textured quad.
+            let minimum = if self.broad {
+                match key {
+                    Repeat::Model(_) => (96 / faces.len().max(1)).clamp(12, 36),
+                    Repeat::Face(_, _, _, [1, 1, 1]) => 40,
+                    Repeat::Face(..) => 96,
+                }
+            } else {
+                threshold
+            };
+            if positions.len() >= minimum
+                && stats.model_count() < 2048
                 && !stats.prototypes.contains_key(&key)
             {
-                let idx = stats.prototypes.len() as u32;
+                let idx = stats.model_count() as u32;
                 let mut mesh = Mesh::default();
                 for f in faces.iter().filter(|f| visible(f, mask)) {
-                    mesh.add(f, [0; 3], [1; 3]);
+                    mesh.add(f, [0; 3], span);
                 }
                 stats.stored += mesh.count() as u64;
                 mesh.send(out, "T", [0; 3], idx)?;
@@ -279,7 +334,7 @@ impl Batch {
             } else {
                 for p in positions {
                     for f in faces.iter().filter(|f| visible(f, mask)) {
-                        self.mesh.add(f, p, [1; 3]);
+                        self.mesh.add(f, p, span);
                     }
                     if self.mesh.count() > 131072 {
                         self.publish(origin, stats, out)?;
@@ -317,7 +372,9 @@ fn palette(
     b: &Selection,
     out: &mut impl Write,
     mut input: impl BufRead,
-) -> Result<Vec<Model>> {
+) -> Result<(Vec<Model>, u64)> {
+    use std::hash::{Hash, Hasher};
+    let mut stamp = std::collections::hash_map::DefaultHasher::new();
     writeln!(out, "GX1 {}", g.states.len())?;
     for s in &g.states {
         record(out, s, 0, 0, 0, 63, b.rules.separates(&s.id))?;
@@ -335,11 +392,13 @@ fn palette(
         if raw.last() != Some(&b'\n') || total > 96 * 1024 * 1024 {
             return Err("Palette interrompue ou trop volumineuse".into());
         }
+        raw.hash(&mut stamp);
         let mut m: Model = serde_json::from_slice(&raw)?;
         m.prepare(b.rules.separates(&s.id))?;
         list.push(m);
     }
-    Ok(list)
+    index_planes(&mut list);
+    Ok((list, stamp.finish()))
 }
 enum Mode {
     Dense,
@@ -353,6 +412,7 @@ fn produce(
     side: i32,
     models: &[Model],
     mode: Mode,
+    mut journal: Option<checkpoint::Journal>,
     out: &mut impl Write,
 ) -> Result<()> {
     let mut solid = vec![false; 32768];
@@ -379,6 +439,7 @@ fn produce(
         ..Default::default()
     };
     let mut batch = Batch {
+        broad: side == 8 && stats.dense,
         expanded: matches!(mode, Mode::Expanded),
         no_instances: matches!(mode, Mode::Merged),
         ..Default::default()
@@ -395,11 +456,74 @@ fn produce(
     for ((tx, tz), parts) in tiles {
         let origin = [(b.x0 + tx * side) * 16, 0, (b.z0 + tz * side) * 16];
         writeln!(out, "S {tx} {tz}")?;
-        for (pos, packed) in parts {
+        let submit = |batch: &mut Batch,
+                      stats: &mut Stats,
+                      pos: Pos,
+                      i: usize,
+                      id: u16,
+                      mask: u8,
+                      out: &mut _|
+         -> Result<()> {
+            let model = &models[id as usize];
+            if mask & !model.mask != 0 || (model.split && mask != 0) {
+                return Err("Masque de reprise invalide".into());
+            }
+            let k = i as i32;
+            let p = [
+                pos[0] * 16 + (k & 15),
+                pos[1] * 16 + (k >> 8),
+                pos[2] * 16 + ((k >> 4) & 15),
+            ];
+            stats.checked += 1;
+            batch.add(model, (id, model.variant(p), mask), p, origin, stats, out)?;
+            if batch.pending >= 400_000 || batch.mesh.count() > 131072 {
+                batch.flush(models, origin, stats, out)?;
+            }
+            if stats.checked.is_multiple_of(16384) {
+                stats.check()?;
+            }
+
+            Ok(())
+        };
+        if let Some(cache) = journal.as_mut() {
+            if let Some(entries) = cache.read(tx, tz, &parts)? {
+                for value in entries {
+                    let (pos, part) = parts[(value >> 18) as usize];
+                    let i = ((value >> 6) & 4095) as usize;
+                    submit(
+                        &mut batch,
+                        &mut stats,
+                        pos,
+                        i,
+                        part[i],
+                        (value & 63) as u8,
+                        out,
+                    )?;
+                }
+                batch.flush(models, origin, &mut stats, out)?;
+                continue;
+            }
+        }
+        let mut cells = Vec::new();
+        for (number, (pos, packed)) in parts.into_iter().enumerate() {
+            // In a section made exclusively of closed opaque blocks, only
+            // the shell can contribute. Inspect all six boundary planes.
+            let shell = packed.all(|id| {
+                id > 0 && id < SEALED && solid[id as usize] && models[id as usize].closed
+            });
             packed.unpack(&mut decoded);
             let sec = &decoded;
             let adj = g.adjacent(pos);
             for (i, &id) in sec.iter().enumerate() {
+                if shell
+                    && i & 15 != 0
+                    && i & 15 != 15
+                    && i & 240 != 0
+                    && i & 240 != 240
+                    && (256..3840).contains(&i)
+                {
+                    continue;
+                }
                 if id == 0 || id >= SEALED {
                     continue;
                 }
@@ -418,33 +542,22 @@ fn produce(
                         continue;
                     }
                 }
-                let k = i as i32;
-                let p = [
-                    pos[0] * 16 + (k & 15),
-                    pos[1] * 16 + (k >> 8),
-                    pos[2] * 16 + ((k >> 4) & 15),
-                ];
-                stats.checked += 1;
-                batch.add(
-                    model,
-                    (id, model.variant(p), mask),
-                    p,
-                    origin,
-                    &mut stats,
-                    out,
-                )?;
-                if batch.pending >= 400_000 || batch.mesh.count() > 131072 {
-                    batch.flush(models, origin, &mut stats, out)?;
+                if journal.is_some() && cells.len() <= checkpoint::LIMIT {
+                    cells.push(checkpoint::encode(number, i, mask));
                 }
-                if stats.checked.is_multiple_of(16384) {
-                    stats.check()?;
-                }
+                submit(&mut batch, &mut stats, pos, i, id, mask, out)?;
             }
         }
         batch.flush(models, origin, &mut stats, out)?;
+        if let Some(cache) = &journal {
+            cache.save(tx, tz, &cells)?;
+        }
+    }
+    if let Some(cache) = journal {
+        cache.report();
     }
     if stats.unmerged == 0 {
-        return Err("Aucune face visible après application des filtres.".into());
+        return Err("Aucune face visible aprÃ¨s application des filtres.".into());
     }
     writeln!(
         out,
@@ -453,7 +566,7 @@ fn produce(
         stats.merged,
         stats.stored,
         stats.instances,
-        stats.prototypes.len(),
+        stats.model_count(),
         stats.missing,
         stats.objects
     )?;
@@ -478,16 +591,89 @@ pub fn run(args: &[OsString]) -> Result<()> {
     if !matches!(mode, Mode::Compact) {
         params.pop();
     }
+    let work = if params.len() >= 9 && params[params.len() - 3] == "--work" {
+        let context = params.pop().unwrap();
+        let path = params.pop().unwrap();
+        params.pop();
+        Some((path, context))
+    } else {
+        None
+    };
     let b = Selection::parse(&params)?;
+    let start = std::time::Instant::now();
     let grid = Grid::load(Path::new(&args[1]), &b, side)?;
+    let read = start.elapsed();
     let mut out = BufWriter::with_capacity(256 * 1024, io::stdout().lock());
-    let models = palette(&grid, &b, &mut out, BufReader::new(io::stdin().lock()))?;
-    produce(&grid, &b, side, &models, mode, &mut out)
+    let (models, stamp) = palette(&grid, &b, &mut out, BufReader::new(io::stdin().lock()))?;
+    let mesh = std::time::Instant::now();
+    let journal = work
+        .map(|(root, key)| {
+            checkpoint::Journal::open(
+                Path::new(&root),
+                args,
+                &grid,
+                stamp,
+                key.to_str().unwrap_or_default(),
+            )
+        })
+        .transpose()?;
+    produce(&grid, &b, side, &models, mode, journal, &mut out)?;
+    eprintln!(
+        "GX_TIMES {} {}",
+        read.as_millis(),
+        mesh.elapsed().as_millis()
+    );
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn compact_bounds_are_inclusive_and_bounded() {
+        let mut args = ["compact", "world", "128", "-64", "223", "-1"].map(OsString::from);
+        assert!(Selection::parse(&args).is_ok());
+        args[4] = "224".into();
+        assert!(Selection::parse(&args).is_err());
+    }
+
+    #[test]
+    fn plane_sharing_requires_ordered_uv_and_material() {
+        let f = Face {
+            v: [[0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]],
+            uv: [[0., 0.], [1., 0.], [1., 1.], [0., 1.]],
+            cull: 5,
+            mat: 1,
+            opaque: false,
+            repeat: true,
+            missing: false,
+            axis: None,
+            source: (0, 0, 0),
+        };
+        let mut states = vec![Model::default()];
+        for i in 0..4 {
+            let mut face = f.clone();
+            if i == 2 {
+                face.uv.rotate_right(1);
+            }
+            if i == 3 {
+                face.mat = 2;
+            }
+            let mut model = Model {
+                variants: vec![vec![face]],
+                ..Default::default()
+            };
+            model.prepare(false).unwrap();
+            assert!(!model.solid);
+            states.push(model);
+        }
+        index_planes(&mut states);
+        let source = |i: usize| states[i].variants[0][0].source;
+        assert_eq!(source(1), source(2));
+        assert_ne!(source(1), source(3));
+        assert_ne!(source(1), source(4));
+    }
+
     #[test]
     fn dense_budget_only_changes_the_point_limit() {
         let mut stats = Stats {
@@ -496,7 +682,7 @@ mod tests {
         };
         assert!(stats.check().unwrap_err().to_string().contains("Partager"));
         stats.dense = true;
-        stats.instances = 16_000_000;
+        stats.instances = 24_000_000;
         assert!(stats.check().is_ok());
         stats.instances += 1;
         assert!(stats.check().is_err());

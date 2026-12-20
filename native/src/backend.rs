@@ -122,6 +122,9 @@ pub struct ExportResult {
     pub stored: Option<u64>,
     pub instances: Option<u64>,
     pub prototypes: Option<u64>,
+    pub resumed: Option<u64>,
+    #[serde(default)]
+    pub checkpoint_retained: bool,
     pub vertices: u64,
     pub blender_version: String,
     pub origin_xz: [i32; 2],
@@ -502,6 +505,12 @@ impl Tools {
                 .arg(x.to_string())
                 .arg(z.to_string());
         }
+        if options.disable_fusion {
+            cmd.arg("--no-fusion");
+        }
+        for id in &options.exceptions {
+            cmd.arg("--no-fusion-texture").arg(id);
+        }
         if !options.instances {
             cmd.arg("--no-instances");
         } else if options.dense {
@@ -512,6 +521,15 @@ impl Tools {
                 return Err("Marque un premier plan avec Éditer FG.".into());
             }
             cmd.arg("--focus");
+        }
+        if let Some(dir) = &progress.work {
+            let folder = directory(dir)?;
+            if under(&folder, world_root(&directory(&request.world)?))
+                || folder.ancestors().any(|d| d.join("level.dat").exists())
+            {
+                return Err("Choisis un dossier de travail hors de la sauvegarde.".into());
+            }
+            cmd.arg("--work").arg(folder);
         }
         cmd.arg("--watch").arg(progress.path());
         let raw =
@@ -792,6 +810,9 @@ impl Tools {
 
     /// Must be called only after an explicit UI action requesting Blender visibility.
     pub fn open_blender(&self, scene: &Path) -> Result<(), String> {
+        self.launch_blender(scene, false)
+    }
+    pub fn launch_blender(&self, scene: &Path, progressive: bool) -> Result<(), String> {
         let blender = file(
             self.blender
                 .as_deref()
@@ -799,9 +820,16 @@ impl Tools {
         )?;
         let scene = file(scene)?;
         blender_magic(&scene)?;
-        let mut child = Command::new(blender)
-            .arg("--disable-autoexec")
-            .arg(scene)
+        let mut command = Command::new(blender);
+        command.arg("--disable-autoexec").arg(scene);
+        if progressive {
+            // Fixed program compiled into the native launcher. No code read
+            // from the scene, its parent directory or an imported preset.
+            command
+                .arg("--python-expr")
+                .arg(include_str!("../../studio/blender_navigation.py"));
+        }
+        let mut child = command
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())

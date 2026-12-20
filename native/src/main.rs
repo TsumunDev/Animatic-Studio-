@@ -3,8 +3,10 @@
 
 mod backend;
 mod compact;
+mod estimate;
 mod filters;
 mod map;
+mod navigation;
 mod presets;
 mod sectors;
 mod studio;
@@ -198,6 +200,7 @@ struct Studio {
     preset_index: usize,
     scene_search: String,
     exporting: bool,
+    work_dir: Option<PathBuf>,
     compact_progress: Option<std::sync::Arc<compact::Progress>>,
     notice: Notice,
     preview_warning: Option<String>,
@@ -221,6 +224,9 @@ struct Studio {
     assets_pinned: bool,
     detected_clients: Vec<(String, PathBuf)>,
     open_when_ready: bool,
+    progressive: bool,
+    face_fusion: bool,
+    no_fusion: String,
     first_wins_packs: Vec<PathBuf>,
     lot: Option<sectors::Lot>,
     last_blend: Option<ExportResult>,
@@ -318,6 +324,7 @@ impl Studio {
             preset_index: 0,
             scene_search: String::new(),
             exporting: false,
+            work_dir: None,
             compact_progress: None,
             notice,
             preview_warning: None,
@@ -342,6 +349,9 @@ impl Studio {
             detected_clients: std::env::var_os("APPDATA")
                 .map_or_else(Vec::new, |p| clients_in(Path::new(&p))),
             open_when_ready: true,
+            progressive: false,
+            face_fusion: true,
+            no_fusion: String::new(),
             first_wins_packs: Vec::new(),
             lot: None,
             last_blend: None,
@@ -469,7 +479,7 @@ fn main() -> eframe::Result<()> {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1250.0, 790.0])
             .with_min_inner_size([820.0, 550.0])
-            .with_title("Geonexis 0.7.0 · Studio natif"),
+            .with_title("Geonexis 0.7.1 · Navigation adaptative"),
         ..Default::default()
     };
     eframe::run_native(

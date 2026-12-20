@@ -30,6 +30,9 @@ if zoned:
                and 1 <= len(z.children) <= 64 for z in zones)
     assert any(area.type == "OUTLINER" and area.spaces.active.show_restrict_column_viewport
                for screen in bpy.data.screens for area in screen.areas)
+if zones and any("geonexis_quads" in z for z in zones):
+    assert all(0 <= z["geonexis_quads"] <= scene["geonexis_quads"] for z in zones)
+    assert sum(z["geonexis_quads"] for z in zones) <= scene["geonexis_quads"]
 rear = [tile for z in zones for tile in z.children] if zoned else list(background.children)
 sectors = [*foreground.children, *rear]
 assert all(not tile.hide_render and not tile.hide_viewport for tile in sectors)
@@ -59,6 +62,10 @@ for obj in bpy.data.objects:
         ox, oy, oz = scene["geonexis_world_origin_xyz"]
         assert tuple(obj.location) == (x-ox+.5, oz-z-.5, y-oy+.5)
         individual.append([obj["geonexis_block_id"], x, y, z])
+    if scene.get("geonexis_flat"):
+        smooth = np.empty(len(mesh.polygons), dtype=np.bool_)
+        mesh.polygons.foreach_get("use_smooth", smooth)
+        assert not smooth.any()
     assert len(mesh.uv_layers.active.uv) == 4*len(mesh.polygons)
     uv = np.empty(len(mesh.loops)*2, np.float32)
     mesh.uv_layers.active.uv.foreach_get("vector", uv)
@@ -88,6 +95,12 @@ for start in range(0, len(sectors), 64):
                 expected = expected_by_name.pop(obj.name)
                 evaluated = obj.evaluated_get(graph).data
                 assert len(evaluated.polygons) == expected
+                if scene.get("geonexis_flat"):
+                    smooth = np.empty(expected, dtype=np.bool_)
+                    evaluated.polygons.foreach_get("use_smooth", smooth)
+                    assert not smooth.any()
+                if any(n.bl_idname == "GeometryNodeRemoveAttribute" for n in obj.modifiers[0].node_group.nodes):
+                    assert "gx_model" not in evaluated.attributes
                 assert evaluated.uv_layers.active and len(evaluated.uv_layers.active.uv) == 4*expected
                 assert all(m and m.node_tree for m in evaluated.materials)
                 uv = np.empty(8*expected, np.float32)

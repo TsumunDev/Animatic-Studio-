@@ -1,8 +1,8 @@
 @echo off
 setlocal
-set "GEONEXIS_APP=%~dp0releases\0.7.0\bin\geonexis-native.exe"
+set "GEONEXIS_APP=%~dp0releases\0.7.1-adaptive\bin\geonexis-native.exe"
 if not exist "%GEONEXIS_APP%" (
-  echo Geonexis 0.7.0 : le fichier application est introuvable.
+  echo Geonexis 0.7.1 : le fichier application est introuvable.
   pause
   exit /b 1
 )

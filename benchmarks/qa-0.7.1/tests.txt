@@ -1,0 +1,47 @@
+core fmt 0
+core check 0
+core clippy 0
+core test 0
+core build 0
+native fmt 0
+native check 0
+native clippy 0
+native test 0
+native build 0
+
+ok-core-test
+test result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.56s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+ok-native-test
+test backend::map_route ... ignored, requires a closed Java world and the original CLI
+test backend::tests::real_single_tiled ... ignored, Requires Blender and a closed Java 26.3 fixture
+test compact::tests::real_compact ... ignored, requires a local 26.3 fixture, packaged engine and Blender
+test map::navigation_checks::map_render_route ... ignored, requires local 26.3 assets and the benchmark world
+test sectors::tests::real_bridge ... ignored, Requires a trusted tiled fixture, Blender and an empty destination
+test result: ok. 56 passed; 0 failed; 5 ignored; 0 measured; 0 filtered out; finished in 0.31s
+
+real
+test compact::tests::real_compact ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 60 filtered out; finished in 32.99s
+
+py-studio
+Ran 25 tests in 54.163s
+OK (skipped=1)
+
+py-studio-tests
+Ran 25 tests in 43.460s
+OK
+
+fidelity-final
+QA_SURFACE (2303, 185, -512) (128, -48, 159, -17) sectors 256 different 0 []
+QA_SURFACE (2303, 185, -512) (128, -48, 159, -17) sectors 256 different 0 []
+QA_SURFACE (2303, 185, -512) (128, -48, 159, -17) sectors 256 different 0 []
+
+real-surface
+QA_SURFACE (2344, 64, -648) (145, -42, 147, -40) sectors 4 different 0 []
+
+packFinal
+QA_SURFACE (2160, 0, -528) (135, -33, 136, -32) sectors 1 different 0 []

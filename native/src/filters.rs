@@ -19,6 +19,18 @@ pub struct Filters {
     keep_faces: bool,
 }
 impl Filters {
+    pub(crate) fn changes_geometry(&self) -> bool {
+        self.groups.iter().any(|&v| v)
+            || !self.drop.is_empty()
+            || !self.only.is_empty()
+            || !self.split.is_empty()
+            || !self.boxes.is_empty()
+            || self.hide
+            || self.fill
+            || self.individual
+            || self.keep_faces
+    }
+
     pub fn toggle_sector(
         &mut self,
         bounds: [i32; 4],

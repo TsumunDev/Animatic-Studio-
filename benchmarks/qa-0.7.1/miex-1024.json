@@ -1,0 +1,54 @@
+[
+  {
+    "command": "loadWorld",
+    "world": "<WORLD>",
+    "loadWorldResourcePacks": false
+  },
+  {
+    "command": "setActiveResourcePacks",
+    "resourcePacks": [
+      "BlenderEEVEE",
+      "base_resource_pack"
+    ]
+  },
+  {
+    "command": "applyExportSettings",
+    "settings": {
+      "chunkSize": 2,
+      "removeCaves": false,
+      "fillInCaves": false,
+      "runOptimiser": true,
+      "exportBlockAnimations": false,
+      "entitySpawnRules": [],
+      "entityExport": [],
+      "entitySimulate": [],
+      "exportRegions": {
+        "Region 1": {
+          "chunkSize": 2,
+          "minX": 2048,
+          "minZ": -1024,
+          "maxX": 3071,
+          "maxZ": -1,
+          "minY": -64,
+          "maxY": 319,
+          "offsetX": 2048,
+          "offsetY": 0,
+          "offsetZ": -1024,
+          "enableLOD": false,
+          "onlyIndividualBlocks": false
+        }
+      },
+      "resourcePacks": [
+        "BlenderEEVEE",
+        "base_resource_pack"
+      ]
+    }
+  },
+  {
+    "command": "getActiveResourcePacks"
+  },
+  {
+    "command": "export",
+    "path": "<OUT>/miex/scene.usd"
+  }
+]

@@ -13,6 +13,8 @@ pub struct Face {
     pub missing: bool,
     #[serde(skip)]
     pub axis: Option<usize>,
+    #[serde(skip)]
+    pub source: (u16, u16, u16),
 }
 fn unit(v: f32) -> bool {
     v == 0. || v == 1.
@@ -28,8 +30,10 @@ fn square<const N: usize>(q: &[[f32; N]; 4]) -> bool {
 }
 impl Face {
     pub fn covers(&self) -> bool {
-        self.opaque
-            && !self.missing
+        self.opaque && self.full_face()
+    }
+    fn full_face(&self) -> bool {
+        !self.missing
             && self.cull < 6
             && square(&self.v)
             && self
@@ -64,19 +68,54 @@ impl Face {
                 self.cull = 6;
             }
         }
-        // Only full unit quads carrying exactly one full UV tile may repeat.
-        self.axis = if self.repeat && self.covers() && square(&self.uv) {
-            Some(usize::from(self.cull / 2))
-        } else {
-            None
-        };
+        // A decal or the top of a snow layer need not sit on a block
+        // boundary. Permission to repeat never grants coverage or culling.
+        self.axis = (self.repeat && !self.missing)
+            .then(|| (0..3).find(|&n| self.repeat_axes(n) != 0))
+            .flatten();
         Ok(())
+    }
+    // Bits for the two in-plane directions, in the same order as Batch.
+    // On an animation strip one UV direction can cross an entire tile,
+    // while the other must stay inside the selected frame.
+    pub fn repeat_axes(&self, n: usize) -> u8 {
+        if !self.v.iter().all(|v| v[n] == self.v[0][n])
+            || !self.uv.iter().flatten().all(|v| (0.0..=1.0).contains(v))
+            || !(0..4).all(|i| {
+                edge(self.v[i], self.v[(i + 1) % 4]) && edge(self.uv[i], self.uv[(i + 1) % 4])
+            })
+            || self.v[0] == self.v[2]
+            || self.v[1] == self.v[3]
+            || self.uv[0] == self.uv[2]
+            || self.uv[1] == self.uv[3]
+        {
+            return 0;
+        }
+        let mut flags = 0;
+        for t in [1, 3] {
+            let bit = usize::from(self.v[0][(n + 1) % 3] == self.v[t][(n + 1) % 3]);
+            let axis = (n + 1 + bit) % 3;
+            let u = usize::from(self.uv[0][0] == self.uv[t][0]);
+            if self.v[0][axis] == self.v[t][axis]
+                || self.v[0][axis] != self.v[4 - t][axis]
+                || self.uv[0][u] != self.uv[4 - t][u]
+            {
+                return 0;
+            }
+            if self.v.iter().all(|p| unit(p[axis])) && self.uv.iter().all(|p| unit(p[u])) {
+                flags |= 1 << bit;
+            }
+        }
+        flags
     }
     fn scaled_uv(&self, span: Pos) -> [[f32; 2]; 4] {
         let mut uv = self.uv;
         for t in [1, 3] {
             let axis = (0..3).find(|&a| self.v[0][a] != self.v[t][a]).unwrap();
             let u = usize::from(self.uv[0][0] == self.uv[t][0]);
+            if span[axis] == 1 {
+                continue;
+            }
             for (dst, src) in uv.iter_mut().zip(self.uv) {
                 dst[u] = self.uv[0][u] + (src[u] - self.uv[0][u]) * span[axis] as f32;
             }
@@ -151,7 +190,7 @@ impl Mesh {
 
 // Sorted row runs of identical width are extended through adjacent rows.
 // Input pairs are (row, column). No empty cells are ever covered.
-pub fn rectangles(cells: &mut [(i32, i32)], mut emit: impl FnMut(i32, i32, i32, i32)) {
+fn runs(cells: &mut [(i32, i32)], mut emit: impl FnMut(i32, i32, i32, i32)) {
     cells.sort_unstable();
     let mut runs = Vec::new();
     let mut i = 0;
@@ -178,6 +217,54 @@ pub fn rectangles(cells: &mut [(i32, i32)], mut emit: impl FnMut(i32, i32, i32, 
         emit(x, y, end - x, h);
     }
 }
+// Evaluate both sweep axes independently. Keep the existing cover on ties.
+// Each pass emits disjoint exact runs per layer, including duplicate cells.
+pub fn rectangles(cells: &mut [(i32, i32)], axes: u8, mut emit: impl FnMut(i32, i32, i32, i32)) {
+    if axes != 3 {
+        debug_assert!(matches!(axes, 1 | 2));
+        if axes == 2 {
+            for p in cells.iter_mut() {
+                *p = (p.1, p.0);
+            }
+        }
+        cells.sort_unstable();
+        let mut i = 0;
+        while i < cells.len() {
+            let (y, x) = cells[i];
+            let mut end = x + 1;
+            i += 1;
+            while i < cells.len() && cells[i] == (y, end) {
+                i += 1;
+                end += 1;
+            }
+            if axes == 1 {
+                emit(x, y, end - x, 1);
+            } else {
+                emit(y, x, 1, end - x);
+            }
+        }
+        return;
+    }
+    if cells.len() < 3 {
+        runs(cells, emit);
+        return;
+    }
+    let mut first = Vec::new();
+    runs(cells, |x, y, w, h| first.push((x, y, w, h)));
+    if first.len() > 1 {
+        for p in cells.iter_mut() {
+            *p = (p.1, p.0);
+        }
+        let mut second = Vec::new();
+        runs(cells, |y, x, h, w| second.push((x, y, w, h)));
+        if second.len() < first.len() {
+            first = second;
+        }
+    }
+    for (x, y, w, h) in first {
+        emit(x, y, w, h);
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -197,6 +284,7 @@ mod tests {
             cull: 3,
             missing: false,
             axis: None,
+            source: (0, 0, 0),
         };
         blade.classify().unwrap();
         assert_eq!(blade.cull, 6);
@@ -210,7 +298,7 @@ mod tests {
                 .filter(|(y, x)| (x * 17 + y * 3 + seed) % 7 != 0)
                 .collect();
             let mut actual = vec![];
-            rectangles(&mut cells, |x, y, w, h| {
+            rectangles(&mut cells.clone(), 3, |x, y, w, h| {
                 for j in y..y + h {
                     for i in x..x + w {
                         actual.push((j, i));
@@ -218,6 +306,7 @@ mod tests {
                 }
             });
             actual.sort_unstable();
+            cells.sort_unstable();
             assert_eq!(actual, cells);
         }
     }
@@ -232,6 +321,7 @@ mod tests {
             cull: 5,
             missing: false,
             axis: None,
+            source: (0, 0, 0),
         };
         face.classify().unwrap();
         assert_eq!(face.axis, Some(2));
@@ -239,17 +329,49 @@ mod tests {
             face.scaled_uv([3, 5, 1]),
             [[1., 0.], [-4., 0.], [-4., 3.], [1., 3.]]
         );
+        let mut strip = face.clone();
+        strip.uv = strip.uv.map(|[u, v]| [u, 0.875 + v / 8.]);
+        strip.classify().unwrap();
+        assert_eq!(strip.axis, Some(2));
+        assert_eq!(strip.repeat_axes(2), 2);
+        let mut spans = Vec::new();
+        rectangles(
+            &mut [(0, 0), (1, 0), (0, 1), (1, 1)],
+            strip.repeat_axes(2),
+            |x, y, w, h| spans.push((x, y, w, h)),
+        );
+        assert_eq!(spans, [(0, 0, 1, 2), (1, 0, 1, 2)]);
+        assert_eq!(
+            strip.scaled_uv([1, 2, 1]),
+            [[1., 0.875], [-1., 0.875], [-1., 1.], [1., 1.]]
+        );
+        let mut cutout = face.clone();
+        cutout.opaque = false;
+        cutout.classify().unwrap();
+        assert!(!cutout.covers());
+        assert_eq!(cutout.axis, Some(2));
+        let mut offset = face.clone();
+        offset.cull = 6;
+        for v in &mut offset.v {
+            v[2] += 1.0 / 1024.;
+        }
+        offset.classify().unwrap();
+        assert_eq!(offset.axis, Some(2));
+        assert!(!offset.covers());
+        offset.v[2][2] = 1.;
+        offset.classify().unwrap();
+        assert_eq!(offset.axis, None);
         for i in 0..4 {
             let mut f = face.clone();
             f.axis = None;
             match i {
-                0 => f.opaque = false,
+                0 => f.repeat = false,
                 1 => f.uv[0][0] = 0.5,
                 2 => f.v[0][2] = 0.999,
                 _ => f.cull = 4,
             }
             f.classify().unwrap();
-            assert!(f.axis.is_none());
+            assert_eq!(f.axis, (i == 3).then_some(2));
             assert_eq!(f.cull, if i < 2 { 5 } else { 6 });
         }
     }

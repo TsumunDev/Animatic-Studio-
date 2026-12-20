@@ -1,0 +1,50 @@
+core fmt 0
+core check 0
+core clippy 0
+core test 0
+core build 0
+native fmt 0
+native check 0
+native clippy 0
+native test 0
+native build 0
+
+core-test
+test result: ok. 58 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.76s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+native-test
+test backend::map_route ... ignored, requires a closed Java world and the original CLI
+test backend::tests::real_single_tiled ... ignored, Requires Blender and a closed Java 26.3 fixture
+test compact::tests::real_compact ... ignored, requires a local 26.3 fixture, packaged engine and Blender
+test map::navigation_checks::map_render_route ... ignored, requires local 26.3 assets and the benchmark world
+test sectors::tests::real_bridge ... ignored, Requires a trusted tiled fixture, Blender and an empty destination
+test result: ok. 59 passed; 0 failed; 5 ignored; 0 measured; 0 filtered out; finished in 0.21s
+
+real
+test compact::tests::real_compact ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 63 filtered out; finished in 25.41s
+
+python
+Ran 25 tests in 26.459s
+OK (skipped=1)
+
+python-tests
+Ran 25 tests in 22.027s
+OK
+
+gold8
+QA_SURFACE (2303, 185, -512) (128, -48, 159, -17) sectors 16 different 0 []
+QA_SURFACE (2303, 185, -512) (128, -48, 159, -17) sectors 16 different 0 []
+
+cross2
+QA_MAX_POSITION_DELTA 3.814697265625e-06
+QA_SURFACE (2303, 185, -512) (128, -48, 159, -17) sectors 16 different 0 []
+
+qualify-test
+After cancellation: 1, published=False, saved=5
+
+qualify-surface
+QA_SURFACE (2303, 185, -512) (128, -48, 143, -33) sectors 16 different 0 []

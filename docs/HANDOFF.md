@@ -1,26 +1,38 @@
-# Handoff Geonexis · reprise après 0.7.0
+# Handoff Geonexis · 0.7.1
 
-[Accueil](../README.md) · [Prochaines versions et backlog Java](feuille-de-route-java.md) · [Matrice MiEx](parite-miex.md) · [Mesures](export-070.md)
+[Accueil](../README.md) · [Rapport et commandes 0.7.1](export-071.md) · [Feuille de route](feuille-de-route-java.md) · [Parité MiEx](parite-miex.md)
 
-## Décision de reprise
+## Reprise actuelle
 
-**Commencer par la mémoire de la vue Blender et l’estimation avant export.** La 0.7.0 sait créer une scène autonome de 4 096 chunks. Son coût principal à l’ouverture vient de la géométrie évaluée par Blender. Mesurer ce coût avec le même cadrage et la même couverture avant de modifier les seuils d’instanciation. Conserver la pleine hauteur, les coordonnées absolues, les UV et les filtres choisis. Aucun changement de qualité implicite.
+La distribution Windows reconstruite est `releases/0.7.1-adaptive/`. Le lanceur racine la sélectionne. Les paquets Cargo conservent leurs numéros internes et les distributions précédentes restent séparées. Aucun monde, JAR, asset ou binaire à versionner. Toujours donner à MiEx une copie jetable du monde.
 
-La cible produit est Minecraft Java, interface et calcul en Rust, pont Blender limité aux opérations qui le nécessitent. Les résultats Bedrock et Hytale de l’audit restent documentaires. Le dernier témoin MiEx est [631e9fc2](https://github.com/BramStoutProductions/MiEx/tree/631e9fc2fde8c749bf59d4c3495492e62a83ef6c). Le dépôt Geonexis ne contient ni ses sources ni ses ressources. Utiliser une copie jetable du monde pour MiEx, qui peut écrire dans la sauvegarde.
+Pour essayer directement le 1 024², utiliser **Ouvrir toute la carte par zones…** avec le fichier local `bench071c/wide.blend` du répertoire d’essais Geonexis. Pour les six régions, `bench071c/tuned.blend`. Les fichiers s’ouvrent directement sur quatre secteurs. Le lanceur attend plusieurs dessins et interroge la RAM libre avant chaque ajout sous Windows. Il peut interrompre les ajouts pour préserver une marge prévisionnelle de 3 Gio. Les zones restent actives au rendu. **Échap** arrête la progression. [Recette et limites](utilisation.md#export-071).
 
-## Ce qui fonctionne
+Le moteur regroupe les faces compatibles après résolution des variantes. Les prototypes de petits rectangles contiennent les UV répétées. Dans Blender, garder le retrait de gx_model après la sélection et les normales planes sur chaque maillage. La première variante avait des taches noires sur les feuilles malgré un contrôle de surface vert. Rejouer le cadrage de canopée du rapport à chaque modification des normales.
 
-| Parcours | État observé sur Windows |
+Sur Windows, les deux suites Rust ont passé fmt, check, clippy, test et build release. La fenêtre eframe a dessiné l’Overworld de 4 096 chunks et real_compact a vérifié la publication, l’annulation et les blocs séparés. Le premier essai local de liaison avec LLVM et link-self-contained forcé plantait avant les tests. La chaîne fonctionnelle est Rust stable x86_64-pc-windows-gnu avec l’éditeur fourni par Rust, dlltool de cette chaîne et as.exe local, sans gcc externe sur le PATH. Utiliser des dossiers de sortie neufs. Le script de construction retente brièvement le renommage en cas de verrou Windows.
+
+Les [mesures de navigation](export-071.md) sous Windows 11 et Blender 5.3.1 donnent 11,51 images/s en médiane sur trois ouvertures du 1 536 × 1 024 avec les 24 zones visibles. Le témoin Navigation relancé donne 6,87 images/s. Le pic RAM médian descend à 8,35 Gio mais la mémoire dédiée reste presque pleine. Le fichier atteint 176,4 Mo. Le 1 024² donne 20,31 images/s contre 21,15 précédemment et consomme 5,37 Gio de RAM échantillonnée contre 6,23. La vue rapprochée du 1 536 × 1 024 atteint 8,98 images/s contre 8,87 sur le témoin en gardant les 24 zones actives. La fluidité générale reste à améliorer. Le contrôle exhaustif par lots sur le fichier adaptatif et le témoin Navigation a retrouvé les 47 439 741 surfaces sur 96 secteurs à la précision de 10⁻⁴. Les références 0.7.0 et MiEx sont celles des séries précédentes.
+
+Pour la fusion, suivre `Palette.model`, `Face::repeat_axes`, `rectangles` et `Bundles::emit`. Les directions de répétition UV sont indépendantes de l’occlusion. Les 152 132 surfaces du cas avec exception `minecraft:block/stone` concordent entre fusion complète, exemption et fusion désactivée. Le lecteur [des paramètres MiEx](../native/src/presets/fusion.rs) adapte `runOptimiser` et `runFaceOptimiser` à la fusion compacte uniquement. Le contrôle [des tests courants](../benchmarks/qa-0.7.1/adaptive/tests.txt) complète celui de la série précédente.
+
+La [qualification de la première reprise](../benchmarks/qa-0.7.1/navigation/tests.txt) inclut une annulation, un essai d’origine différente et la reprise de 5 secteurs sur 16 avec comparaison à neuf. Le journal réutilise la visibilité seule. Choix d’une région MiEx parmi plusieurs et lecture du conteneur `settings` couverts par les tests Rust. Le parcours de clics, Échap en cours de chargement, l’interruption brutale et le comportement avec d’autres pilotes restent à qualifier.
+
+Pour la suite, isoler d’abord le coût des familles dans les 24 zones avec un autre terrain et un pack. Mesurer les appels de dessin et les pics lors du passage en aperçu de matériaux. Calibrer les estimations de coût par zone sur une autre machine et compléter le suivi de la mémoire GPU partagée. Traiter les 159 faces de substitution de `minecraft:decorated_pot`. Voir les [écarts MiEx à reprendre](parite-miex.md) et les priorités J07, J13, J14, J18, J23, J29 et J35.
+
+## Repères du code
+
+| Besoin | Parcours à suivre |
 |---|---|
-| Fenêtre Rust | [Lanceur](../Lancer-Geonexis.cmd) en 0.7.0, fenêtre dessinée sur 4 096 chunks. Les versions locales 0.6.5 et 0.6.9 restent indépendantes. |
-| Carte | Cache par dimension, affinage au zoom, relief, biomes, altitude, TP et sélection par chunks. La qualité de l’aperçu ne détermine pas celle du maillage. |
-| Export compact | Lecture ordonnée avec jusqu’à quatre fils, sections compressées, fusion UV, prototypes de modèles et de faces, un processus Blender de création, publication sans écrasement. |
-| Contenu | Découpe Y explicite, exclusions et volumes, familles de blocs, objets séparés, préréglages, marquage du premier plan. Le mode classique permet de reprendre des secteurs. |
-| Suivi | Progression par secteur et annulation avant publication testées. La reprise du flux compact après interruption reste à développer. |
+| Export et paramètres | [Interface](../native/src/studio/ui.rs) → [requête](../native/src/studio/export.rs) → [lancement](../native/src/backend.rs) → [résultat](../native/src/studio/jobs.rs). Vérifier [les préréglages](../native/src/presets.rs) et [l’annulation](../native/src/compact.rs). |
+| Grille Rust | [Lecture](../src/blocks/compact/reader.rs), [sections](../src/blocks/compact/section.rs), [voisins et exclusions](../src/blocks/compact/grid.rs). Respecter l’ordre des chunks et les bits d’exclusion. |
+| Coût de la géométrie | [Batch et prototypes](../src/blocks/compact.rs), [rectangles](../src/blocks/compact/geometry.rs), [palette](../studio/compact_palette.py), [instancer et zones](../studio/blender_compact.py). Le nœud de réalisation matérialise les copies à l’évaluation de chaque secteur visible. |
+| Apparence | [États Java](../studio/assets.py), [matériaux](../studio/blender_textured.py), [modèles statiques](../src/special.rs). Les packs explicites priment. Les liquides restent unitaires et la pose assise de la statue de golem est approximative. |
+| Carte 2D | [Terrain](../src/terrain/atlas.rs), [cache des vues](../native/src/map/frames.rs), [relief](../native/src/map/relief.rs). Mesurer les déplacements séparément de la scène Blender. |
 
-Le numéro de livraison **0.7.0** est celui de l’application Windows. Les paquets Cargo conservent leurs versions internes distinctes. Pour changer de version de distribution, vérifier ensemble le titre de la fenêtre, le script de construction, le lanceur et le banc `benchmarks/map-window.ps1`.
+Le calcul de coût se trouve dans [estimate.rs](../native/src/estimate.rs). La limite de sélection est commune au moteur, au dialogue et à la progression. Les mesures d’une machine ne sont pas un budget garanti. Vérifier également les filtres et les packs. Le [profil](../native/src/navigation.rs), les [combinaisons de faces](../src/blocks/compact/bundles.rs), le [journal Rust](../src/blocks/compact/checkpoint.rs) et les [régions MiEx](../native/src/presets/regions.rs) sont distincts.
 
-## Témoins à conserver
+## Témoins historiques 0.7.0 à conserver
 
 Même copie fermée d’Overworld Java 26.3, client correspondant, Y −64…319, secteurs de deux chunks de côté, préréglage brut. Les fichiers ci-dessous sont locaux et non distribués. Les paramètres et les résultats condensés sont dans [qa-0.7.0](../benchmarks/qa-0.7.0/).
 
@@ -31,24 +43,4 @@ Même copie fermée d’Overworld Java 26.3, client correspondant, Y −64…319
 | Surcharge de pack | X 135…136, Z −33…−32, origine (2160,0,−528) | 74 313 surfaces comparées sans écart. Vérifier les herbes inclinées, les UV et la priorité de la surcharge. |
 | Blocs individuels | X 145…147, Z −42…−40, origine (2344,64,−648) | Six objets séparés. Les 114 343 faces reconstruites concordent avec le mode direct. |
 
-Sur le grand cas, les indices de premier plan vont de 12 à 19 sur les deux axes. Les seize zones de fond restent activées au rendu. La première tentative d’affichage de toute la scène a dépassé 9 200 Mio sur la variante précédant le découpage en zones. Cette valeur est le seuil d’arrêt du banc. Le pic final, la VRAM et la fluidité de la scène entière restent inconnus. La vérification des 26 863 119 faces évaluées par lots ne vaut pas comparaison exhaustive des surfaces sur 1 024². Le [banc MiEx sur 512²](export-069.md) reste le dernier point commun.
-
-## Où intervenir
-
-| Besoin | Parcours à suivre |
-|---|---|
-| Export et paramètres | [Interface](../native/src/studio/ui.rs) → [requête](../native/src/studio/export.rs) → [lancement](../native/src/backend.rs) → [résultat](../native/src/studio/jobs.rs). Vérifier [les préréglages](../native/src/presets.rs) et [l’annulation](../native/src/compact.rs). |
-| Grille Rust | [Lecture](../src/blocks/compact/reader.rs), [sections](../src/blocks/compact/section.rs), [voisins et exclusions](../src/blocks/compact/grid.rs). Respecter l’ordre des chunks et les bits d’exclusion. |
-| Coût de la géométrie | [Batch et prototypes](../src/blocks/compact.rs), [rectangles](../src/blocks/compact/geometry.rs), [palette](../studio/compact_palette.py), [instancer et zones](../studio/blender_compact.py). Le nœud de réalisation matérialise les copies à l’évaluation de chaque secteur visible. |
-| Apparence | [États Java](../studio/assets.py), [matériaux](../studio/blender_textured.py), [modèles statiques](../src/special.rs). Les packs explicites priment. Les liquides restent unitaires et la pose assise de la statue de golem est approximative. |
-| Carte 2D | [Terrain](../src/terrain/atlas.rs), [cache des vues](../native/src/map/frames.rs), [relief](../native/src/map/relief.rs). Mesurer les déplacements séparément de la scène Blender. |
-
-## Première séance de travail sur la prochaine version
-
-1. Construire depuis une copie neuve avec [build-windows.ps1](../build-windows.ps1). Rejouer les [contrôles Rust et Python](architecture-pratique.md) et le test externe `real_compact` sur des destinations neuves. Les [résultats enregistrés](../benchmarks/qa-0.7.0/tests.txt) distinguent tests exécutés et ignorés.
-2. Sur 512², comparer maillages directs, modèles seuls, puis modèles et faces. Fixer la même origine, le même JAR et le même champ de vue. Relever les pics de création et de navigation séparément, la médiane et le p95 des durées de dessin. Consigner la VRAM seulement si elle est réellement mesurée.
-3. Sur 1 024², activer progressivement les zones. Relever le nombre de secteurs et de faces réellement visibles à chaque palier, puis vérifier que masquer à nouveau les zones libère la mémoire attendue. Ne pas relancer une vue entière sans surveillance mémoire. Garder la 0.7.0 comme témoin.
-4. Contrôler les surfaces avec [compact_surface.py](../benchmarks/compact_surface.py) sur les petits cas et 512², et les lots avec [compact_validate.py](../benchmarks/compact_validate.py) sur 1 024². Rejouer le refus d’écrasement et l’annulation. Publier les régressions et les résultats négatifs avec les gains.
-5. Compléter les mesures par un contrôle visuel des raccords de zones, de l’eau, du verre, des feuilles et des objets séparés. L’essai réel de l’interface par l’utilisateur et les rendus comparés à MiEx restent ouverts.
-
-Pour la suite, mettre à jour ce handoff, la [feuille de route](feuille-de-route-java.md) et le rapport de la version concernée. Préserver les installations antérieures, les mondes, les exports et les ressources privées hors du dépôt public.
+Sur le grand cas, les indices de premier plan vont de 12 à 19 sur les deux axes. Les seize zones de fond restent activées au rendu. La première tentative d’affichage de toute la scène a dépassé 9 200 Mio sur la variante précédant le découpage en zones. Cette valeur est le seuil d’arrêt du banc. Le pic final, la VRAM et la fluidité de la scène entière restent inconnus. La vérification des 26 863 119 faces évaluées par lots ne vaut pas comparaison exhaustive des surfaces sur 1 024². Voir la [nouvelle comparaison MiEx](export-071.md) pour les deux tailles.

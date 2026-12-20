@@ -42,7 +42,9 @@ def combinations(pack, state):
 
 
 class Palette:
-    def __init__(self, pack, folder):
+    def __init__(self, pack, folder, fusion=True, exceptions=()):
+        self.fusion = fusion
+        self.exceptions = frozenset(exceptions)
         self.pack = pack
         self.mats = Materials(pack, folder)
         self.materials = []
@@ -51,12 +53,14 @@ class Palette:
         self.ids = [None]
         self.used = set()
 
-    def solid(self, texture):
+    def coverage(self, texture):
         if texture not in self.alpha:
             image, _ = self.mats.images[texture]
             rgba = np.empty(len(image.pixels), np.float32)
             image.pixels.foreach_get(rgba)
-            self.alpha[texture] = bool(len(rgba) and np.all(rgba[3::4] == 1.0))
+            alpha = rgba[3::4]
+            self.alpha[texture] = (bool(len(alpha) and np.all(alpha == 1.0)),
+                                   bool(len(alpha) and np.all((alpha == 0) | (alpha == 1))))
         return self.alpha[texture]
 
     def model(self, faces, block):
@@ -70,10 +74,14 @@ class Palette:
             if transform:
                 sx, sy, ox, oy = transform
                 uv = [(ox + sx*u, oy + sy*v) for u, v in uv]
-            opaque = (not missing and not face.force_translucent
+            solid, binary = (False, False) if missing or face.force_translucent else self.coverage(face.texture)
+            opaque = solid and all(0 <= x <= 1 for pair in uv for x in pair)
+            # Rust validates the projected rectangle and each axis independently.
+            # An animation strip may repeat along its full-width direction.
+            repeat = (self.fusion and face.texture not in self.exceptions
+                      and not missing and (binary or transform is not None)
                       and all(0 <= x <= 1 for pair in uv for x in pair)
-                      and self.solid(face.texture))
-            repeat = opaque and not transform and all(x in (0, 1) for pair in uv for x in pair)
+                      and any({p[i] for p in uv} == {0, 1} for i in (0, 1)))
             key = mat, repeat
             if key not in self.slots:
                 self.slots[key] = len(self.materials)

@@ -135,8 +135,8 @@ impl Selection {
         }
         let area = i64::from(x1 - x0 + 1) * i64::from(z1 - z0 + 1);
         if args[0] == "compact" {
-            if area > 4096 {
-                return Err("Maximum de 4 096 chunks par scène compacte. Utilise les secteurs pour une sélection plus grande.".into());
+            if area > compact::MAX_CHUNKS as i64 {
+                return Err("Maximum de 6 144 chunks par scène compacte. Utilise les secteurs pour une sélection plus grande.".into());
             }
         } else if area > MAX_CHUNKS {
             return Err("blocks selection exceeds 64 chunks".into());

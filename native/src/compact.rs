@@ -8,23 +8,31 @@ use std::{
     },
 };
 
-#[derive(Default, Debug, Clone, Copy)]
+#[derive(Default, Debug, Clone)]
 pub struct Options {
     pub instances: bool,
     pub dense: bool,
     pub focus: bool,
+    pub disable_fusion: bool,
+    pub exceptions: Vec<String>,
 }
 
 // The worker only reads the presence of this private, empty directory. Removing
 // it requests cancellation. No process enumeration, signals or shell commands.
 pub struct Progress {
     path: PathBuf,
+    pub work: Option<PathBuf>,
+    pub progressive: bool,
     cancelled: AtomicBool,
     steps: AtomicU64,
 }
 
 impl Progress {
+    #[cfg(test)]
     pub fn new() -> Result<Arc<Self>, String> {
+        Self::in_folder(None, false)
+    }
+    pub fn in_folder(work: Option<PathBuf>, progressive: bool) -> Result<Arc<Self>, String> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
         let tick = std::time::SystemTime::now()
@@ -36,6 +44,8 @@ impl Progress {
         fs::create_dir(&path).map_err(|e| format!("Suivi de l’export impossible : {e}"))?;
         Ok(Arc::new(Self {
             path,
+            work,
+            progressive,
             cancelled: AtomicBool::new(false),
             steps: AtomicU64::new(0),
         }))
@@ -65,7 +75,7 @@ impl Progress {
         };
         if let (Ok(done), Ok(total)) = (a.parse::<u64>(), b.parse::<u64>())
             && done <= total
-            && total <= 4096
+            && total <= geonexis::blocks::compact::MAX_CHUNKS
             && total > 0
         {
             self.steps.store((total << 32) | done, Ordering::Relaxed);
@@ -154,9 +164,10 @@ mod tests {
             instances: true,
             dense: true,
             focus: true,
+            ..Default::default()
         };
         let result = tools
-            .export_compact(&request, 2, &[(0, 0)], options, &progress)
+            .export_compact(&request, 2, &[(0, 0)], options.clone(), &progress)
             .unwrap();
         assert!(progress.label().starts_with("4 secteurs"));
         assert_eq!(result.origin_xz, [2344, -648]);

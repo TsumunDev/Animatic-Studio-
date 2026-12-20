@@ -1,10 +1,10 @@
 # Geonexis · feuille de route Minecraft Java
 
-[Reprise 0.7.0](HANDOFF.md) · [Mesures Windows](export-070.md) · [Matrice de parité MiEx](parite-miex.md)
+[Reprise 0.7.1](HANDOFF.md) · [Mesures Windows](export-071.md) · [Matrice de parité MiEx](parite-miex.md)
 
 ## Calendrier proposé
 
-La 0.7.0 est la version de référence. Les numéros suivants indiquent l’ordre proposé des mises à jour. Ils ne constituent pas des dates de livraison. Les identifiants J01 à J35 renvoient à la liste détaillée ci-dessous. Le périmètre reste Minecraft Java.
+La 0.7.1 a passé les contrôles locaux documentés. Les essais utilisateur restent ouverts. La 0.7.0 reste le témoin. Les numéros suivants indiquent l’ordre proposé des mises à jour. Ils ne constituent pas des dates de livraison. Les identifiants J01 à J35 renvoient à la liste détaillée ci-dessous. Le périmètre reste Minecraft Java. La reprise de visibilité et la lecture d’une région nommée anticipent une partie des versions suivantes. Les cases restent ouvertes jusqu’à validation de leur périmètre complet.
 
 | Version cible | Ce que l’utilisateur pourra faire | Critère de passage | Travaux |
 |---|---|---|---|
@@ -19,7 +19,9 @@ La 0.7.0 est la version de référence. Les numéros suivants indiquent l’ordr
 | **0.9.2 · USD et échanges** | Exporter une scène USD structurée et retrouver les réglages nécessaires à une reprise. | Réouvrir les références, instances, matériaux et transformations dans les logiciels cibles. Comparer les axes et l’échelle au fichier Blender. | J27 à J29 |
 | **1.0 · qualification Java** | Utiliser un parcours documenté et reproductible sur des cartes de tailles et de styles différents. | Rejouer la matrice fonctionnelle et publier les écarts restants. Comparer 512², 1 024² et une carte avec packs sur plusieurs passages comparables. Signaler toute configuration hors budget. | J06, J34, J35 et écarts de la matrice |
 
-## Premier lot à exécuter · 0.7.1
+## Recette 0.7.1
+
+[Résultats et limites](export-071.md).
 
 1. **Mesurer avant de modifier.** Partir de la [recette de reprise](HANDOFF.md). Fixer le témoin 512² en vue entière et le témoin 1 024² à 64 secteurs. Relever au moins trois passages par mode avec la même vue. Séparer lecture Rust, construction Blender, sauvegarde, premier dessin et navigation.
 2. **Tester les seuils.** Comparer les modèles seuls, les faces répétées et les maillages directs par famille de blocs. Évaluer le coût du nœud de réalisation, les appels de dessin et la mémoire rendue après masquage. Garder la version actuelle tant qu’un gain reproductible à géométrie identique n’est pas établi.
@@ -39,6 +41,15 @@ La liste a été ouverte en 0.6.8 sur la référence MiEx `631e9fc2fde8c749bf59d
 - [x] J05. Borner le pic mémoire et transférer les maillages par lots compacts. Conserver l’origine XYZ, les collections, les images intégrées et les alertes.
 - [x] J06. Comparer la grande zone Java de 512 × 512 blocs à MiEx, en hauteur complète. Relever temps, pic mémoire, taille, ouverture, fluidité, géométrie et écarts de rendu.
 - [ ] J07. Ajouter progression, annulation sûre, reprise après interruption, estimation du coût et choix du parallélisme en fonction du budget mémoire.
+
+#### État en [0.7.1](export-071.md)
+
+- **J07 et J29, partiels.** Coût estimé, dossier de travail, reprise des masques terminés après annulation. Sur 16 secteurs, cinq repris et aucun réutilisé après changement d’origine. Le chargement progressif ajuste ses lots à la RAM Windows et au nombre de quads par zone. Tester coupure brutale, disque saturé, changements de ressources et reprise du maillage. Dimensionner le parallélisme du moteur en fonction de la mémoire et vérifier l’estimation lors de la bascule en mémoire GPU partagée.
+- **J35, partiel.** Les deux balayages, les surcouches et la répétition sur un axe font passer la vue de 1 536 × 1 024 de 6,87 à 11,51 images/s dans la nouvelle série. Les prototypes composites abaissent le nombre de points sans gain supplémentaire de cadence établi. Les 47 439 741 surfaces reconstituées concordent sur les 96 secteurs à 10⁻⁴. Les 3,75 Gio dédiés et 0,76 Gio partagés justifient un profilage de la mémoire des buffers GPU et des appels de dessin. Comparer les temps d’évaluation par famille sur un autre terrain et un pack. La vue rapprochée reste à environ 9 images/s sur les deux versions à cadrage contrôlé. Profiler la superposition des surfaces à cette distance, puis mesurer le rendu complet. Sur 1 024², retrouver les 21,15 images/s de Navigation tout en conservant le gain de RAM. Conserver toutes les hauteurs, textures et surfaces.
+- **J20, J28 et J35.** La fusion par texture se règle dans le frontal et les préréglages. Contrôle du cas `minecraft:block/stone` dans trois modes. Les bandes d’animation conservent les UV de la première image. Reste à gérer le calendrier d’animation, les exceptions des packs complexes et le partitionnement pour les rayons.
+
+- **J13 et J14, partiels.** Un JSON MiEx peut proposer plusieurs régions nommées, une seule applicable à la fois. Tester l’ordre et les exclusions croisées avant tout assemblage. Distinguer récupération de paramètres, réouverture d’une sélection et réexport. Aucune commande issue du JSON ne doit être exécutée.
+- **J18 et J23.** Reproduire les 159 faces de substitution des pots décorés avec NBT et vérifier les motifs et UV. Confronter les filtres de grottes aux coûts de propagation de MiEx sur une cavité traversant deux secteurs. Ces filtres ne doivent jamais être activés pour accélérer une mesure de navigation.
 
 #### État en [0.7.0](export-070.md)
 

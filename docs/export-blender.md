@@ -21,7 +21,9 @@ Les images résolues sont intégrées aux `.blend` texturés. Vérifie les droit
 
 ## Exporter une grande sélection
 
-En 0.7.0, **Blender (.blend) → Textures Minecraft → Scène compacte · fusion des faces** produit directement un fichier autonome, même au-delà de 128 secteurs. Les secteurs sont des collections dans la scène. Le partage des faces isolées est actif par défaut. L’ouverture sur le seul premier plan se choisit explicitement. Voir [le banc Windows et les limites](export-070.md).
+Pour parcourir la carte entière, utilise **Navigation 8 × 8** puis **Préparer l’ouverture progressive**. Une ouverture directe dans Blender montre le premier plan enregistré. [Réouverture par zones, édition et reprise du calcul](utilisation.md#export-071).
+
+En 0.7.1, **Blender (.blend) → Textures Minecraft → Scène compacte · gestion des surfaces** produit directement un fichier autonome, même au-delà de 128 secteurs. Les secteurs sont des collections dans la scène. Le partage des faces isolées est actif par défaut. L’ouverture sur le seul premier plan se choisit explicitement. Voir [le banc Windows et les limites](export-071.md).
 
 Si tu décoches la scène compacte, tu retrouves le mode classique. Au-delà de 8 chunks texturés, avec un premier plan marqué ou une origine imposée, il conserve les sources dans un nouveau dossier voisin `nom.secteurs` et assemble le résultat automatiquement. Le mode **Blender par secteurs** propose directement un dossier. [Détails et réglages 0.6.8](export-068.md).
 

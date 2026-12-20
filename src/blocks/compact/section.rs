@@ -1,6 +1,7 @@
 //! Lossless storage for a 16³ section. The high bit of an ID can carry an exclusion.
 use std::ops::Index;
 
+#[derive(Hash)]
 pub enum Section {
     Single(u16),
     Pairs(Box<[u8; 2048]>, Box<[u16]>),
@@ -40,6 +41,14 @@ impl Section {
             }
             17..=256 => Self::Bytes(ids, palette.into_boxed_slice()),
             _ => Self::Wide(values),
+        }
+    }
+
+    pub fn all(&self, predicate: impl Fn(u16) -> bool) -> bool {
+        match self {
+            Self::Single(id) => predicate(*id),
+            Self::Pairs(_, table) | Self::Bytes(_, table) => table.iter().copied().all(predicate),
+            Self::Wide(values) => values.iter().copied().all(predicate),
         }
     }
 

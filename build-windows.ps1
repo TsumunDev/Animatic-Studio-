@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 Push-Location -LiteralPath $PSScriptRoot
 try {
     $releases = Join-Path $PSScriptRoot 'releases'
-    $dest = Join-Path $releases '0.7.0'
+    $dest = Join-Path $releases '0.7.1-adaptive'
     if (Test-Path -LiteralPath $dest) {
         throw "Already installed: $dest. Build in a fresh checkout to keep this installation intact."
     }
@@ -31,7 +31,16 @@ try {
         'pipeline.py','tiled_export.py','vanilla_defaults.py','vanilla_model_defaults.json') {
         Copy-Item -LiteralPath "$PSScriptRoot/studio/$file" -Destination "$stage/studio/$file"
     }
-    [IO.Directory]::Move($stage, $dest)
+    # A freshly copied executable can be briefly locked by Windows.
+    for ($attempt=0; ; $attempt++) {
+        try {
+            [IO.Directory]::Move($stage, $dest)
+            break
+        } catch [System.UnauthorizedAccessException], [System.IO.IOException] {
+            if ($attempt -ge 10 -or (Test-Path -LiteralPath $dest)) { throw }
+            Start-Sleep -Milliseconds 500
+        }
+    }
     Write-Output "Ready: $dest\bin\geonexis-native.exe"
 } finally {
     Pop-Location

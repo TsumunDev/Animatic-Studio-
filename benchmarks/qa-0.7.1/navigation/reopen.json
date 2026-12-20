@@ -1,0 +1,270 @@
+{
+  "validate-large8": {
+    "origin": [
+      2815,
+      185,
+      -512
+    ],
+    "bounds": [
+      128,
+      -64,
+      223,
+      -1
+    ],
+    "sectors": 96,
+    "zones": 24,
+    "focus": true,
+    "foreground": 4,
+    "fallback": 1,
+    "images": 474,
+    "materials": 520,
+    "stored": 2446374,
+    "individual": 0,
+    "instances": 20999864,
+    "model_count": 2048,
+    "counts": [
+      [
+        "minecraft:block/stone",
+        4763702
+      ],
+      [
+        "minecraft:block/grass_block_side_overlay",
+        2893064
+      ],
+      [
+        "minecraft:block/sculk",
+        1977638
+      ],
+      [
+        "minecraft:block/bedrock",
+        1245429
+      ],
+      [
+        "minecraft:block/snow",
+        1134702
+      ],
+      [
+        "minecraft:block/deepslate",
+        1117956
+      ],
+      [
+        "minecraft:block/deepslate_top",
+        895028
+      ],
+      [
+        "minecraft:block/water_still",
+        737236
+      ],
+      [
+        "minecraft:block/dripstone_block",
+        663821
+      ],
+      [
+        "minecraft:block/grass_block_top",
+        597798
+      ]
+    ],
+    "quads": 33523145
+  },
+  "validate-zones8": {
+    "origin": [
+      2559,
+      185,
+      -512
+    ],
+    "bounds": [
+      128,
+      -64,
+      191,
+      -1
+    ],
+    "sectors": 64,
+    "zones": 16,
+    "focus": true,
+    "foreground": 4,
+    "fallback": 0,
+    "images": 348,
+    "materials": 386,
+    "stored": 1721931,
+    "individual": 0,
+    "instances": 13819502,
+    "model_count": 1808,
+    "counts": [
+      [
+        "minecraft:block/stone",
+        3234511
+      ],
+      [
+        "minecraft:block/grass_block_side_overlay",
+        1886516
+      ],
+      [
+        "minecraft:block/sculk",
+        1420864
+      ],
+      [
+        "minecraft:block/bedrock",
+        833720
+      ],
+      [
+        "minecraft:block/snow",
+        824700
+      ],
+      [
+        "minecraft:block/deepslate",
+        696865
+      ],
+      [
+        "minecraft:block/deepslate_top",
+        539494
+      ],
+      [
+        "minecraft:block/sculk_vein",
+        415404
+      ],
+      [
+        "minecraft:block/grass_block_top",
+        381798
+      ],
+      [
+        "minecraft:block/water_still",
+        370054
+      ]
+    ],
+    "quads": 22105885
+  },
+  "validate-bundle": {
+    "origin": [
+      2303,
+      185,
+      -512
+    ],
+    "bounds": [
+      128,
+      -48,
+      159,
+      -17
+    ],
+    "sectors": 16,
+    "zones": 0,
+    "focus": false,
+    "foreground": 16,
+    "fallback": 0,
+    "images": 228,
+    "materials": 247,
+    "stored": 564457,
+    "individual": 0,
+    "instances": 3446349,
+    "model_count": 1125,
+    "counts": [
+      [
+        "minecraft:block/stone",
+        809223
+      ],
+      [
+        "minecraft:block/grass_block_side_overlay",
+        462204
+      ],
+      [
+        "minecraft:block/sculk",
+        349322
+      ],
+      [
+        "minecraft:block/bedrock",
+        220363
+      ],
+      [
+        "minecraft:block/snow",
+        192579
+      ],
+      [
+        "minecraft:block/jungle_leaves",
+        157951
+      ],
+      [
+        "minecraft:block/deepslate",
+        146633
+      ],
+      [
+        "minecraft:block/deepslate_top",
+        109644
+      ],
+      [
+        "minecraft:block/vine",
+        106843
+      ],
+      [
+        "minecraft:block/sculk_vein",
+        103004
+      ]
+    ],
+    "quads": 5449418
+  },
+  "validate-restart": {
+    "origin": [
+      2303,
+      185,
+      -512
+    ],
+    "bounds": [
+      128,
+      -48,
+      143,
+      -33
+    ],
+    "sectors": 16,
+    "zones": 0,
+    "focus": false,
+    "foreground": 16,
+    "fallback": 0,
+    "images": 153,
+    "materials": 161,
+    "stored": 150033,
+    "individual": 0,
+    "instances": 1029615,
+    "model_count": 862,
+    "counts": [
+      [
+        "minecraft:block/grass_block_side_overlay",
+        222533
+      ],
+      [
+        "minecraft:block/stone",
+        131309
+      ],
+      [
+        "minecraft:block/jungle_leaves",
+        112000
+      ],
+      [
+        "minecraft:block/vine",
+        58919
+      ],
+      [
+        "minecraft:block/bedrock",
+        54956
+      ],
+      [
+        "minecraft:block/grass_block_top",
+        43871
+      ],
+      [
+        "minecraft:block/clay",
+        42210
+      ],
+      [
+        "minecraft:block/sculk",
+        41696
+      ],
+      [
+        "minecraft:block/moss_block",
+        39310
+      ],
+      [
+        "minecraft:block/deepslate",
+        38481
+      ]
+    ],
+    "quads": 1404346
+  }
+}

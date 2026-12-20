@@ -35,6 +35,17 @@ impl Studio {
             return;
         }
         let compact = crate::compact::enabled(self.format, textured, self.compact);
+        let exceptions = if compact {
+            match crate::presets::fusion::exceptions(&self.no_fusion) {
+                Ok(list) => list,
+                Err(message) => {
+                    self.notice = Notice::error(message);
+                    return;
+                }
+            }
+        } else {
+            Vec::new()
+        };
         if compact
             && self.focus
             && (self.foreground.is_empty()
@@ -43,9 +54,9 @@ impl Studio {
             self.notice = Notice::error("Marque au moins un secteur avec Éditer FG.");
             return;
         }
-        if compact && count_chunks(bounds) > 4096 {
+        if compact && count_chunks(bounds) > geonexis::blocks::compact::MAX_CHUNKS {
             self.notice = Notice::error(
-                "Maximum de 4 096 chunks par scène compacte. Choisis Blender par secteurs ou un cadre plus petit.",
+                "Maximum de 6 144 chunks par scène compacte. Choisis Blender par secteurs ou un cadre plus petit.",
             );
             return;
         }
@@ -77,11 +88,13 @@ impl Studio {
             });
             return;
         }
-        if count_chunks(bounds) > 1024
+        let estimate = compact.then(|| self.compact_estimate()).flatten();
+        if (count_chunks(bounds) > 1024 || estimate.as_ref().is_some_and(|e| e.warning().is_some()))
             && rfd::MessageDialog::new()
                 .set_title("Export étendu")
-                .set_description(format!("{} chunks sélectionnés. L’export peut durer longtemps et produire un fichier volumineux.",
-                                         count_chunks(bounds)))
+                .set_description(estimate.map_or_else(
+                    || format!("{} chunks sélectionnés. L’export peut durer longtemps et produire un fichier volumineux.", count_chunks(bounds)),
+                    |e| format!("{}\n{}", e.summary(), e.warning().unwrap_or_default())))
                 .set_level(rfd::MessageLevel::Warning)
                 .set_buttons(rfd::MessageButtons::OkCancel)
                 .show() != rfd::MessageDialogResult::Ok {
@@ -141,9 +154,14 @@ impl Studio {
             instances: self.instances,
             dense: self.dense && self.instances,
             focus: self.focus,
+            disable_fusion: !self.face_fusion,
+            exceptions,
         };
         let progress = if compact {
-            match crate::compact::Progress::new() {
+            match crate::compact::Progress::in_folder(
+                self.work_dir.clone(),
+                self.tile_side == 8 && self.focus && self.progressive,
+            ) {
                 Ok(p) => Some(p),
                 Err(e) => {
                     self.notice = Notice::error(e);

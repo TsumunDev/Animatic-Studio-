@@ -4,6 +4,16 @@
 
 Les sections ci-dessous consolident les notes de livraison. Les options dans le code ou en chantier ne sont pas des gains de performance mesurés.
 
+## 0.7.1 — mémoire des grandes cartes
+
+- Sur 1 536 × 1 024 blocs, 11,51 images/s et 8,35 Gio au pic médian sur trois ouvertures. [Comparaison détaillée](export-071.md). Fusion des plans décalés et des bandes UV sur les axes compatibles. Réutilisation des sous-ensembles de prototypes et ajustement des lots selon la RAM Windows.
+- Exceptions de fusion par texture et import partiel des clés MiEx `runOptimiser`, `runFaceOptimiser` et `noFaceOptimisation`.
+- Profil Navigation 8 × 8, regroupement des faces unitaires fréquentes par bloc et ouverture progressive des zones. Sur le 1 024² entier de la première série Navigation, 21,15 images/s en médiane sur trois ouvertures dans Blender 5.3.1.
+- Reprise facultative de la visibilité des secteurs terminés dans un dossier choisi. Sélection d’une région nommée dans les réglages JSON MiEx.
+- Estimation dans le panneau d’export, avec coût de la vue active et de la scène complète. Sélection compacte jusqu’à 6 144 chunks, sous réserve des limites de contenu.
+- Fusion des tuiles équivalentes et des feuilles découpées compatibles. Partage de rectangles avec UV répétées et suppression de l’indice de modèle après sélection dans Geometry Nodes.
+- Normales planes pour les faces Minecraft. Les faces de feuilles opposées pouvaient produire des taches noires avec le lissage par défaut. [Contrôles et comparaisons](export-071.md).
+
 ## 0.7.0 — cartes de 4 096 chunks
 
 - Lectures Anvil concurrentes dans un ordre reproductible et compression sans perte des sections en mémoire. Les faces répétées qui restent après fusion peuvent partager leur modèle.

@@ -23,7 +23,7 @@ Usage: geonexis export <world-or-region-dir> <new.obj> <min-cx> <min-cz> <max-cx
 Inventory: geonexis world-info <world-or-dimension-or-region-dir>
 Terrain overview: geonexis map-tile <world-or-region-dir> <tile-x> <tile-z> <level> [--detail=4|2, level 0 only]
 Preview: geonexis preview <world-or-region-dir> <min-cx> <min-cz> <max-cx> <max-cz> [--step=1|2|4]
-Blender protocol (binary stdin/stdout): geonexis compact <world> <min-cx> <min-cz> <max-cx> <max-cz> <side> [block flags] [--expanded | --no-instances | --dense]
+Blender protocol (binary stdin/stdout): geonexis compact <world> <min-cx> <min-cz> <max-cx> <max-cz> <side> [block flags] [--work <folder> <context>] [--expanded | --no-instances | --dense]
 Model stream: geonexis blocks <world-or-region-dir> <min-cx> <min-cz> <max-cx> <max-cz> [--vanilla-cull] [--y-range=MIN,MAX] [--xz-range=X0,Z0,X1,Z1]
 --rules=drop:stone,mod:name;groups:leaves,grass;box:X0,Y0,Z0,X1,Y1,Z1;air
 Optional rules: only:IDs, inside, hide or fill. Textured only: individual, split:IDs or keep_faces.

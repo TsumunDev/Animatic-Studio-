@@ -203,6 +203,14 @@ impl Studio {
                     Err(e) => Notice::error(e)
                 };
             }
+            if ui.add_enabled(!self.exporting, egui::Button::new("Ouvrir toute la carte par zones…"))
+                .on_hover_text("Pour un .blend Geonexis avec premier plan. Charge progressivement le fond entier. Échap interrompt le chargement.").clicked()
+                && let Some(path)=FileDialog::new().add_filter("Blender", &["blend"]).pick_file(){
+                self.notice=match self.tools.as_ref().ok_or_else(||"Vérifie les outils.".to_string()).and_then(|tools|tools.launch_blender(&path,true)){
+                    Ok(())=>Notice::new("Ouverture progressive · Échap dans Blender pour arrêter l’ajout de zones."),
+                    Err(e)=>Notice::error(e)
+                };
+            }
             if ui.button("Préréglages…").clicked() { self.preset_open = true; }
             ui.separator();
             self.available_scene_presets(ui);
@@ -242,13 +250,44 @@ impl Studio {
             match self.visual {
                 Visual::Proxy => { ui.small("Fusion de cubes, sans ressources. Recommandé pour une zone étendue."); }
                 Visual::Textured if self.format == Format::Blend => {
-                    ui.checkbox(&mut self.compact,"Scène compacte · fusion des faces");
+                    ui.checkbox(&mut self.compact,"Scène compacte · gestion des surfaces");
                     if self.compact {
+                        self.navigation_controls(ui);
+                        ui.collapsing("Fusion par texture", |ui| {
+                            ui.checkbox(&mut self.face_fusion,"Fusionner les surfaces compatibles");
+                            ui.label("Textures à garder séparées, une par ligne ou séparées par une virgule");
+                            ui.add(egui::TextEdit::multiline(&mut self.no_fusion).desired_rows(2).char_limit(4096).hint_text("minecraft:block/stone"));
+                            if let Err(message)=presets::fusion::exceptions(&self.no_fusion){ui.colored_label(WARN,message);}
+                        });
+                        if !self.face_fusion || !self.no_fusion.is_empty(){
+                            ui.colored_label(WARN,"Fusion limitée. Coût potentiellement supérieur à la prévision.");
+                        }
+                        ui.collapsing("Reprise et dossier de travail", |ui| {
+                            ui.small("Choisis un disque local avec liens physiques. Relance le même export après interruption pour réutiliser la visibilité des secteurs terminés. Les maillages sont reconstruits.");
+                            if ui.button("Choisir un dossier de travail…").clicked()
+                                && let Some(p)=FileDialog::new().pick_folder() {
+                                self.work_dir=Some(p);
+                            }
+                            if let Some(folder)=&self.work_dir {
+                                ui.label(folder.display().to_string());
+                                if ui.button("Désactiver la reprise").clicked(){self.work_dir=None;}
+                            }
+                        });
                         ui.checkbox(&mut self.instances, "Instancier les modèles répétés");
                         ui.add_enabled(self.instances,egui::Checkbox::new(&mut self.dense,"Partager les faces isolées"));
                         ui.checkbox(&mut self.focus, "N’afficher que le premier plan à l’ouverture");
                         if self.focus {
                             ui.small("Marque les secteurs avec Éditer FG. Le reste est inclus au rendu. Dans Blender, déplie Geonexis Background et active l’écran de la zone voulue.");
+                        }
+                        self.opening_controls(ui);
+                        if let Some(cost) = self.compact_estimate() {
+                            ui.group(|ui| {
+                                ui.strong("Estimation avant export");
+                                ui.small(cost.summary());
+                                if let Some(message) = cost.warning() {
+                                    ui.colored_label(WARN, message);
+                                }
+                            });
                         }
                         ui.small(if self.instances {
                             "Fichier autonome plus léger grâce aux modèles partagés. Aucun LOD automatique."
@@ -273,6 +312,8 @@ impl Studio {
                     ui.small(format!("{} faces stockées · {} après instanciation",stored,scene.quads));
                     ui.small(format!("{} faces économisées par fusion · {} instances de {} modèles",scene.merged.unwrap_or(0),scene.instances.unwrap_or(0),scene.prototypes.unwrap_or(0)));
                 }
+                if let Some(n)=scene.resumed {ui.small(format!("Reprise · visibilité de {n} secteurs réutilisée"));}
+                if scene.checkpoint_retained {ui.colored_label(WARN,"Scène publiée. Fichiers de reprise encore présents.");}
                 if scene.vanilla_cull == Some(true) {
                     ui.small("Optimisation cubes vanilla vérifiés");
                 }
@@ -514,6 +555,8 @@ impl Studio {
             instances: Some(self.instances),
             dense: Some(self.dense),
             focus: Some(self.focus),
+            face_fusion: Some(self.face_fusion),
+            no_fusion: Some(presets::fusion::exceptions(&self.no_fusion).unwrap_or_default()),
             scene_preset: Some(self.scene_preset),
             map_quality: Some(self.map_quality),
             tile_workers: Some(self.tile_workers),
@@ -523,6 +566,7 @@ impl Studio {
     }
 
     fn apply_preset(&mut self, p: Preset) {
+        self.progressive = false;
         self.filters = p.filters.unwrap_or_default();
         if let Some(grid) = p.grid {
             self.show_grid = grid;
@@ -552,6 +596,12 @@ impl Studio {
         }
         if let Some(value) = p.dense {
             self.dense = value;
+        }
+        if let Some(value) = p.face_fusion {
+            self.face_fusion = value;
+        }
+        if let Some(ids) = p.no_fusion {
+            self.no_fusion = ids.join(",");
         }
         if let Some(value) = p.focus {
             self.focus = value;
@@ -603,6 +653,8 @@ impl Studio {
                             .is_some_and(|(world,parent)| parent.starts_with(world));
                         self.notice = if in_world {
                             Notice::error("Enregistre le préréglage hors de la sauvegarde Minecraft.")
+                        } else if let Err(e)=presets::fusion::exceptions(&self.no_fusion) {
+                            Notice::error(e)
                         } else if self.crop_y && parse_y_bounds(&self.min_y, &self.max_y).is_err() {
                             Notice::error("Corrige les bornes Y avant d’enregistrer le préréglage.")
                         } else {
@@ -622,6 +674,11 @@ impl Studio {
                         });
                 }
                 if let Some(item) = self.preset_items.get(self.preset_index) {
+                    if let Some([x,z,end_x,end_z])=item.loaded.preset.bounds {
+                        ui.label(format!("Chunks X {x}…{end_x} · Z {z}…{end_z}"));
+                    }
+                    if let Some(active)=item.loaded.preset.face_fusion {ui.label(if active {"Fusion compacte activée"} else {"Fusion compacte désactivée"});}
+                    if let Some(ids)=&item.loaded.preset.no_fusion {ui.label(format!("Exceptions de fusion · {}",ids.len()));}
                     if let Some(cells)=&item.loaded.preset.foreground {
                         if cells.is_empty() {ui.label("Premier plan · tous les secteurs");}
                         else {ui.label(format!("Premier plan · {} secteurs marqués",cells.len()));}
