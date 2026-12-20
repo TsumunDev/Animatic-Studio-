@@ -1,0 +1,81 @@
+core fmt 0
+core check 0
+core clippy 0
+core test 0
+core build 0
+native fmt 0
+native check 0
+native clippy 0
+native test 0
+native build 0
+
+checked
+GX_APPEARANCE {"animated": 9, "colors": 24, "water": 560, "slopes": 26, "faces": 77606, "corners_sha256": "a36f3c48102f437b6f78248e3befdbae626d9f3d913084062102af89bf4cc2fe"}
+GX_APPEARANCE {"animated": 9, "colors": 24, "water": 560, "slopes": 26, "faces": 77606, "corners_sha256": "a36f3c48102f437b6f78248e3befdbae626d9f3d913084062102af89bf4cc2fe"}
+
+fullBuffers
+GX_BUFFERS {"entries": 3402, "polygons": 3048861, "points": 18008672, "quads": 28222698, "fingerprint": "08aab6a3e8379ab45c6b378f1f4de39cab013d40f895ef98ffcf4959bced3d6e"}
+GX_BUFFERS {"entries": 3402, "polygons": 3048861, "points": 18008672, "quads": 28222698, "fingerprint": "08aab6a3e8379ab45c6b378f1f4de39cab013d40f895ef98ffcf4959bced3d6e"}
+
+smallBuffers
+GX_BUFFERS {"entries": 1836, "polygons": 648660, "points": 2937342, "quads": 4459626, "fingerprint": "1599723dd408323138136ad23e88b4cec19400dbe57d58623ee0aa231133b232"}
+GX_BUFFERS {"entries": 1836, "polygons": 648660, "points": 2937342, "quads": 4459626, "fingerprint": "1599723dd408323138136ad23e88b4cec19400dbe57d58623ee0aa231133b232"}
+
+restart
+After cancellation: 1, published=False, saved=5
+
+core-test
+test result: ok. 71 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.09s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+native-test
+test backend::map_route ... ignored, requires a closed Java world and the original CLI
+test backend::tests::real_single_tiled ... ignored, Requires Blender and a closed Java 26.3 fixture
+test compact::tests::real_compact ... ignored, requires a local 26.3 fixture, packaged engine and Blender
+test map::navigation_checks::map_render_route ... ignored, requires local 26.3 assets and the benchmark world
+test sectors::tests::real_bridge ... ignored, Requires a trusted tiled fixture, Blender and an empty destination
+test studio::regions::real_regions ... ignored, uses the local 26.3 reference, a new output directory and Blender
+test result: ok. 62 passed; 0 failed; 6 ignored; 0 measured; 0 filtered out; finished in 0.31s
+
+real
+test compact::tests::real_compact ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 67 filtered out; finished in 39.76s
+
+real_single_tiled
+test backend::tests::real_single_tiled ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 67 filtered out; finished in 17.55s
+
+real_bridge
+test sectors::tests::real_bridge ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 67 filtered out; finished in 7.13s
+
+map_route
+test backend::map_route ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 67 filtered out; finished in 6.42s
+
+map_render_route
+test map::navigation_checks::map_render_route ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 67 filtered out; finished in 1.74s
+
+assets-confirm
+test_symlink_cannot_escape_directory_pack (test_assets.TestAssetPack.test_symlink_cannot_escape_directory_pack) ... skipped 'symlinks are unavailable on this machine'
+Ran 11 tests in 0.441s
+OK (skipped=1)
+
+python
+Ran 25 tests in 46.545s
+OK (skipped=1)
+
+python-tests
+Ran 27 tests in 31.962s
+OK
+
+regions
+test studio::regions::real_regions ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 67 filtered out; finished in 32.12s
+
+packed-surface
+GX_BUFFERS {"entries": 981, "polygons": 1395541, "points": 493805, "quads": 1913742, "fingerprint": "a9866b7e742eaad08c9a7020e7c9a5e6ae67948628668f4f20305d4b1c7d63c7"}
+GX_BUFFERS {"entries": 981, "polygons": 1395541, "points": 493805, "quads": 1913742, "fingerprint": "a9866b7e742eaad08c9a7020e7c9a5e6ae67948628668f4f20305d4b1c7d63c7"}

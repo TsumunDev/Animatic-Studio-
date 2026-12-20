@@ -261,6 +261,7 @@ impl Studio {
                     ui.checkbox(&mut self.compact,"Scène compacte · gestion des surfaces");
                     if self.compact {
                         self.navigation_controls(ui);
+                        self.appearance_controls(ui);
                         ui.collapsing("Régions indépendantes",|ui|self.region_controls(ui));
                         ui.checkbox(&mut self.ray_partition,"Partitionner pour le lancer de rayons").on_hover_text("Découpe spatiale des secteurs jusqu’à quatre lots. Plus d’objets, fusion limitée aux lots. À comparer au rendu.");
                         ui.collapsing("Fusion par texture", |ui| {
@@ -565,6 +566,7 @@ impl Studio {
             instances: Some(self.instances),
             dense: Some(self.dense),
             focus: Some(self.focus),
+            appearance: Some(self.appearance.clone()),
             ray_partition: Some(self.ray_partition),
             face_fusion: Some(self.face_fusion),
             no_fusion: Some(presets::fusion::exceptions(&self.no_fusion).unwrap_or_default()),
@@ -607,6 +609,9 @@ impl Studio {
         }
         if let Some(value) = p.dense {
             self.dense = value;
+        }
+        if let Some(v) = p.appearance.clone() {
+            self.appearance = v;
         }
         if let Some(v) = p.ray_partition {
             self.ray_partition = v;

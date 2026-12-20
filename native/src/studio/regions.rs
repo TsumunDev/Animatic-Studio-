@@ -81,6 +81,7 @@ fn plan(
                     instances,
                     focus,
                     dense: instances && p.dense.unwrap_or(false),
+                    appearance: p.appearance.clone().unwrap_or_default(),
                     ray_partition: p.ray_partition.unwrap_or(false),
                     disable_fusion: p.face_fusion == Some(false),
                     exceptions: p.no_fusion.clone().unwrap_or_default(),

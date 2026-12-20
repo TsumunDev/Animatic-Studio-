@@ -75,12 +75,25 @@ La relecture du même commit MiEx couvre les 78 paramètres statiques déjà inv
 | Générateur PBR | Couches voisines ou pack séparé, gabarits de matériaux selon cible | absente | ui/PbrGeneratorDialog, materials/Materials · studio/blender_textured.py | Normale, rugosité, émission et couche manquante |
 | Java | Variants pondérés, multipart, parents, références de texture, rotations, UV et modèles OBJ | partielle · modèles JSON, pas toute la chaîne des formats | resourcepack/java/BlockStateHandlerJavaEdition, BlockStateMultiPart, ModelHandlerJavaEdition, ModelHandlerObj · studio/assets.py | Escalier, barrière multipart, uvlock, rotation et parent cyclique |
 | Connexions | Règles de voisins, assemblage des états, tags, traductions. OptiFine CTM, biome, altitude, overlays | partielle · états stockés et couches, pas de CTM complet | resourcepack/connectedtextures/OptifineLoader, translation · studio/assets.py | Vitre entre deux secteurs, CTM aléatoire et pack remplaçant le voisin |
-| Liquides | Surface et état waterlogged dédiés | partielle · modélisation statique | model/builtins/BakedBlockStateLiquid, model/builtins/BuiltInBlockStateRegistry · studio/assets.py | Eau en pente, lave, seagrass et dalle immergée |
+| Liquides | Surface et état waterlogged dédiés | partial · sloped fluids and waterlogged overlays in Rivage | model/builtins/BakedBlockStateLiquid, model/builtins/BuiltInBlockStateRegistry · studio/assets.py | Eau en pente, lave, seagrass et dalle immergée |
 | Blocs spéciaux | Registre de modèles internes, bannières composites, coffres et têtes | partielle · coffres et crânes de squelette statiques sur les modèles Java sans éléments, repli signalé pour les autres cas | model/builtins, resourcepack/BannerTextureCreator · src/special.rs, studio/assets.py, studio/blender_textured.py | Double coffre orienté, tête, bannière, panneau et comparaison du détail par identifiant |
 | Objets | Composants et NBT, modèles composites, couleurs de potion, équipe et cartes | absente | resourcepack/java/ItemHandlerJavaEdition:156,451 · studio/assets.py | Cadre contenant carte et boussole avec propriétés |
-| Biomes de rendu | Température par défaut 0,5, colormaps, exceptions swamp et dark_forest, mélange de voisinage | partielle · teinte fixe du modèle, la vue biomes ne colore pas la scène | resourcepack/java/BiomeJavaEdition, export/BlendedBiome · studio/blender_textured.py, src/terrain.rs | Eau et feuillage à la frontière de deux biomes, pixel en rendu |
-| Animation de texture | .mcmeta, taille, séquence, durée par image, interpolation fausse initialement | partielle · première image, pas de lecture animée | resourcepack/java/MCMetaJavaEdition:48 · studio/blender_textured.py | Lave à durées variables et première image non nulle |
+| Biomes de rendu | Température par défaut 0,5, colormaps, exceptions swamp et dark_forest, mélange de voisinage | partial · 3D Java biome colours in compact exports | resourcepack/java/BiomeJavaEdition, export/BlendedBiome · studio/blender_textured.py, src/terrain.rs | Eau et feuillage à la frontière de deux biomes, pixel en rendu |
+| Animation de texture | .mcmeta, taille, séquence, durée par image, interpolation fausse initialement | partial · optional native Blender texture animation | resourcepack/java/MCMetaJavaEdition:48 · studio/blender_textured.py | Lave à durées variables et première image non nulle |
 | Bedrock et Hytale | Contrôleurs, géométries, animations, expressions et comportements spécifiques | absente | resourcepack/bedrock, resourcepack/hytale, molang · studio/assets.py | Géométrie conditionnelle, animation et texture de variante |
+
+## Rivage import contract
+
+The native preset reader accepts these MiEx keys at the root or in the selected region. Region values take precedence. The Rust [adapter](../native/src/presets/appearance.rs) and [bounds](../src/appearance.rs) are authoritative. Missing values use Geonexis defaults within an imported appearance group. An invalid group is reported and skipped.
+
+| MiEx fields | Geonexis behaviour |
+|---|---|
+| `biomeBlendRadius`, `smoothBiomeColors`, `randomOffset`, `randomYOffset` | Radius in blocks and optional corner smoothing. Offset lists use explicit Java block IDs on open models. No tag expansion. |
+| `removeCaves`, `fillInCaves` and `removeCavesSearchRadius`, `removeCavesSearchEnergy`, `removeCavesSurfaceRadius`, `removeCavesAirCost`, `removeCavesCaveBlockCost` | The five numerical settings enable a bounded depth test. It uses vertical costs and neighbourhood minima in a one-chunk halo. MiEx can classify winding tunnels differently. |
+| `forceDoubleSidedOnEverything`, `preventZFighting`, `maxMaterialNameLength`, `vertexColorGamma` | Blender backface setting, layered model displacement, optional material naming limit and tint correction. Emission and alpha threshold are additional local controls. |
+| `allowBlockAnimations`, `exportBlockAnimations`, `animatedTexturesFrameTimeMultiplier`, `animationFrameRate`, `animationStartFrame`, `animationEndFrame` | Applies to texture animation only. A pack veto disables playback. Scene FPS and frame interval are integral. The multiplier controls duration. |
+
+Fluid geometry is a separate Geonexis switch. Neither animation nor cave removal is enabled silently as a performance optimisation. The MiEx comparison below includes historical observations from earlier versions.
 
 ## Réglages avancés, géométrie et animation
 
@@ -90,8 +103,8 @@ Le [panneau avancé](https://github.com/BramStoutProductions/MiEx/blob/631e9fc2f
 |---|---|---|---|---|
 | Run Optimisers | Interrupteur global. Partitionnement pour lancer de rayons et fusion de faces distincts, seuil de remplissage FG 0,15 et BG 0,01 | partielle · proxy et fusion Rust de rectangles texturés opaques avec UV répétées, sans partitionnement raytracing | export/ChunkExporter:1798, export/processors/FaceOptimiser, RaytracingOptimiser · src/mesh.rs, src/blocks/compact/geometry.rs | Répéter avec UV, teintes et orientations différentes. Contrôler que la surface visible est inchangée |
 | Occlusion | Opaque, feuilles, transparence, profil détaillé, aucune occlusion, bords du monde, faces transparentes décalées | partielle · grille commune et opacité des textures résolues en mode compact. Masque de cubes vérifiés sur le parcours classique | model/BlockState, export/ChunkExporter:411 · src/blocks.rs, src/blocks/compact.rs, studio/compact_palette.py | Mur entre secteurs, double vitre, feuille et pack qui change l’opacité |
-| Remove Caves | Recherche à coût et énergie bornés depuis la surface, liste de blocs de grottes | partielle · cavités fermées sur OBJ, proxy et texturé, halo borné | export/CaveCache, export/ChunkExporter:1586–1731 · src/caves.rs | Grotte fermée, ouverture d’un bloc et voisin absent |
-| Fill In Caves | Remplissage séparé du retrait, global et initialement inactif | partielle · pierre dans les poches d’air fermées, exclusif du masquage | export/ChunkExporter:246 · src/caves.rs | Les quatre combinaisons de retrait et remplissage |
+| Remove Caves | Recherche à coût et énergie bornés depuis la surface, liste de blocs de grottes | partial · sealed cavities and an optional energy test in compact mode | export/CaveCache, export/ChunkExporter:1586–1731 · src/caves.rs | Grotte fermée, ouverture d’un bloc et voisin absent |
+| Fill In Caves | Remplissage séparé du retrait, global et initialement inactif | partial · stone filling can be combined with hiding | export/ChunkExporter:246 · src/caves.rs | Les quatre combinaisons de retrait et remplissage |
 | Individual Blocks | Option par région, liste des exceptions, instances, culling indépendant | partielle · une liste ou tous les blocs, pivots indépendants et coordonnées, sans instancier USD | export/IndividualBlock, export/ChunkExporter:479, export/usd/USDConverter:703 · src/blocks.rs, studio/blender_textured.py | Porte et coffres répétés. Déplacer une instance seule |
 | Block Animations | Case globale et autorisation des packs, transformations avec déphasage XZ/Y. Fenêtre de 0 à 24000 à 24 i/s par défaut | absente | export/AnimatedBlock, modifier/AnimationModifiers, resourcepack/bedrock/BlockAnimationHandlerBedrock · studio/blender_textured.py | Algues et feu aux images 0, 24 et 48, graine stable |
 | Modificateurs | Graphe de nœuds, positions et propriétés des blocs, biome, bruit et couleurs | absente | modifier/ModifierNodeRegistry:120, modifier/Modifiers, expression · studio/assets.py | Deux blocs identiques avec propriété ou biome différent |
@@ -108,7 +121,7 @@ Le [panneau avancé](https://github.com/BramStoutProductions/MiEx/blob/631e9fc2f
 |---|---|---|---|---|
 | Format intermédiaire | Registre des extensions miex et usd. Le convertisseur miex conserve le binaire, lecteur v3 et données de reprise versionnées | absente · JSON sectoriel propre | export/Converter:67,99, export/ExportData, export/Exporter · studio/tiled_export.py | Relire un .miex puis rejeter une version inconnue |
 | USD | Scène maître, fichiers par secteur, matériaux, payloads, régions, variants proxy/render, subsets, instanciers, coordonnées et métadonnées. Sans usdcat, .usd ASCII observé | absente | export/usd/USDConverter, export/usd/USDWriter · native/src/presets.rs | Charger le maître seul puis tous les payloads, contrôler unités, Y haut et temps |
-| Matériaux | Cibles USD, MaterialX, JSON selon les gabarits actifs, préfixes et chemins portables. JSON non produit sans réseau approprié | partielle · nœuds Blender directs et images intégrées | export/usd/USDConverter:2728, export/json/JsonMaterialWriter, export/materialx · studio/blender_textured.py | Déplacer le dossier, supprimer temporairement les packs d’une copie et rouvrir |
+| Matériaux | Cibles USD, MaterialX, JSON selon les gabarits actifs, préfixes et chemins portables. JSON non produit sans réseau approprié | partial · Blender shaders, packed images and Rivage appearance controls | export/usd/USDConverter:2728, export/json/JsonMaterialWriter, export/materialx · studio/blender_textured.py | Déplacer le dossier, supprimer temporairement les packs d’une copie et rouvrir |
 | Blender | Extension [MiExImport.py](https://github.com/BramStoutProductions/MiEx/blob/631e9fc2fde8c749bf59d4c3495492e62a83ef6c/extras/Blender/BlenderAddon/MiExImport.py) exige scene_materials.json. Choix proxy, render ou both. Échelle 1/16, limite 1000 images, normales plates, arrière-plan montré, masqué ou retiré | partielle · .blend autonome direct, fusion de rectangles et instances Geometry Nodes de blocs et de faces par secteur, ou assemblage classique. Rendu et animations différents | extras/Blender/BlenderAddon/MiExImport.py:313–442 · native/src/backend.rs, studio/blender_compact.py, studio/assemble_tiles.py | Même cadrage et détail, alpha, teintes, UV, matériaux, caméra et temps d’ouverture |
 | Maya et Unreal | Scripts d’import Maya et Unreal 5.4/5.5, exemples par moteur | absente | extras/Maya/Maya_MiEx_Importer.py, extras/Unreal, extras/example_resource_packs · native/src/presets.rs | Import avec réseaux PBR et unités des deux cibles |
 | OBJ et scène autonome | OBJ en entrée de modèles, aucune cible OBJ enregistrée dans Converter | vérifiée · sortie proxy OBJ propre à Geonexis et pont Blender testés, aucune équivalence USD implicite | resourcepack/java/ModelHandlerObj, export/Converter · src/export.rs, studio/test_pipeline.py | Relire indices aux frontières de section et comparer orientation |
@@ -138,8 +151,8 @@ Les valeurs ci-dessous décrivent [le JSON de base](https://github.com/BramStout
 | `bannedMaterials` | JSON × 1 | atlas/Atlas:162 | absente | Inspecter UV, marge et conflit de texture |
 | `individualBlocks` | JSON × 11 | model/BlockState:99 | absente | Compter instances, objets et prototypes |
 | `caveBlocks` | JSON × 155 | model/BlockState:101 | absente | Contrôler coupe, vide et coût de traversée |
-| `randomOffset` | JSON × 35 | model/BlockState:102 | absente | Rejouer les mêmes coordonnées |
-| `randomYOffset` | JSON × 5 | model/BlockState:103 | absente | Rejouer les mêmes coordonnées |
+| `randomOffset` | JSON × 35 | model/BlockState:102 | partial · compact adapter | Rejouer les mêmes coordonnées |
+| `randomYOffset` | JSON × 5 | model/BlockState:103 | partial · compact adapter | Rejouer les mêmes coordonnées |
 | `forceBiomeColor` | JSON × 1 | export/AnimatedBlock:295 | absente | Mesurer couleurs de frontière et attributs |
 | `forceNoBiomeColor` | JSON × 3 | export/AnimatedBlock:319 | absente | Mesurer couleurs de frontière et attributs |
 | `doubleSided` | JSON × 48 | model/BlockState:104 | partielle | Comparer faces visibles, normales et voisinage |
@@ -154,22 +167,22 @@ Les valeurs ci-dessous décrivent [le JSON de base](https://github.com/BramStout
 | `lodPriority` | JSON × 11 | model/BlockState:109 | absente | Comparer deux distances et l’échelle des UV |
 | `removeCaves` | false | export/ChunkExporter:1586 | partielle | Contrôler coupe, vide et coût de traversée |
 | `fillInCaves` | false | export/ChunkExporter:246 | partielle | Contrôler coupe, vide et coût de traversée |
-| `exportBlockAnimations` | true | export/ChunkExporter:478 | absente | Comparer trois instants et la phase |
+| `exportBlockAnimations` | true | export/ChunkExporter:478 | partial · compact adapter | Comparer trois instants et la phase |
 | `runOptimiser` | true | export/ChunkExporter:1801 | partielle · import vers la fusion compacte, partitionnement de rayons non transféré | Contrôler la priorité du booléen global |
-| `runRaytracingOptimiser` | true | export/ChunkExporter:1802 | absente | Comparer les surfaces et le partitionnement |
+| `runRaytracingOptimiser` | true | export/ChunkExporter:1802 | partial · compact adapter | Comparer les surfaces et le partitionnement |
 | `runFaceOptimiser` | true | export/ChunkExporter:1806 | partielle · import JSON et case dans Fusion par texture | Vérifier les quads avec la fusion désactivée |
 | `raytracingOptimiserUseMeshSubsets` | true | export/processors/RaytracingOptimiser:541 | absente | Comparer les surfaces et le partitionnement |
 | `fgFullnessThreshold` | 0.15 | export/ChunkExporter:1798 | absente | Comparer les surfaces et le partitionnement |
 | `bgFullnessThreshold` | 0.01 | export/ChunkExporter:1798 | absente | Comparer les surfaces et le partitionnement |
 | `chunkSize` | 16 | ExportBounds:174 | partielle | Compter secteurs et bord partiel |
 | `defaultChunkSize` | suit chunkSize | Config | partielle | Compter secteurs et bord partiel |
-| `biomeBlendRadius` | 8 | export/ChunkExporter:1015 | absente | Mesurer couleurs de frontière et attributs |
-| `smoothBiomeColors` | true | export/ChunkExporter:1035 | absente | Mesurer couleurs de frontière et attributs |
-| `removeCavesSearchRadius` | 4 | export/ChunkExporter:1676 | absente | Contrôler coupe, vide et coût de traversée |
-| `removeCavesSearchEnergy` | 5 | export/ChunkExporter:1659 | absente | Contrôler coupe, vide et coût de traversée |
-| `removeCavesSurfaceRadius` | 16 | export/ChunkExporter:1662 | absente | Contrôler coupe, vide et coût de traversée |
-| `removeCavesAirCost` | 1 | export/ChunkExporter:1731 | absente | Contrôler coupe, vide et coût de traversée |
-| `removeCavesCaveBlockCost` | 5 | export/ChunkExporter:1711 | absente | Contrôler coupe, vide et coût de traversée |
+| `biomeBlendRadius` | 8 | export/ChunkExporter:1015 | partial · compact adapter | Mesurer couleurs de frontière et attributs |
+| `smoothBiomeColors` | true | export/ChunkExporter:1035 | partial · compact adapter | Mesurer couleurs de frontière et attributs |
+| `removeCavesSearchRadius` | 4 | export/ChunkExporter:1676 | partial · compact adapter | Contrôler coupe, vide et coût de traversée |
+| `removeCavesSearchEnergy` | 5 | export/ChunkExporter:1659 | partial · compact adapter | Contrôler coupe, vide et coût de traversée |
+| `removeCavesSurfaceRadius` | 16 | export/ChunkExporter:1662 | partial · compact adapter | Contrôler coupe, vide et coût de traversée |
+| `removeCavesAirCost` | 1 | export/ChunkExporter:1731 | partial · compact adapter | Contrôler coupe, vide et coût de traversée |
+| `removeCavesCaveBlockCost` | 5 | export/ChunkExporter:1711 | partial · compact adapter | Contrôler coupe, vide et coût de traversée |
 | `animatedTexturesFrameTimeMultiplier` | 1 | export/json/JsonMaterialWriter:288 | partielle | Comparer trois instants et la phase |
 | `blockSizeInUnits` | 16 | export/ChunkExporter:1850 | partielle | Mesurer un bloc et son pivot |
 | `blockCenteredXZOnOrigin` | true | export/ChunkExporter:1851 | absente | Mesurer un bloc et son pivot |
@@ -177,17 +190,17 @@ Les valeurs ci-dessous décrivent [le JSON de base](https://github.com/BramStout
 | `atlasMaxTileResolution` | 256 | atlas/AtlasCreator:180 | absente | Inspecter UV, marge et conflit de texture |
 | `exportVertexColorAsDisplayColor` | false | export/usd/USDConverter:1579 | absente | Mesurer couleurs de frontière et attributs |
 | `exportDisplayColor` | true | export/usd/USDConverter:1579 | absente | Mesurer couleurs de frontière et attributs |
-| `vertexColorGamma` | 1 | Config · lecture seule repérée | absente | Mesurer couleurs de frontière et attributs |
+| `vertexColorGamma` | 1 | Config · lecture seule repérée | partial · compact adapter | Mesurer couleurs de frontière et attributs |
 | `calculateAmbientOcclusion` | false | export/Mesh:462 | absente | Mesurer le coin ombré et une torche |
 | `exportAmbientOcclusionAsDisplayOpacity` | false | export/usd/USDConverter:1636 | absente | Mesurer le coin ombré et une torche |
 | `calculateCornerUVs` | false | export/Mesh:101 | absente | Relire les attributs aux coutures |
 | `subdivideModelsForCorners` | false | export/ChunkExporter:619 | absente | Relire les attributs aux coutures |
 | `renderGamut` | ACEScg | Config | absente | Mesurer couleurs de frontière et attributs |
 | `memoryPerThread` | 1024 | export/Exporter:175 | absente | Mesurer le pic de l’arbre de processus |
-| `forceDoubleSidedOnEverything` | false | model/BlockState:104 | absente | Comparer faces visibles, normales et voisinage |
+| `forceDoubleSidedOnEverything` | false | model/BlockState:104 | partial · compact adapter | Comparer faces visibles, normales et voisinage |
 | `minCubeSize` | -1 | resourcepack/java/ModelHandlerJavaEdition:162 | absente | Comparer faces visibles, normales et voisinage |
-| `preventZFighting` | true | Config · lecture seule repérée | absente | Vérifier que le paramètre agit sur deux couches |
-| `maxMaterialNameLength` | -1 | materials/MaterialWriter:93 | absente | Vérifier unicité après troncature |
+| `preventZFighting` | true | Config · lecture seule repérée | partial · compact adapter | Vérifier que le paramètre agit sur deux couches |
+| `maxMaterialNameLength` | -1 | materials/MaterialWriter:93 | partial · compact adapter | Vérifier unicité après troncature |
 | `useGeometrySubsets` | false | export/ChunkExporter:1816 | absente | Comparer les surfaces et le partitionnement |
 | `useIndexedUVs` | true | export/usd/USDConverter:1484 | absente | Relire les attributs aux coutures |
 | `useIndexedVertexColors` | true | export/usd/USDConverter:1580 | absente | Mesurer couleurs de frontière et attributs |
@@ -197,10 +210,10 @@ Les valeurs ci-dessous décrivent [le JSON de base](https://github.com/BramStout
 | `animatedBlocksPointInstancerTimeOffsetMergeRadius` | 6 | export/usd/USDConverter:990 | absente | Comparer trois instants et la phase |
 | `useSinglePointInstancer` | true | export/usd/USDConverter:897 | absente | Compter instances, objets et prototypes |
 | `individualBlocksOcclusionCulling` | false | export/ChunkExporter:479 | absente | Compter instances, objets et prototypes |
-| `allowBlockAnimations` | true | export/ChunkExporter:478 | absente | Comparer trois instants et la phase |
-| `animationFrameRate` | 24 | export/AnimatedBlock:203 | absente | Comparer trois instants et la phase |
-| `animationStartFrame` | 0 | export/usd/USDConverter:263 | absente | Comparer trois instants et la phase |
-| `animationEndFrame` | 24000 | export/usd/USDConverter:264 | absente | Comparer trois instants et la phase |
+| `allowBlockAnimations` | true | export/ChunkExporter:478 | partial · compact adapter | Comparer trois instants et la phase |
+| `animationFrameRate` | 24 | export/AnimatedBlock:203 | partial · compact adapter | Comparer trois instants et la phase |
+| `animationStartFrame` | 0 | export/usd/USDConverter:263 | partial · compact adapter | Comparer trois instants et la phase |
+| `animationEndFrame` | 24000 | export/usd/USDConverter:264 | partial · compact adapter | Comparer trois instants et la phase |
 | `usdMetersPerUnit` | 1 | export/usd/USDConverter:260 | absente | Mesurer un bloc et son pivot |
 | `defaultLocalisation` | "en_us" | resourcepack/ResourcePacks:672 | absente | Changer la langue du panneau |
 | `fillWorldBorders` | false | export/ChunkExporter:411 | absente | Tester le dernier bloc généré |

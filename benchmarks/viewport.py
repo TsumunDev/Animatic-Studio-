@@ -15,6 +15,16 @@ close_up = options in (["--progressive-close"], ["--near"], ["--follow"])
 progressive = close_up or options == ["--progressive"]
 follow = options == ["--follow"]
 missed = []
+matrices = []
+if follow:
+    import numpy as np
+    subjects = [o for o in bpy.data.objects if "gx_min" in o]
+    if not subjects:
+        subjects = [t for t in bpy.data.collections if "gx_min" in t]
+    assert subjects
+    corners = np.array([[(x,y,z,1.0) for x in (c["gx_min"][0],c["gx_max"][0])
+                          for y in (c["gx_min"][1],c["gx_max"][1])
+                          for z in (c["gx_min"][2],c["gx_max"][2])] for c in subjects])
 stages = []
 steps = []
 phase = time.time()
@@ -52,12 +62,7 @@ requested = 0
 def drawn():
     if bpy.context.area == area and requested > len(samples):
         if follow:
-            from mathutils import Vector
-            def needed(c):
-                corners = [rv.perspective_matrix @ Vector((x,y,z,1.0)) for x in (c["gx_min"][0],c["gx_max"][0])
-                           for y in (c["gx_min"][1],c["gx_max"][1]) for z in (c["gx_min"][2],c["gx_max"][2])]
-                return not any(all(sign*v[axis] > v.w for v in corners) for sign in (-1,1) for axis in (0,1))
-            missed.append(sum(1 for c in bpy.data.collections if c.hide_viewport and "gx_min" in c and needed(c)))
+            matrices.append((np.array(rv.perspective_matrix), [c.hide_viewport for c in subjects]))
         distances.append(rv.view_distance)
         samples.append((time.perf_counter(), time.time()))
 
@@ -67,7 +72,12 @@ def tick():
     if progressive and time.perf_counter() < deadline and not samples:
         zones_live = bpy.data.collections["Geonexis Background"].children
         if any(zone.hide_viewport for zone in zones_live):
-            return 0.05
+            # Keep the same close framing during warm-up too. Otherwise
+            # startup zoom events may realise the entire panorama first.
+            if follow and abs(rv.view_distance - 160.0) > 0.001:
+                rv.view_distance = 160.0
+                rv.update()
+            return 0.01
     if len(samples) >= 35 or time.perf_counter() > deadline:
         data = dict(file=bpy.data.filepath, blender=bpy.app.version_string,
                     backend=gpu.platform.backend_type_get(), device=gpu.platform.renderer_get(),
@@ -92,7 +102,12 @@ def tick():
                         for o in bpy.data.collections[name].all_objects if o.type=="MESH" and o.visible_get()]
             data["faces"] = sum(len(o.evaluated_get(graph).data.polygons) for o in rendered)
             if follow:
-                data.update(missed=missed, total_faces=bpy.context.scene["geonexis_quads"])
+                for matrix, hidden in matrices:
+                    clip = corners[hidden] @ matrix.T
+                    separated = ((clip[:,:,:2]>clip[:,:,3:4]).all(axis=1)
+                                 | (clip[:,:,:2]<-clip[:,:,3:4]).all(axis=1))
+                    missed.append(int((~separated.any(axis=1)).sum()))
+                data.update(subjects=len(subjects),missed=missed, total_faces=bpy.context.scene["geonexis_quads"])
                 if any(missed) or data["faces"] <= 0:
                     print("Visibility failure", missed, data["faces"], flush=True)
                     bpy.ops.wm.quit_blender()

@@ -230,8 +230,10 @@ pub(super) fn restore(
             .collect::<std::result::Result<Vec<_>, _>>()?;
         let bytes = match (tag, args.as_slice()) {
             ("P", [_, _, _, n @ 1..=400000]) => *n as u64 * 16,
-            ("T" | "M" | "B", [_, _, _, _, v @ 3..=2400000, f @ 1..=600000]) if *v <= *f * 4 => {
-                *v as u64 * 12 + *f as u64 * 52
+            ("T" | "M" | "B" | "C" | "D", [_, _, _, _, v @ 3..=2400000, f @ 1..=600000])
+                if *v <= *f * 4 =>
+            {
+                *v as u64 * 12 + *f as u64 * if matches!(tag, "C" | "D") { 68 } else { 52 }
             }
             _ => return Err(BAD.into()),
         };

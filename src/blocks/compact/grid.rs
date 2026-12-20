@@ -13,6 +13,9 @@ pub const SEALED: u16 = 0x7fff;
 use super::section::Section;
 #[derive(Default)]
 pub struct Grid {
+    pub keep_faces: bool,
+    pub climate: super::climate::Climate,
+    pub appearance: crate::appearance::Appearance,
     pub data: BTreeMap<Pos, Section>,
     pub states: Vec<BlockState>,
     pub bytes: usize,
@@ -34,10 +37,19 @@ fn intern(
     Ok(id)
 }
 impl Grid {
-    pub fn load(path: &Path, b: &Selection, side: i32) -> Result<Self> {
+    pub fn load(
+        path: &Path,
+        b: &Selection,
+        side: i32,
+        a: crate::appearance::Appearance,
+    ) -> Result<Self> {
         let region = world::region_dir(path)?;
         let r = &b.rules;
-        let mut g = Self::default();
+        let mut g = Self {
+            keep_faces: r.keep_faces,
+            appearance: a,
+            ..Default::default()
+        };
         let mut ids = HashMap::new();
         let stone = if r.fill {
             intern(
@@ -53,12 +65,13 @@ impl Grid {
         };
         let mut lookup = vec![0u16; 65536];
         let mut mask = None;
-        super::reader::ordered(&region, b, side, |x, z, ch| {
+        super::reader::ordered(g.appearance.biomes, &region, b, side, |x, z, ch| {
             if (r.hide || r.fill) && (x - b.x0) % side == 0 && (z - b.z0) % side == 0 {
-                mask = Some(Mask::filtered(
+                mask = Some(Mask::configured(
                     &region,
                     [x, z, b.x1.min(x + side - 1), b.z1.min(z + side - 1)],
                     r,
+                    &g.appearance,
                 )?);
             }
             let Some(ch) = ch else { return Ok(()) };
@@ -97,8 +110,10 @@ impl Grid {
                     if !(b.y0..=b.y1).contains(&p[1]) || !b.inside(p[0], p[2]) {
                         continue;
                     }
-                    if mask.as_ref().is_some_and(|m| m.at(p) == Cell::ClosedAir) {
-                        id = if r.fill { stone } else { SEALED };
+                    match mask.as_ref().map(|m| m.at(p)) {
+                        Some(Cell::ClosedAir) if r.fill => id = stone,
+                        Some(Cell::ClosedAir | Cell::HiddenAir) => id = SEALED,
+                        _ => {}
                     }
                     if id == 0 {
                         continue;
@@ -113,6 +128,9 @@ impl Grid {
                     active = true;
                 }
                 if active {
+                    if g.appearance.biomes {
+                        g.climate.sample(&ch, [x, sy, z])?;
+                    }
                     let section = Section::pack(section, &mut lookup);
                     g.bytes += section.bytes();
                     if g.bytes > 384 * 1024 * 1024 || g.data.len() >= 262144 {

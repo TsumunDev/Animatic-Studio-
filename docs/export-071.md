@@ -2,6 +2,70 @@
 
 [Reprise](HANDOFF.md) · [Référence 0.7.0](export-070.md) · [Feuille de route](feuille-de-route-java.md)
 
+## 0.7.1 Rivage · navigation and compact scene appearance
+
+[Raw draws](../benchmarks/qa-0.7.1/rivage/viewport.json) · [Incomplete runs](../benchmarks/qa-0.7.1/rivage/incomplete.json) · [Exports](../benchmarks/qa-0.7.1/rivage/exports.json) · [Reopened files](../benchmarks/qa-0.7.1/rivage/reopen.json) · [Tests](../benchmarks/qa-0.7.1/rivage/tests.txt)
+
+### 1,536 × 1,024 blocks
+
+On Windows 11, Blender 5.3.1, RTX 2050 4 GiB, Vulkan, solid texture view at 1,048 × 683, the close orbit reached **15.95 FPS** in the median of five runs. **30 FPS remains open.** Use the six-region Java 26.3 Overworld and the matching client with no additional packs. The comparison uses the unchanged static appearance, Y −64 to 319, no exclusions, cave removal, LOD or reductions in texture resolution. The optional water, biome and animation settings have a separate test below.
+
+| Mode and report | FPS | p95 frame time | Peak Blender working set | Active quads |
+|---|---:|---:|---:|---:|
+| Orbit close, `prior`, one run in this session | 12.35 | 89.59 ms | 5.61 GiB | 17,760,036 |
+| Rivage close, median of five runs | 15.95 | 77.77 ms | 5.36 GiB | 16,154,345 |
+| Rivage 1,536 × 1,024 full panorama, `farRepeat` | 9.02 | 137.60 ms | 7.96 GiB | 28,222,698 |
+| Orbit 1,024² full, `priorPair` | 13.22 | 93.60 ms | 5.46 GiB | 18,429,679 |
+| Rivage 1,024² full, same file, `mid` | 12.11 | 112.56 ms | 5.41 GiB | 18,429,679 |
+
+The first series (`flyFinal`, `flySecond`, `flyThird`) measured 16.56, 16.11 and 15.95 FPS. After the change to long translations, a repeat during compilation (`followRepeat`) reached 10.45 FPS. The final back-to-back comparison measured 13.92 FPS for Orbit (`priorRepeat`) and 14.03 FPS for Rivage (`followIdle`). Peak RAM went from 5.68 to 5.34 GiB and sampled dedicated GPU memory from 2.80 to 2.55 GiB. The p95 frame time worsened from 88.32 to 102.71 ms. The two versions use the same camera and different prefetch policies. Each includes 35 completed draws at distance 160 with 30 timed intervals. No off-screen selection omitted a box intersecting the camera in any of the 175 samples. The active count is the last sample. Median peak dedicated GPU memory sampled for Blender was 2.55 GiB. System load varied, including concurrent builds. The earlier Orbit series reached 18.51 FPS. The same-session difference is insufficient to establish a repeatable speedup across sessions. The 1,024² panorama slowed down in this pair.
+
+Rivage stores a box for each mesh, including the extent of every prototype used by Geometry Nodes. The launcher tests these boxes against the side planes, prepares an 80° arc on each side and deactivates whole collections when empty. On a long translation or large zoom it narrows speculative rotation to 20° on each side and updates the dependency graph between releasing the old sectors and enabling the next ones. All boxes in the current view keep the same 18% margin. Progressive opening waits for three draws between batches after warm-up. Initial framing is held constant in the close test to avoid uncontrolled zoom during warm-up. A pilot with eight spatial subsets per sector increased stored quads to 3,838,769 and hit the free-memory guard. It was discarded.
+
+The [four-stop travel check](../benchmarks/qa-0.7.1/rivage/move5.json) jumps from the centre to 12%, 88% and back to 50% on both map axes. The full rotation cache and a trial refilling it in stages both hit the system memory guard. Narrowing speculation after translations completed all four stops with a 5.64 GiB process peak. At distance 160 the jumps settled in 1.32, 3.77 and 1.65 seconds. The centre required the same 62 objects before and after the trip, all visible. The cache occupied 52 sectors initially and 35 on return. The check compares projected object identities on return, since the extra off-screen sectors now depend on motion. Saving a temporary copy restored authored visibility. This test checks settled views and does not guarantee uninterrupted drawing during jumps.
+
+The first full panorama did not finish loading within the benchmark deadline. The repeat reached the complete view in 36.78 s, with 3.80 GiB of sampled dedicated GPU memory and 0.69 GiB shared. All 24 zones were active. The earlier Orbit median of 12.11 FPS was measured under different load. There is no demonstrated gain in full panorama FPS. Large zooms can require almost the entire scene to become resident.
+
+The full export took 96.54 s in one run, with peak working sets of 1.92 GiB for Blender and 291.47 MiB for Rust, and produced 181,686,026 bytes. All 96 sectors reopened with 28,222,698 quads, 18,008,672 instance points, 3,048,861 stored polygons and 476 images. The 512² and six-region scenes matched Orbit in `compact_buffers.py`. It checks mesh coordinates, transforms, vertex indices, UVs, face materials, point indices, collection membership, image assignments and packed bytes before realization. This comparison does not prove pixel identity with Minecraft or MiEx.
+
+### 512 × 512 reference
+
+Use the original 0.7.0 dense file and the compressed MiEx USD import from the Orbit series on the same Java selection. Both were reopened for this test. Scene representations differ. These are viewport measurements, not timings of a new MiEx export. No MiEx FPS is inferred for the six-region selection.
+
+| Scene | First run FPS | Second run FPS | Second p95 | Second peak RAM |
+|---|---:|---:|---:|---:|
+| Rivage, `rivage512` and `gx` | 26.93 | 32.48 | 47.56 ms | 2.03 GiB |
+| Geonexis 0.7.0, `legacy512` and `old` | 6.14 | 9.86 | 132.27 ms | 3.53 GiB |
+| MiEx, `base512` and `mx` | 6.75 | 4.83 | 342.10 ms | 5.80 GiB |
+
+### P2 verification
+
+The packaged 64² exports using two and four chunks per sector matched on 77,606 faces carrying corner data. The test found 24 colours, 560 water faces including 26 sloped faces and nine changing texture resources. It checked the frame range, frame changes and return to frame 1 after reopening without auto-execution. It also checked a non-zero first texture frame, unequal durations and malformed sequences. Missing biome definitions used the reported `biome_default_color` fallback. No texture was missing. The combined cave filter on that area produced 50,057 quads and reopened successfully. This deliberately changes the scene and is excluded from all full-detail benchmarks.
+
+The resume check used chunks X 128…143 and Z −48…−33 with origin 2303, 185, −512, sector side 4, `@flags` from below and the same `--appearance` JSON without the two offset lists. Set `--work` to a fresh local directory and `--watch` to an empty stop directory. Removing the stop directory after five completed batches produced no final scene. Running with origin X 2305 reused zero sectors. Repeating at X 2303 reused five of sixteen. A clean run without `--work` matched the resumed mesh, UV, material and packed image fingerprints. On this 256² file, `-Mode initial` measured 43.58 FPS, 26.04 ms p95 and 1.32 GiB peak RAM in one run (`effects`). This was a solid texture orbit and did not measure animated material preview or timeline playback.
+
+### Automated checks
+
+Both locked Rust workspaces passed formatting, check, Clippy with warnings denied, release tests and release builds. The core suite ran 71 library and five integration tests. The native suite ran 62 tests. All six opt-in routes ran separately with local fixtures. The two Python suites ran 25 and 27 tests, with one Windows symlink check skipped. The asset-only rerun is a subset. See [the recorded summaries](../benchmarks/qa-0.7.1/rivage/tests.txt) and the [window smoke test](../benchmarks/qa-0.7.1/rivage/window.json).
+
+### Reproduce Rivage
+
+Use the PowerShell variables and selection commands in the Orbit section below with `$r = 'releases/0.7.1-rivage'`, a new output directory and closed local saves. Use `-Mode follow` for close orbit, `travel` for jumps, `progressive` for panorama and `initial` for all 512² scenes. Keep the 11,776 MiB process guard and 3 GiB system reserve. Run `compact_validate.py` on each export. For the two matching static files, `$orbit` points to the directory containing the previous Orbit exports.
+
+```powershell
+foreach ($file in 'entire','small') {
+    & $b @base --python benchmarks/compact_buffers.py -- "$orbit/$file.blend" "$out/$file.blend"
+}
+$style = '{"offset_xz":"short_grass,tall_grass,fern","offset_y":"short_grass,fern","biomes":true,"fluids":true,"animate":true,"fps":30,"first":1,"last":180,"gamma":110,"emission":150,"max_name":32,"alpha_cutoff":20,"phase":3}'
+$probe = @(135,-34,138,-31,'--origin',2191,100,-512)
+$flags = @('--geonexis',"$r/bin/geonexis-studio.exe",'--assets',$jar,'--scene-preset','raw','--y-range=-64,319','--dense')
+foreach ($side in 2,4) {
+    & $b @base --python "$r/studio/blender_compact.py" -- $world "$out/shore$side.blend" @probe @flags --side $side --appearance $style
+}
+& $b @base --python benchmarks/check_appearance.py -- "$out/shore2.blend" "$out/shore4.blend"
+& $b @base --python "$r/studio/blender_compact.py" -- $world "$out/both.blend" @probe @flags --side 2 --appearance '{"cave_search":true}' --rules 'hide;fill'
+```
+
 ## 0.7.1 Orbit · exploration et secteurs réutilisables
 
 [Utilisation](utilisation.md#export-071) · [Relevés de vue](../benchmarks/qa-0.7.1/orbit/viewport.json) · [Exports](../benchmarks/qa-0.7.1/orbit/exports.json) · [Réouvertures](../benchmarks/qa-0.7.1/orbit/reopen.json) · [Tests](../benchmarks/qa-0.7.1/orbit/tests.txt)

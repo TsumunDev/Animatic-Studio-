@@ -2,8 +2,10 @@
 //! No intermediate sector files. Coordinates stay in integer world space until batching.
 mod bundles;
 mod checkpoint;
+mod climate;
 mod geometry;
 mod grid;
+mod liquid;
 mod rays;
 mod reader;
 mod replay;
@@ -67,6 +69,10 @@ struct Choice {
 }
 #[derive(Default, Deserialize)]
 struct Model {
+    #[serde(skip)]
+    tinted: bool,
+    #[serde(skip)]
+    scatter: [bool; 2],
     choices: Vec<Choice>,
     variants: Vec<Vec<Face>>,
     #[serde(skip)]
@@ -86,7 +92,7 @@ impl Model {
                 || c.weights.is_empty()
                 || c.weights.iter().any(|w| !(1..=1_000_000).contains(w))
             {
-                return Err("Poids de modÃ¨le invalide".into());
+                return Err("Poids de modèle invalide".into());
             }
             size *= c.weights.len();
             if size > 512 {
@@ -94,7 +100,7 @@ impl Model {
             }
         }
         if size != self.variants.len() {
-            return Err("Palette de variantes incohÃ©rente".into());
+            return Err("Palette de variantes incohérente".into());
         }
         self.solid = !split;
         self.split = split;
@@ -163,18 +169,18 @@ impl Stats {
     fn check(&self) -> Result<()> {
         let limit = if self.dense { 24_000_000 } else { 4_000_000 };
         for (name, value, max, can_share) in [
-            ("faces stockÃ©es", self.stored, 10_000_000, true),
+            ("faces stockées", self.stored, 10_000_000, true),
             ("faces avant fusion", self.unmerged, 48_000_000, false),
             ("instances", self.instances, limit, true),
             ("objets individuels", u64::from(self.objects), 8192, false),
         ] {
             if value > max {
                 let hint = if can_share && !self.dense {
-                    "Essaie les instances avec Partager les faces isolÃ©es ou Blender par secteurs."
+                    "Essaie les instances avec Partager les faces isolées ou Blender par secteurs."
                 } else {
                     "Utilise Blender par secteurs."
                 };
-                return Err(format!("{value} {name} dÃ©passent le plafond de {max}. {hint} Aucune simplification appliquÃ©e.").into());
+                return Err(format!("{value} {name} dépassent le plafond de {max}. {hint} Aucune simplification appliquée.").into());
             }
         }
         Ok(())
@@ -376,16 +382,44 @@ fn palette(
     b: &Selection,
     out: &mut impl Write,
     mut input: impl BufRead,
-) -> Result<(Vec<Model>, u64)> {
+) -> Result<(Vec<Model>, u64, climate::Table)> {
     use std::hash::{Hash, Hasher};
     let mut stamp = std::collections::hash_map::DefaultHasher::new();
-    writeln!(out, "GX1 {}", g.states.len())?;
+    let a = &g.appearance;
+    let advanced = a.biomes || a.fluids || !a.offset_xz.is_empty() || !a.offset_y.is_empty();
+    writeln!(
+        out,
+        "{} {}",
+        if advanced {
+            "GX2"
+        } else if g.appearance != Default::default() {
+            "GX3"
+        } else {
+            "GX1"
+        },
+        g.states.len()
+    )?;
+    if g.appearance != Default::default() {
+        writeln!(out, "{}", serde_json::to_string(&g.appearance)?)?;
+    }
+    if advanced {
+        writeln!(out, "{}", serde_json::to_string(&g.climate.names)?)?;
+    }
     for s in &g.states {
         record(out, s, 0, 0, 0, 63, b.rules.separates(&s.id))?;
     }
     out.flush()?;
     let mut list = vec![Model::default()];
     let mut total = 0;
+    let offsets = |list: &str| {
+        if list.is_empty() {
+            Ok(Default::default())
+        } else {
+            crate::rules::ids(list)
+        }
+    };
+    let xz = offsets(&a.offset_xz)?;
+    let y = offsets(&a.offset_y)?;
     for s in &g.states {
         let mut raw = Vec::new();
         input
@@ -399,10 +433,30 @@ fn palette(
         raw.hash(&mut stamp);
         let mut m: Model = serde_json::from_slice(&raw)?;
         m.prepare(b.rules.separates(&s.id))?;
+        // Never displace opaque terrain or liquid surfaces.
+        if !m.solid && !m.closed {
+            m.scatter = [xz.contains(&s.id), y.contains(&s.id)];
+        }
         list.push(m);
     }
+    let table = if advanced {
+        let mut raw = Vec::new();
+        input.take(1024 * 1024).read_until(b'\n', &mut raw)?;
+        if raw.last() != Some(&b'\n') {
+            return Err("Teintes absentes".into());
+        }
+        raw.hash(&mut stamp);
+        let mut t: climate::Table = serde_json::from_slice(&raw)?;
+        t.validate(g)?;
+        for model in &mut list {
+            model.tinted = model.variants.iter().flatten().any(|f| t.kind(f) != 0);
+        }
+        t
+    } else {
+        Default::default()
+    };
     index_planes(&mut list);
-    Ok((list, stamp.finish()))
+    Ok((list, stamp.finish(), table))
 }
 enum Mode {
     Dense,
@@ -414,7 +468,7 @@ fn produce(
     g: &Grid,
     b: &Selection,
     side: i32,
-    models: &[Model],
+    (models, table): (&[Model], &climate::Table),
     (mode, partition): (Mode, bool),
     mut journal: Option<checkpoint::Journal>,
     out: &mut impl Write,
@@ -438,6 +492,7 @@ fn produce(
             }
         }
     }
+    let water = liquid::Water::new(g, &solid);
     let mut stats = Stats {
         dense: matches!(mode, Mode::Dense),
         ..Default::default()
@@ -471,13 +526,15 @@ fn produce(
         }
         let mut capture = replay::Capture::new(out, journal.as_ref(), tx, tz)?;
         let out = &mut capture;
-        let submit = |batch: &mut Batch,
-                      stats: &mut Stats,
-                      pos: Pos,
-                      i: usize,
-                      id: u16,
-                      mask: u8,
-                      out: &mut _|
+        let mut detail = climate::Detail::default();
+        let mut individual = climate::Detail::default();
+        let mut submit = |batch: &mut Batch,
+                          stats: &mut Stats,
+                          pos: Pos,
+                          i: usize,
+                          id: u16,
+                          mask: u8,
+                          out: &mut _|
          -> Result<()> {
             let model = &models[id as usize];
             if mask & !model.mask != 0 || (model.split && mask != 0) {
@@ -490,7 +547,52 @@ fn produce(
                 pos[2] * 16 + ((k >> 4) & 15),
             ];
             stats.checked += 1;
-            batch.add(model, (id, model.variant(p), mask), p, origin, stats, out)?;
+            let liquid = water.state(id);
+            let variant = model.variant(p);
+            if liquid.present() || model.tinted || model.scatter != [false; 2] {
+                let (mesh, o, code) = if model.split {
+                    (&mut individual, p, Some(id))
+                } else {
+                    (&mut detail, origin, None)
+                };
+                if !liquid.present() || liquid.overlay {
+                    for f in model.variants[variant].iter().filter(|f| visible(f, mask)) {
+                        stats.missing += u64::from(f.missing);
+                        if model.scatter == [false; 2] || liquid.present() {
+                            mesh.add(g, table, p, o, f);
+                        } else {
+                            let mut shifted = f.clone();
+                            let delta = climate::plant_offset(p, model.scatter);
+                            for v in &mut shifted.v {
+                                for i in 0..3 {
+                                    v[i] += delta[i];
+                                }
+                            }
+                            mesh.add(g, table, p, o, &shifted);
+                        }
+                    }
+                }
+                if liquid.present() {
+                    water.faces(p, liquid, table, |f| {
+                        stats.missing += u64::from(f.missing);
+                        if model.scatter == [false; 2] || liquid.present() {
+                            mesh.add(g, table, p, o, f);
+                        } else {
+                            let mut shifted = f.clone();
+                            let delta = climate::plant_offset(p, model.scatter);
+                            for v in &mut shifted.v {
+                                for i in 0..3 {
+                                    v[i] += delta[i];
+                                }
+                            }
+                            mesh.add(g, table, p, o, &shifted);
+                        }
+                    });
+                }
+                mesh.flush(o, code, stats, out, model.split)?;
+            } else {
+                batch.add(model, (id, variant, mask), p, origin, stats, out)?;
+            }
             if batch.pending >= 400_000 || batch.mesh.count() > 131072 {
                 batch.flush(models, origin, stats, out)?;
             }
@@ -514,6 +616,7 @@ fn produce(
             let adj = g.adjacent(pos);
             for (i, &id) in sec.iter().enumerate() {
                 if shell
+                    && !water.state(id).present()
                     && i & 15 != 0
                     && i & 15 != 15
                     && i & 240 != 0
@@ -536,7 +639,7 @@ fn produce(
                         ) << n;
                     }
                     mask &= model.mask;
-                    if mask == model.mask && model.closed {
+                    if mask == model.mask && model.closed && !water.state(id).overlay {
                         continue;
                     }
                 }
@@ -544,13 +647,14 @@ fn produce(
             }
         }
         batch.flush(models, origin, &mut stats, out)?;
+        detail.flush(origin, None, &mut stats, out, true)?;
         capture.finish(&stats)?;
     }
     if let Some(cache) = journal {
         cache.report();
     }
     if stats.unmerged == 0 {
-        return Err("Aucune face visible aprÃ¨s application des filtres.".into());
+        return Err("Aucune face visible après application des filtres.".into());
     }
     writeln!(
         out,
@@ -596,12 +700,25 @@ pub fn run(args: &[OsString]) -> Result<()> {
     } else {
         None
     };
+    let a: crate::appearance::Appearance =
+        if params.len() >= 8 && params[params.len() - 2] == "--appearance" {
+            let json = params.pop().unwrap();
+            params.pop();
+            let raw = json
+                .to_str()
+                .filter(|v| v.len() <= 4096)
+                .ok_or("Réglages illisibles")?;
+            serde_json::from_str(raw)?
+        } else {
+            Default::default()
+        };
+    a.validate()?;
     let b = Selection::parse(&params)?;
     let start = std::time::Instant::now();
-    let grid = Grid::load(Path::new(&args[1]), &b, side)?;
+    let grid = Grid::load(Path::new(&args[1]), &b, side, a)?;
     let read = start.elapsed();
     let mut out = BufWriter::with_capacity(256 * 1024, io::stdout().lock());
-    let (models, stamp) = palette(&grid, &b, &mut out, BufReader::new(io::stdin().lock()))?;
+    let (models, stamp, table) = palette(&grid, &b, &mut out, BufReader::new(io::stdin().lock()))?;
     let mesh = std::time::Instant::now();
     let journal = work
         .map(|(root, key)| {
@@ -618,7 +735,7 @@ pub fn run(args: &[OsString]) -> Result<()> {
         &grid,
         &b,
         side,
-        &models,
+        (&models, &table),
         (mode, partition),
         journal,
         &mut out,

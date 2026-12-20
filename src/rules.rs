@@ -88,7 +88,7 @@ pub struct Rules {
     pub individual: bool,
     pub keep_faces: bool,
 }
-fn ids(raw: &str) -> Result<BTreeSet<String>, String> {
+pub(crate) fn ids(raw: &str) -> Result<BTreeSet<String>, String> {
     let mut list = BTreeSet::new();
     for item in raw.split(',') {
         let id = if item.contains(':') {
@@ -173,9 +173,6 @@ impl Rules {
         if !r.drop.is_disjoint(&r.only) {
             return Err("Un bloc est à la fois demandé et exclu.".into());
         }
-        if r.fill && r.hide {
-            return Err("Choisir le masquage ou le remplissage des cavités.".into());
-        }
         if r.fill && !r.keeps("minecraft:stone") {
             return Err("Le remplissage nécessite de conserver la pierre.".into());
         }
@@ -233,6 +230,11 @@ mod tests {
         assert!(r.validate_target(false).is_err());
     }
     #[test]
+    fn combined_caves() {
+        let rules = Rules::parse("fill;hide").unwrap();
+        assert!(rules.fill && rules.hide);
+    }
+    #[test]
     fn reject() {
         for raw in [
             "air",
@@ -240,7 +242,7 @@ mod tests {
             "groups:no",
             "only:stone;drop:stone",
             "box:1,0,0,0,0,0",
-            "fill;hide",
+            "fill;fill",
             "individual;split:stone",
             "drop:UPPER",
             "drop:a:b:c",

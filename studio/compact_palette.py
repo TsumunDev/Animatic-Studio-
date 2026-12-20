@@ -43,6 +43,8 @@ def combinations(pack, state):
 
 class Palette:
     def __init__(self, pack, folder, fusion=True, exceptions=()):
+        self.options = {}
+        self.tints = []
         self.fusion = fusion
         self.exceptions = frozenset(exceptions)
         self.pack = pack
@@ -66,7 +68,7 @@ class Palette:
     def model(self, faces, block):
         layers, result = {}, []
         for face in faces:
-            verts, _ = layered_geometry(face, layers)
+            verts, _ = layered_geometry(face, layers if self.options.get('prevent_z_fighting',True) else {})
             if verts is None:
                 continue
             mat, transform, missing, _ = self.mats.get(face, block)
@@ -91,6 +93,11 @@ class Palette:
                         if node.type == 'TEX_IMAGE':
                             node.extension = "REPEAT"
                 self.materials.append(mat)
+                tint = 0
+                if self.options.get("biomes") and face.tint and not missing:
+                    tint = (3 if block in ("minecraft:water","minecraft:bubble_column") else
+                            2 if "leaves" in block or "vine" in block else 1)
+                self.tints.append(tint)
             result.append(dict(v=[(x, z, -y) for x, y, z in verts], uv=uv, mat=self.slots[key],
                                cull=DIRECTIONS[face.cull].bit_length()-1 if face.cull else 6,
                                opaque=opaque, repeat=bool(repeat), missing=missing))
@@ -98,15 +105,24 @@ class Palette:
 
     def exchange(self, proc, check_active=lambda: None):
         header = proc.stdout.readline(128).split()
-        if len(header) != 2 or header[0] != b"GX1" or not 0 <= int(header[1]) <= 8192:
+        if len(header) != 2 or header[0] not in (b"GX1",b"GX2",b"GX3") or not 0 <= int(header[1]) <= 8192:
             raise ValueError("Palette Rust absente ou invalide.")
+        if header[0]!=b"GX1":
+            self.options = json.loads(proc.stdout.readline(4097))
+        if header[0]==b"GX2":
+            names = json.loads(proc.stdout.readline(1048577))
         states = [json.loads(proc.stdout.readline(65537)) for _ in range(int(header[1]))]
         total = 0
         for state in states:
             check_active()
             block = state["id"]
             self.ids.append(block)
-            axes, variants = combinations(self.pack, state)
+            if self.options.get("fluids") and block in ("minecraft:water", "minecraft:lava", "minecraft:bubble_column"):
+                # The engine uses this as a culling template and emits the
+                # final sloped faces from the dedicated fluid palette.
+                axes, variants = [], [self.pack._fallback(block)]
+            else:
+                axes, variants = combinations(self.pack, state)
             table, count = [], 0
             for faces in variants:
                 count += len(faces)
@@ -118,4 +134,8 @@ class Palette:
             if len(raw) >= 8*1024**2 or total > 96*1024**2:
                 raise ValueError("Palette trop volumineuse. Utiliser le mode par secteurs.")
             proc.stdin.write(raw + b"\n")
+        if header[0]==b"GX2":
+            import compact_effects
+            reply = compact_effects.table(self, names)
+            proc.stdin.write(json.dumps(reply, separators=(",", ":"),allow_nan=False).encode()+b"\n")
         proc.stdin.close()

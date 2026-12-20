@@ -99,7 +99,7 @@ class GX_OT_navigate(bpy.types.Operator):
             if any(zone.hide_viewport != (i >= self.n) for i,zone in enumerate(self.zones)):
                 self.cancel(context)
                 return {"CANCELLED"}
-            if self.draws >= 5:
+            if self.draws >= (3 if self.n else 5):
                 if self.n == len(self.zones):
                     self.cancel(context)
                     return {"FINISHED"}
@@ -127,19 +127,6 @@ class GX_OT_navigate(bpy.types.Operator):
             self.handle = None
             context.window_manager.event_timer_remove(self.timer)
             context.workspace.status_text_set(None)
-
-
-def intersects(matrix, box, padding=1.0):
-    # Reject only when the entire box is outside one homogeneous side plane.
-    # No division by w, no near/far rejection. Safe for perspective as well.
-    center, radius = box
-    for axis in (0, 1):
-        for sign in (-1, 1):
-            plane = matrix[3]*padding + matrix[axis]*sign
-            if (plane.w + plane.xyz.dot(center)
-                    + sum(abs(plane[i])*radius[i] for i in range(3))) < -0.01:
-                return False
-    return True
 
 
 class GX_OT_follow(bpy.types.Operator):
@@ -172,6 +159,31 @@ class GX_OT_follow(bpy.types.Operator):
                 self.boxes[tile] = ((lo+hi)*0.5, (hi-lo)*0.5)
         if not 0 < len(self.boxes) <= 1024:
             return {"CANCELLED"}
+        # Prefer actual object bounds. Older files only have tile bounds.
+        self.tiles = dict(self.boxes)
+        self.members = {t: list(t.objects) for t in self.tiles}
+        items = [o for group in self.members.values() for o in group]
+        self.by_object = False
+        if len(items)<=16384 and all("gx_min" in o and "gx_max" in o for o in items):
+            self.by_object = True
+            self.boxes.clear()
+            for obj in items:
+                lo, hi = Vector(obj["gx_min"]), Vector(obj["gx_max"])
+                if (obj.hide_viewport or obj.hide_render or len(lo)!=3 or len(hi)!=3
+                        or not all(math.isfinite(a) and math.isfinite(b) and a<=b for a,b in zip(lo,hi))):
+                    self.report({"WARNING"}, "Visibilité personnalisée ou limites invalides")
+                    return {"CANCELLED"}
+                self.boxes[obj] = ((lo+hi)*0.5, (hi-lo)*0.5)
+            self.members = {t: set(objects) for t,objects in self.members.items()}
+        else:
+            self.members = {t: {t} for t in self.tiles}
+        import numpy as np
+        self.centers, self.extents = (np.array(p, dtype=np.float64) for p in zip(*self.boxes.values()))
+        self.objects = list(self.boxes)
+        self.enabled = np.zeros(len(self.objects), dtype=bool)
+        self.prepared = False
+        if not len(self.objects):
+            return {"CANCELLED"}
         self.rv = self.area.spaces.active.region_3d
         x0,z0,x1,z1 = scene["geonexis_bounds_chunks"]
         ox,oy,oz = scene["geonexis_world_origin_xyz"]
@@ -185,7 +197,7 @@ class GX_OT_follow(bpy.types.Operator):
         self.update_visible(context)
         # Space out initial uploads to avoid a second copy of the entire
         # draw cache in GPU staging buffers. Empty zones cost no realization.
-        self.zones.sort(key=lambda z: sum(t in self.live for t in z.children))
+        self.zones.sort(key=lambda z: sum(not self.members[t].isdisjoint(self.live) for t in z.children if t in self.members))
         self.remaining = self.zones.copy()
         self.draws = 0
         self.handle = bpy.types.SpaceView3D.draw_handler_add(self.count_draw, (), "WINDOW", "POST_PIXEL")
@@ -206,27 +218,62 @@ class GX_OT_follow(bpy.types.Operator):
         if self.live and matrix == self.matrix:
             return
         self.matrix = matrix
-        # Load the orbit at this elevation once, instead of rebuilding GN
-        # on each change of azimuth. The actual matrix always takes priority.
+        # Four homogeneous side planes against all object boxes. Radius
+        # along each normal is the exact support of its axis-aligned box.
         from mathutils import Matrix, Vector
+        import numpy as np
+        def inside(view, padding):
+            m = np.asarray(view, dtype=np.float64)
+            planes = m[3] * padding + np.array([m[0], -m[0], m[1], -m[1]])
+            return ((self.centers @ planes[:, :3].T + planes[:, 3]
+                     + self.extents @ np.abs(planes[:, :3]).T) >= -0.01).all(axis=1)
         center = self.rv.view_location.copy()
         distance = self.rv.view_distance
         pitch = (self.rv.view_rotation @ Vector((0,0,1))).z
-        if (self.live and (center-self.anchor).length < self.radius*0.25
+        if (self.live and (center-self.anchor).length < self.radius*0.34
                 and self.radius*0.65 < distance < self.radius*1.1 and abs(pitch-self.pitch)<0.09
-                and not any(t not in self.live and intersects(matrix,b,1.08) for t,b in self.boxes.items())):
+                and not (inside(matrix,1.08) & ~self.enabled).any()):
             return
+        jump = self.prepared and ((center-self.anchor).length > self.radius
+                                   or distance > self.radius * 1.5)
         self.anchor, self.radius, self.pitch = center, distance, pitch
-        views = [matrix @ Matrix.Translation(center) @ Matrix.Rotation(i*math.tau/24,4,'Z')
-                 @ Matrix.Translation(-center) for i in range(24)]
-        visible = {t for t,b in self.boxes.items() if any(intersects(v,b,1.25) for v in views)}
-
-        for tile in self.boxes:
-            hide = tile not in visible
-            if tile.hide_viewport != hide:
-                tile.hide_viewport = hide
-        self.live = visible
-        context.workspace.status_text_set(f"Geonexis · exploration · {len(visible)}/{len(self.boxes)} secteurs · Échap pour restaurer avant édition")
+        active = inside(matrix,1.18)
+        pivot = matrix @ Matrix.Translation(center)
+        shift = Matrix.Translation(-center)
+        # A long translation invalidates the rotational prediction. Keep
+        # nearby turns ready, then expand when the user actually orbits.
+        span = 2 if jump else 8
+        for i in range(-span, span+1):
+            if i:
+                active |= inside(pivot @ Matrix.Rotation(i*math.tau/36,4,'Z') @ shift,1.18)
+        # Release obsolete caches first. Avoid a dependency-graph rebuild
+        # when only the view matrix changed, common during small pans.
+        for i in np.flatnonzero(~active if not self.prepared else self.enabled & ~active):
+            self.objects[i].hide_viewport = True
+        if jump and (self.enabled & ~active).any():
+            # Drop the old evaluated sectors before realising the next set.
+            # Do not draw the intermediate state.
+            retained = {self.objects[i] for i in np.flatnonzero(self.enabled & active)}
+            if self.by_object:
+                for tile, objects in self.members.items():
+                    if not tile.hide_viewport and objects.isdisjoint(retained):
+                        tile.hide_viewport = True
+            context.view_layer.update()
+        for i in np.flatnonzero(active & ~self.enabled):
+            self.objects[i].hide_viewport = False
+        changed = not self.prepared or not np.array_equal(active, self.enabled)
+        self.prepared = True
+        if not changed:
+            return
+        self.enabled = active
+        self.live = {self.objects[i] for i in np.flatnonzero(active)}
+        n = 0
+        for tile, objects in self.members.items():
+            empty = objects.isdisjoint(self.live)
+            if self.by_object and tile.hide_viewport != empty:
+                tile.hide_viewport = empty
+            n += not empty
+        context.workspace.status_text_set(f"Geonexis · exploration · {n}/{len(self.tiles)} secteurs · Échap pour restaurer avant édition")
 
     def modal(self, context, event):
         try:
@@ -243,11 +290,11 @@ class GX_OT_follow(bpy.types.Operator):
                             self.report({"WARNING"}, "Exploration arrêtée · moins de 3 Gio libres")
                             self.cancel(context)
                             return {"CANCELLED"}
-                        budget = 8
+                        budget = 5
                         while self.remaining and budget > 0:
                             zone = self.remaining.pop()
                             zone.hide_viewport = False
-                            budget -= sum(t in self.live for t in zone.children)
+                            budget -= max(1, sum(not self.members[t].isdisjoint(self.live) for t in zone.children if t in self.members))
                         self.draws = 0
                         if not self.remaining:
                             bpy.types.SpaceView3D.draw_handler_remove(self.handle, "WINDOW")
@@ -272,7 +319,7 @@ class GX_OT_follow(bpy.types.Operator):
         if self.stopping:
             return
         self.stopping = True
-        for item, hidden in [(z, True) for z in self.zones] + [(t,False) for t in self.boxes]:
+        for item, hidden in [(z, True) for z in self.zones] + [(t,False) for t in self.boxes] + [(t,False) for t in self.tiles if self.by_object]:
             try:
                 item.hide_viewport = hidden
             except ReferenceError:

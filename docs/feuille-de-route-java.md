@@ -2,6 +2,19 @@
 
 [Reprise 0.7.1](HANDOFF.md) · [Mesures Windows](export-071.md) · [Matrice de parité MiEx](parite-miex.md)
 
+## 0.7.1 Rivage · P2 scope
+
+The requested P2 controls are available for compact Java scenes. The broader J milestones below also cover other formats and rendering work. See the [usage guide](utilisation.md#rivage-settings-in-the-compact-textured-exporter) and [verification report](export-071.md).
+
+| Area | Available | Remaining validation or scope |
+|---|---|---|
+| J17 water | Variable corner heights, flow UVs, lava, waterlogged overlays and slab limits | Complex submerged shapes and pack-specific flow orientation |
+| J19 biomes | 3D quart samples, corner colours, pack colormaps, adjustable mixing, deterministic plant offsets | Custom biome rules missing from the client, swamp noise and comparison with Minecraft pixels |
+| J23 caves | Two radii, energy, air and solid costs, combined hiding and filling | Compare winding cross-sector tunnels against MiEx and test missing neighbours |
+| J21 materials | Double-sided display, layer separation, name limit, gamma, alpha threshold and emission | General PBR generation, gamut conversion and arbitrary pack shaders |
+| J20 animation | Java texture timelines, variable duration, interpolation, phase, speed, FPS and frame interval | Animated block transforms, atlas packing and entity animation remain separate |
+| J01–J06 navigation | Per-object frustum checks, bounded temporary arrays and staged activation | Sustain 30 FPS over the full 1,536 × 1,024 selection and reduce cold transitions |
+
 ## Calendrier proposé
 
 La 0.7.1 a passé les contrôles locaux documentés. Les essais utilisateur restent ouverts. La 0.7.0 reste le témoin. Les numéros suivants indiquent l’ordre proposé des mises à jour. Ils ne constituent pas des dates de livraison. Les identifiants J01 à J35 renvoient à la liste détaillée ci-dessous. Le périmètre reste Minecraft Java. La reprise de géométrie et les lots de régions anticipent une partie des versions suivantes. Les cases restent ouvertes jusqu’à validation de leur périmètre complet.
@@ -46,7 +59,7 @@ La liste a été ouverte en 0.6.8 sur la référence MiEx `631e9fc2fde8c749bf59d
 
 - **J07 et J29.** Le journal gx2 restitue la géométrie Rust des secteurs terminés après validation. La lecture Anvil choisit 1, 2, 4 ou 8 travailleurs selon la RAM Windows et le processeur. Tester la saturation du disque, les mutations de packs et la pression mémoire sur une autre machine. Le temps de relecture de grille et la reconstruction des objets Blender restent à réduire.
 - **J35.** Sur 1 536 × 1 024, l’exploration rapprochée atteint 18,51 images/s avec masquage temporaire hors champ, contre 9,07 dans le même cadre entier et 12,11 en panorama. Le regroupement des petits rectangles conserve leurs UV. Le 1 024² atteint 19,26 images/s à 5,44 Gio de pic RAM. Continuer à cibler 21,15 en gardant la réduction de RAM. Profiler les pauses de grand déplacement et la mémoire GPU partagée.
-- **J20, J28 et J35.** Partitionnement spatial optionnel inspiré de MiEx, jusqu’à quatre lots par secteur. Les deux cadrages Cycles CPU sur 256² donnent des résultats contrastés. Étendre le test à de grands rendus sans charge concurrente avant de recommander l’option. Les bandes d’animation conservent les UV de la première image. Reste à gérer le calendrier d’animation et les exceptions des packs complexes.
+- **J20, J28 et J35.** Partitionnement spatial optionnel inspiré de MiEx, jusqu’à quatre lots par secteur. Les deux cadrages Cycles CPU sur 256² donnent des résultats contrastés. Étendre le test à de grands rendus sans charge concurrente avant de recommander l’option. Rivage adds an optional texture timeline. The default still uses the first frame.
 - **J13 et J14.** Lots de régions indépendantes, JSON local et ajout d’une région MiEx à la fois. Fichiers distincts, chevauchements conservés. Une scène unique à régions ordonnées avec exclusions croisées et cellules désactivées reste à faire.
 - **J18 et J23.** Les 159 faces de substitution des pots décorés ont disparu sur les six régions. Vérifier visuellement les motifs et le col contre le client. Étendre le décodage ciblé à d’autres entités de blocs. Comparer les filtres de grottes sans les activer dans un banc à qualité constante.
 

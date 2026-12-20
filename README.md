@@ -14,9 +14,9 @@ From the repository root, run the following command once.
 .\build-windows.ps1
 ```
 
-The [build script](build-windows.ps1) uses both Cargo lockfiles and puts the engine, native app and Blender bridge in `releases/0.7.1-orbit/`. It refuses to overwrite an existing installation. See the [build guide](docs/architecture-pratique.md) for manual builds.
+The [build script](build-windows.ps1) uses both Cargo lockfiles and puts the engine, native app and Blender bridge in `releases/0.7.1-rivage/`. It refuses to overwrite an existing installation. See the [build guide](docs/architecture-pratique.md) for manual builds.
 
-If you already have a compiled copy, double-click [Lancer-Geonexis.cmd](Lancer-Geonexis.cmd) or run `releases/0.7.1-orbit/bin/geonexis-native.exe`.
+If you already have a compiled copy, double-click [Lancer-Geonexis.cmd](Lancer-Geonexis.cmd) or run `releases/0.7.1-rivage/bin/geonexis-native.exe`.
 
 ## Export your first textured scene
 
@@ -27,6 +27,10 @@ The current interface is in French. The labels below match what you will see in 
 3. Choose **Blender (.blend)** and **Textures Minecraft**. Keep compact mode enabled. Start with a small area. For a large map, select **Navigation 8 × 8** and **Préparer l’ouverture progressive** (Prepare progressive loading). Geonexis uses your marked foreground or defaults to the center.
 4. Check **Estimation avant export** (Export estimate), especially the memory estimate for the full view. Click **Exporter…** and choose a new file outside the save directory.
 
+## Customize a compact export
+
+In **Eau, biomes et grottes**, enable sloped fluids, Java biome colours, plant offsets or cave analysis. **Matériaux et animation Java** controls sidedness, overlapping surfaces, tint, transparency, emission and texture playback. These options are off or neutral by default. See the [Rivage guide](docs/utilisation.md#rivage-settings-in-the-compact-textured-exporter) and [MiEx mappings](docs/parite-miex.md#rivage-import-contract).
+
 ## Navigate large maps
 
 | Goal | Action |
@@ -35,9 +39,11 @@ The current interface is in French. The labels below match what you will see in 
 | See the entire map | Select **Ouvrir toute la carte par zones…**. Blender adds zones progressively. Press **Esc** to stop loading more zones. |
 | Keep the saved visibility | Open the `.blend` directly in Blender. |
 
-Close-range exploration temporarily hides off-screen sectors outside the anticipated orbit. All sectors stay in the file and remain available for rendering. Large jumps can take several seconds to settle. **Fusion par texture** lets you disable face merging for selected textures. The [export guide](docs/utilisation.md#export-071) covers independent regions, ray tracing partitions, MiEx settings and interrupted exports.
+Close-range exploration temporarily hides off-screen objects and sectors outside the anticipated orbit. All sectors stay in the file and remain available for rendering. Large jumps can take several seconds to settle. **Fusion par texture** lets you disable face merging for selected textures. The [export guide](docs/utilisation.md#export-071) covers independent regions, ray tracing partitions, MiEx settings and interrupted exports.
 
 ## Measured performance and limits
+
+**0.7.1 Rivage** measured 15.95 FPS in the median of five close orbits on the 1,536 × 1,024 map below. Median peak Blender RAM was 5.36 GiB. The full panorama measured 9.02 FPS in one completed run. All 96 sectors matched the stored Orbit geometry, UVs and packed images. The 30 FPS target remains open. See [Rivage results and limitations](docs/export-071.md).
 
 On a 1,536 × 1,024 block Java 26.3 map, Orbit reached **18.51 FPS** in a close orbit and **9.07 FPS** at the same camera position with all 96 sectors active. Median peak RAM fell from 8.23 to 5.67 GiB. The full panorama reached **12.11 FPS**. These are medians from three runs on Windows 11 with Blender 5.3.1, Vulkan and an RTX 2050 in a 1,048 × 683 textured solid viewport. See the [commands and measurements](docs/export-071.md).
 

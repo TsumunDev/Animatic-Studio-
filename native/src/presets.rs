@@ -81,6 +81,8 @@ pub struct Preset {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ray_partition: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub appearance: Option<geonexis::appearance::Appearance>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub face_fusion: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub no_fusion: Option<Vec<String>>,
@@ -147,6 +149,9 @@ fn miex_cell(v: &Value) -> Option<(i32, i32)> {
 }
 
 pub(crate) fn validate(preset: &Preset) -> Result<(), String> {
+    if let Some(a) = &preset.appearance {
+        a.validate()?;
+    }
     if let Some(ids) = &preset.no_fusion
         && &fusion::exceptions(&ids.join(","))? != ids
     {
@@ -336,6 +341,7 @@ fn parse(bytes: &[u8]) -> Result<Vec<NamedPreset>, String> {
     Ok(options)
 }
 
+mod appearance;
 pub(crate) mod fusion;
 mod regions;
 
@@ -352,8 +358,10 @@ fn is_miex_settings(map: &Map<String, Value>) -> bool {
         "fillInCaves",
         "onlyIndividualBlocks",
     ];
-    KEYS.iter()
-        .any(|key| map.get(*key).is_some_and(|v| !v.is_object()))
+    appearance::recognises(map)
+        || KEYS
+            .iter()
+            .any(|key| map.get(*key).is_some_and(|v| !v.is_object()))
 }
 
 fn integer(map: &Map<String, Value>, key: &str) -> Option<i32> {
@@ -437,18 +445,8 @@ fn read_miex(root: &Map<String, Value>) -> LoadedPreset {
             .or_else(|| root.get("onlyIndividualBlocks")),
         "onlyIndividualBlocks",
     );
-    if f.fill && f.hide {
-        f.hide = false;
-        f.fill = false;
-        warnings.push(
-            "Deux modes de grotte demandés. Choisis explicitement le masquage ou le remplissage."
-                .into(),
-        );
-    } else if f.hide || f.fill {
-        warnings.push(
-            "Grottes adaptées au filtre des cavités fermées, différent de la propagation MiEx."
-                .into(),
-        );
+    if f.hide || f.fill {
+        warnings.push("Grottes adaptées au masque Geonexis. La recherche par énergie est disponible en export compact.".into());
     }
     if f.individual {
         warnings.push(
@@ -592,7 +590,8 @@ fn read_miex(root: &Map<String, Value>) -> LoadedPreset {
     {
         preset.ray_partition = Some(false);
     }
-    if ["raytracingOptimiserUseMeshSubsets", "exportBlockAnimations"]
+    preset.appearance = appearance::read(root, region, &mut warnings);
+    if ["raytracingOptimiserUseMeshSubsets"]
         .iter()
         .any(|k| root.contains_key(*k))
         || root.keys().any(|k| k.starts_with("entity"))
@@ -643,6 +642,7 @@ mod tests {
             instances: Some(false),
             dense: Some(false),
             focus: Some(true),
+            appearance: Some(Default::default()),
             ray_partition: Some(true),
             face_fusion: Some(true),
             no_fusion: Some(vec!["minecraft:block/stone".into()]),

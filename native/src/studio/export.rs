@@ -154,6 +154,7 @@ impl Studio {
             instances: self.instances,
             dense: self.dense && self.instances,
             focus: self.focus,
+            appearance: self.appearance.clone(),
             ray_partition: self.ray_partition,
             disable_fusion: !self.face_fusion,
             exceptions,

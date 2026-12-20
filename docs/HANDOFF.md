@@ -2,7 +2,17 @@
 
 [Accueil](../README.md) · [Rapport et commandes 0.7.1](export-071.md) · [Feuille de route](feuille-de-route-java.md) · [Parité MiEx](parite-miex.md)
 
-## Reprise actuelle
+## Current handoff · 0.7.1 Rivage
+
+The active Windows build is `releases/0.7.1-rivage/`. Launch `Lancer-Geonexis.cmd`. Orbit and older installations remain separate. Use `bench071e/entire.blend` for **Explorer de près…**, `bench071e/shore.blend` for the animated water and biome check, and `bench071e/packed.blend` for the 256² recovery check. Test files and the client stay local. See the [Rivage report](export-071.md), [Java P2 scope](feuille-de-route-java.md) and [MiEx adapter](parite-miex.md#rivage-import-contract).
+
+The default path keeps the Orbit buffers. The optional profile travels through `Appearance`, the native editor, presets and region requests into the compact Rust command. GX1 is static, GX2 carries a colour and fluid table, GX3 carries settings only. Rust emits colour-bearing batches C and D. The Blender bridge uses a corner attribute and native animation curves. Rebuild the desktop app after changing its embedded navigation operator.
+
+A close orbit activates 16,154,345 of 28,222,698 quads on the six-region map and measured 15.95 FPS in the median. No omissions were detected during the five measured close orbits. The four-stop travel check completed with a 3.77 s worst transition. The full panorama reached 9.02 FPS. Future work should target cache residency between distant views, full panorama performance under the RAM guard and verification of advanced appearances in Material Preview. Keep the 30 FPS target open. Compare with the same-session control as well as archived results. Never compare a filtered scene with the unfiltered reference as a speedup.
+
+Run `benchmarks/compact_buffers.py` for unchanged batches and `compact_surface.py` after changing the batching strategy. Run `benchmarks/check_appearance.py` on the two static-world selections with the same animated options. The proof covers stored corner colours and actual time-varying offsets. Pixel parity with the Java client, arbitrary pack shaders, per-block motion and complex waterlogged shapes remain open.
+
+## Archive · 0.7.1 Orbit
 
 La distribution Windows active est `releases/0.7.1-orbit/`. Utiliser **Explorer de près…** sur `bench071d/entire.blend` pour naviguer, ou **Ouvrir toute la carte par zones…** pour comparer les 96 secteurs actifs. Le fichier 1 024² est `bench071d/pair.blend`. Garder les anciennes distributions intactes. Voir le [guide des commandes](utilisation.md#export-071).
 

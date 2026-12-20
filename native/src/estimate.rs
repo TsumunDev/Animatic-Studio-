@@ -29,6 +29,7 @@ impl Studio {
             count_chunks(bounds)
         };
         let atypical = self.crop_y
+            || self.appearance != Default::default()
             || self.ray_partition
             || !self.face_fusion
             || !self.no_fusion.is_empty()

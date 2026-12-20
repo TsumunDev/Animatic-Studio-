@@ -214,17 +214,10 @@ impl Filters {
             ui.checkbox(&mut self.keep_faces,"Conserver aussi les faces internes des cubes texturés")
                 .on_hover_text("Désactive l’occlusion automatique des cubes opaques. Peut augmenter fortement la mémoire et le nombre de faces.");
         }
-        if ui
-            .checkbox(&mut self.hide, "Masquer les cavités fermées")
-            .changed()
-        {
-            self.fill = false;
-        }
-        if ui
-            .checkbox(&mut self.fill, "Remplir les cavités fermées de pierre")
-            .changed()
-        {
-            self.hide = false;
+        ui.checkbox(&mut self.hide, "Masquer les cavités fermées");
+        ui.checkbox(&mut self.fill, "Remplir les cavités fermées de pierre");
+        if self.hide && self.fill {
+            ui.small("La pierre remplit les cavités fermées. Avec la recherche par énergie en compact, les passages profonds encore ouverts sont seulement masqués.");
         }
         if let Err(e) = self.encode(textured) {
             ui.colored_label(crate::WARN, e);

@@ -4,7 +4,7 @@ See the [0.7.1 protocol](../docs/export-071.md), [recorded results](qa-0.7.1/) a
 
 ## Blender navigation
 
-Use PowerShell 7 and [viewport-windows.ps1](viewport-windows.ps1) with a trusted local scene and a new report filename. See the [Orbit results](qa-0.7.1/orbit/) and [adaptive results](qa-0.7.1/adaptive/).
+Use PowerShell 7 and [viewport-windows.ps1](viewport-windows.ps1) with a trusted local scene and a new report filename. See the [Rivage results](qa-0.7.1/rivage/), [Orbit results](qa-0.7.1/orbit/) and [adaptive results](qa-0.7.1/adaptive/).
 
 ```powershell
 ./benchmarks/viewport-windows.ps1 -Blender $blender -Scene $scene -Report $report -Mode progressive -Backend auto

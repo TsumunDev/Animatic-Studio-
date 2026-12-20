@@ -29,6 +29,7 @@ pub enum Cell {
     OutsideWater,
     ClosedDecor,
     OutsideDecor,
+    HiddenAir,
 }
 
 impl Cell {
@@ -70,11 +71,16 @@ impl Mask {
     pub fn from_world(path: &Path, bounds: [i32; 4]) -> Result<Self> {
         Self::filtered(path, bounds, &crate::rules::Rules::default())
     }
-    pub fn filtered(
+    pub fn filtered(path: &Path, bounds: [i32; 4], rules: &crate::rules::Rules) -> Result<Self> {
+        Self::configured(path, bounds, rules, &Default::default())
+    }
+    pub fn configured(
         path: &Path,
         [x0, z0, x1, z1]: [i32; 4],
         rules: &crate::rules::Rules,
+        a: &crate::appearance::Appearance,
     ) -> Result<Self> {
+        a.validate()?;
         if [x0, z0, x1, z1]
             .iter()
             .any(|c| !(CHUNK_MIN..=CHUNK_MAX).contains(c))
@@ -153,7 +159,11 @@ impl Mask {
                 }
             }
         }
-        mask.flood();
+        if a.cave_search {
+            mask.classify_depth(a, rules.hide && rules.fill);
+        } else {
+            mask.flood();
+        }
         Ok(mask)
     }
 
@@ -179,6 +189,104 @@ impl Mask {
         cells.try_reserve_exact(count)?;
         cells.resize(count, Cell::Unknown);
         Ok(Self { min, size, cells })
+    }
+
+    fn classify_depth(&mut self, a: &crate::appearance::Appearance, combine: bool) {
+        if !combine {
+            self.energy(a);
+            return;
+        }
+        // Never materialise a stone wall across a connected passage when
+        // applying both filters. Only the depth test can hide that passage.
+        let original = self.cells.clone();
+        self.flood();
+        let connected = std::mem::replace(&mut self.cells, original);
+        self.energy(a);
+        for (cell, topo) in self.cells.iter_mut().zip(connected) {
+            if *cell == Cell::ClosedAir && topo == Cell::OutsideAir {
+                *cell = Cell::HiddenAir;
+            }
+        }
+    }
+
+    // One-chunk halo covers both windows, including at a sector boundary.
+    // Unknown columns and decorations break the vertical rock barrier.
+    fn energy(&mut self, a: &crate::appearance::Appearance) {
+        let [nx, ny, nz] = self.size;
+        let mut height = vec![0usize; nx * nz];
+        for z in 0..nz {
+            for x in 0..nx {
+                height[z * nx + x] = (0..ny)
+                    .rev()
+                    .find(|&y| {
+                        matches!(
+                            self.cells[(z * ny + y) * nx + x],
+                            Cell::Solid | Cell::ClosedDecor
+                        )
+                    })
+                    .unwrap_or(0);
+            }
+        }
+        let mut surface = vec![0usize; nx * nz];
+        let r = a.surface_radius as usize;
+        for z in r..nz - r {
+            for x in r..nx - r {
+                surface[z * nx + x] = (z - r..=z + r)
+                    .map(|k| {
+                        *height[k * nx + x - r..=k * nx + x + r]
+                            .iter()
+                            .min()
+                            .unwrap()
+                    })
+                    .min()
+                    .unwrap();
+            }
+        }
+        let mut cost = vec![0u16; nx * nz];
+        let mut rows = cost.clone();
+        let threshold = u16::from(a.energy) * 3;
+        let s = a.search_radius as usize;
+        for y in (0..ny).rev() {
+            for z in 0..nz {
+                for x in 0..nx {
+                    let k = z * nx + x;
+                    cost[k] = if y >= height[k]
+                        || matches!(
+                            self.cells[(z * ny + y) * nx + x],
+                            Cell::Unknown | Cell::ClosedDecor
+                        ) {
+                        0
+                    } else {
+                        cost[k].saturating_add(match self.cells[(z * ny + y) * nx + x] {
+                            Cell::ClosedAir => a.air_cost.into(),
+                            Cell::ClosedWater => 0,
+                            _ => a.block_cost.into(),
+                        })
+                    };
+                }
+            }
+            for z in 0..nz {
+                for x in s..nx - s {
+                    let k = z * nx + x;
+                    rows[k] = *cost[k - s..=k + s].iter().min().unwrap();
+                }
+            }
+            for z in 0..nz {
+                for x in 0..nx {
+                    let cell = &mut self.cells[(z * ny + y) * nx + x];
+                    let Some(open) = cell.opened() else { continue };
+                    if x < s
+                        || x + s >= nx
+                        || z < s
+                        || z + s >= nz
+                        || surface[z * nx + x] < y + a.energy as usize
+                        || (z - s..=z + s).any(|k| rows[k * nx + x] < threshold)
+                    {
+                        *cell = open;
+                    }
+                }
+            }
+        }
     }
 
     fn flood(&mut self) {
@@ -308,6 +416,27 @@ mod tests {
     use Cell::*;
 
     #[test]
+    fn energy_only_hides_a_passage_open_to_the_edge_when_combined() {
+        let mut m = Mask::empty([0; 3], [9, 20, 9]).unwrap();
+        m.cells.fill(Solid);
+        for x in 0..5 {
+            m.cells[(4 * 20 + 1) * 9 + x] = ClosedAir;
+        }
+        m.cells[(6 * 20 + 1) * 9 + 4] = ClosedAir;
+        let mut a = crate::appearance::Appearance {
+            search_radius: 1,
+            surface_radius: 1,
+            ..Default::default()
+        };
+        m.classify_depth(&a, true);
+        assert_eq!(m.at([4, 1, 4]), HiddenAir);
+        assert_eq!(m.at([4, 1, 6]), ClosedAir);
+        a.energy = 32;
+        m.classify_depth(&a, false);
+        assert_eq!(m.at([4, 1, 6]), OutsideAir);
+    }
+
+    #[test]
     fn distinguishes_surface_shafts_sealed_voids_and_diagonal_contacts() {
         let m = Mask::sampled([-3, -3, -3], [7, 7, 7], |[x, y, z]| match (x, y, z) {
             (_, 3, _) | (0, 0..=2, 0) | (1, 0, 0) => ClosedAir,
@@ -351,6 +480,7 @@ mod tests {
             OutsideWater,
             ClosedDecor,
             OutsideDecor,
+            HiddenAir,
         ] {
             assert!(!other.fills_cave(true));
         }

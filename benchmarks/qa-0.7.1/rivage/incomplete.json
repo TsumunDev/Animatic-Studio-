@@ -1,0 +1,22 @@
+{
+  "panorama": {
+    "peak": 7490011136,
+    "stop": "no complete run"
+  },
+  "moveFinal": {
+    "peak": 7427817472,
+    "stop": "Less than 3 GiB free"
+  },
+  "move2": {
+    "peak": 8391888896,
+    "stop": "Less than 3 GiB free"
+  },
+  "move3": {
+    "peak": 8215592960,
+    "stop": "Less than 3 GiB free"
+  },
+  "move4": {
+    "peak": 8692576256,
+    "stop": "Less than 3 GiB free"
+  }
+}

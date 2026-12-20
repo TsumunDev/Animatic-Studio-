@@ -505,6 +505,11 @@ impl Tools {
                 .arg(x.to_string())
                 .arg(z.to_string());
         }
+        options.appearance.validate()?;
+        if options.appearance != Default::default() {
+            cmd.arg("--appearance")
+                .arg(serde_json::to_string(&options.appearance).map_err(|e| e.to_string())?);
+        }
         if options.ray_partition {
             cmd.arg("--ray-partition");
         }

@@ -4,7 +4,7 @@
 
 ## 1. Lancer sous Windows
 
-Depuis les sources, suis [la construction Windows](../README.md). Une fois la 0.7.1 installée, double-clique sur **Lancer-Geonexis.cmd** ou sur `releases/0.7.1-orbit/bin/geonexis-native.exe`. Garde ensemble les dossiers bin et studio de chaque version. Les installations locales antérieures restent indépendantes.
+Depuis les sources, suis [la construction Windows](../README.md). Une fois la 0.7.1 installée, double-clique sur **Lancer-Geonexis.cmd** ou sur `releases/0.7.1-rivage/bin/geonexis-native.exe`. Garde ensemble les dossiers bin et studio de chaque version. Les installations locales antérieures restent indépendantes.
 
 La carte et l'OBJ n'ont besoin ni de Blender, ni de Python. Pour `.blend`, ouvre **Outils** si Blender ou Python ne sont pas trouvés et indique les exécutables installés. Python sert au pont Blender, pas à l'interface Rust. Les moyennes des PNG de packs utilisent aussi le lecteur Python existant. Le moteur, la fenêtre et le pont sont livrés ensemble : remplacer un binaire seul peut faire disparaître des fonctionnalités.
 
@@ -33,9 +33,21 @@ Utilise ce mode sur le fichier d’origine, dans une seule vue 3D. Les limites s
 
 **Mémoire à l’ouverture.** Sous Windows, Geonexis tient compte de la RAM libre avant d’ajouter chaque lot de zones. Si la marge estimée passe sous 3 Gio, il réduit le lot ou arrête la progression avec un avertissement. Les zones restantes restent disponibles dans **Geonexis Background** et au rendu. N’active pas tout d’un coup si la mémoire manque. Ce contrôle porte uniquement sur l’ouverture progressive.
 
+### Rivage settings in the compact textured exporter
+
+Choose **Scène compacte · gestion des surfaces** with a Java client or pack. The defaults keep the static Orbit appearance. Each region can store its own settings. Changing these options invalidates the standard cost estimate. Start with a small area when combining them.
+
+- **Eau, biomes et grottes** controls water and lava levels, flowing surfaces, waterlogged blocks and biome colours. The blend radius runs from 0 to 16 blocks. **Lisser aux sommets** samples at mesh corners. Without smoothing, a block uses its own position. **Décalage des plantes** accepts comma-separated identifiers such as `short_grass,fern`. Both halves of a stem share an offset. Leave the lists empty to preserve position.
+- In the filters, choose **Masquer les cavités fermées**, **Remplir les cavités fermées de pierre**, or both. **Recherche de grottes par énergie** is optional and needs one of those filters. It can remove deep passages connected to the outside. With both filters active, only sealed cavities selected by the depth test can receive stone. The filters never write to the save. Leave both off for a full-detail comparison.
+- **Matériaux et animation Java** controls sidedness, overlapping faces, name length, tint gamma, alpha threshold and emission. Zero keeps original alpha and disables added emission. Check colours, transparency and animated textures in Material Preview or a render. Solid texture mode shows the base image.
+- **Animer les textures .mcmeta** uses Blender keyframes. Set the scene frame range, frame rate, duration multiplier and phase in Java ticks. A duration of 200% plays at half speed. Interpolation also requires the resource to request it. Reopen with automatic script execution disabled. Scrub several frames and return to the start.
+- **Explorer de près…** now tests individual mesh bounds in new scenes. Older Orbit scenes fall back to sector bounds. Only use this on unedited exports. End exploration before moving terrain or editing visibility. Large zooms and jumps can still require a new set of Geometry Nodes evaluations.
+
+See the [Rivage measurements and reproduction commands](export-071.md) and [MiEx mapping](parite-miex.md).
+
 **Fusion par texture** permet de conserver des faces unitaires pour les textures de ton choix. Entre des identifiants complets, par exemple `minecraft:block/stone` et `minecraft:block/grass_block_side_overlay`, séparés par des virgules ou des retours à la ligne. Maximum 64 textures et 4 096 octets. Ces exceptions et la case **Fusionner les surfaces compatibles** se sauvegardent dans les préréglages. Le partage par instances reste indépendant. Plus de surfaces peuvent dépasser les limites du moteur.
 
-Les clés MiEx `runOptimiser` et `runFaceOptimiser` sont adaptées à cette case. Une désactivation globale est prioritaire. `noFaceOptimisation` accepte une liste d’identifiants explicites. Une liste invalide est ignorée en bloc avec avertissement. Ces paramètres agissent sur la scène compacte texturée. La clé `runRaytracingOptimiser` commande le partitionnement spatial. Les seuils MiEx, les sous-ensembles USD, les animations et les chemins de ressources restent hors de cet import.
+Les clés MiEx `runOptimiser` et `runFaceOptimiser` sont adaptées à cette case. Une désactivation globale est prioritaire. `noFaceOptimisation` accepte une liste d’identifiants explicites. Une liste invalide est ignorée en bloc avec avertissement. Ces paramètres agissent sur la scène compacte texturée. La clé `runRaytracingOptimiser` commande le partitionnement spatial. Les seuils MiEx, les sous-ensembles USD, les transformations animées de blocs et les chemins de ressources restent hors de cet import.
 
 **Pour reprendre un calcul interrompu**, déplie **Reprise et dossier de travail** et choisis un dossier local neuf, privé, hors sauvegarde et ressources, sur un disque acceptant les liens physiques. Après annulation, sélectionne le même dossier et relance avec les mêmes paramètres et une destination libre. Rust valide la grille et la palette avant de rejouer la géométrie des secteurs terminés, prototypes et points compris. Blender recrée ses objets et ses textures avant publication. Prévois de la place pour les flux bruts, potentiellement plus volumineux que le fichier final. Un journal endommagé bloque la reprise. Choisis alors un dossier neuf. N’utilise jamais un dossier fourni par un tiers. Les données de la tâche sont nettoyées après publication réussie. Des fichiers d’une autre sélection ou d’un arrêt brutal peuvent subsister. **Désactiver la reprise** ne supprime pas le contenu du dossier.
 

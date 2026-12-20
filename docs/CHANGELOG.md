@@ -2,6 +2,13 @@
 
 [Documentation](README.md) · [English translations of historical commits](#historical-commit-messages)
 
+## 0.7.1 Rivage
+
+- Test mesh bounds within sectors during close navigation. Limit temporary prototype lookups to 32,768 points at a time.
+- Add optional sloped water and lava, biome colour blending, plant displacement and adjustable cave filtering for compact Java exports.
+- Add material controls, animated texture keyframes and [MiEx preset mappings](parite-miex.md#rivage-import-contract). Preserve the previous static appearance by default.
+- Keep the Orbit installation separate. See the [test report](export-071.md) for measured performance and remaining limitations.
+
 ## 0.7.1 Orbit — large world navigation
 
 - Explore a close-up view while keeping the full world available for rendering. The launcher anticipates camera rotation and temporarily hides sectors outside the view and orbit. Press **Esc** to restore the initial foreground.

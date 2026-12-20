@@ -95,6 +95,7 @@ class Builder:
         lo, hi = xyz.min(axis=0) + loc, xyz.max(axis=0) + loc
         # Bounds include protruding models and the actual spans of GN prototypes.
         # Store them in Blender coordinates, including the world origin shift.
+        self.bounds = (lo.tolist(),hi.tolist())
         if "gx_min" in layer:
             layer["gx_min"] = np.minimum(layer["gx_min"], lo).tolist()
             layer["gx_max"] = np.maximum(layer["gx_max"], hi).tolist()
@@ -117,6 +118,14 @@ class Builder:
         if (loops.min() < 0 or loops.max() >= nv or slots.min() < 0 or slots.max() >= len(self.palette.materials)
                 or not np.isfinite(uv).all() or not np.isfinite(xyz).all()):
             raise ValueError("Indices ou coordonnées hors limites.")
+        colors = None
+        if tag in ("C","D"):
+            raw = stream.read(nf*16)
+            if len(raw)!=nf*16:
+                raise ValueError("Teintes tronquées.")
+            colors = np.frombuffer(raw, dtype=np.uint8).astype(np.float32)/255
+            if tag=="D":
+                tag="B"
         loc = position((x, y, z), self.origin)
         name = f"Terrain {x} {z} · {self.meshes}"
         if tag == "T":
@@ -149,6 +158,9 @@ class Builder:
         mesh.polygons.foreach_set("material_index", local.astype(np.int32).ravel())
         layer_uv = mesh.uv_layers.new(name="UVMap", do_init=False)
         layer_uv.uv.foreach_set("vector", uv)
+        if colors is not None:
+            attr = mesh.color_attributes.new(name="gx_biome", type="BYTE_COLOR", domain="CORNER")
+            attr.data.foreach_set("color_srgb", colors)
         mesh.update(calc_edges=True)
         # Blender 5.3 creates smooth polygons by default. Averaging normals
         # across touching, opposite leaf faces can turn entire quads black.
@@ -159,6 +171,8 @@ class Builder:
             obj["geonexis_xyz"] = [x, y, z]
             obj["geonexis_block_id"] = self.palette.ids[code]
         layer.objects.link(obj)
+        if tag != "T":
+            obj["gx_min"],obj["gx_max"] = self.bounds
         self.stored += nf
         self.meshes += 1
         self.vertices += nv
@@ -185,9 +199,16 @@ class Builder:
         self.points.append(obj)
         self.instances += count
         self.realized += int(np.array(self.counts, np.int64)[idx].sum())
-        spans = np.asarray(self.extents)[idx]
-        self.extent(xyz+spans[:, 0], loc, layer)
-        self.extent(xyz+spans[:, 1], loc, layer)
+        # Bound peak scratch space independently of the size of the GN lot.
+        extents = np.asarray(self.extents)
+        lo, hi = np.full(3, np.inf), np.full(3, -np.inf)
+        for start in range(0, count, 32768):
+            chunk = slice(start, start + 32768)
+            spans = extents[idx[chunk]]
+            lo = np.minimum(lo, (xyz[chunk] + spans[:, 0]).min(axis=0))
+            hi = np.maximum(hi, (xyz[chunk] + spans[:, 1]).max(axis=0))
+        self.extent(np.stack((lo, hi)), loc, layer)
+        obj["gx_min"],obj["gx_max"] = self.bounds
 
     def read(self, stream, watch, options):
         zones = {}
@@ -233,7 +254,7 @@ class Builder:
                         zones[key] = zone
                     active_zone = parent = zones[key]
                 parent.children.link(layer)
-            elif tag in ("M", "B", "T") and layer:
+            elif tag in ("M", "B", "T", "C", "D") and layer:
                 self.mesh(stream, tag, args, layer)
             elif tag == "P" and layer:
                 self.point_cloud(stream, args, layer)
@@ -291,6 +312,8 @@ def build(a, folder):
         cmd.extend(pipeline.rule_flags(a.rules))
     if a.y_range:
         cmd.append("--y-range="+a.y_range)
+    if a.appearance:
+        cmd.extend(["--appearance",a.appearance])
     if a.work:
         # The engine also checks the actual grid and the resolved model palette.
         signature = hashlib.sha256(json.dumps([a.origin, a.scene_preset, a.focus,
@@ -362,6 +385,13 @@ def build(a, folder):
         if a.focus:
             if not any(len(c.objects) for c in builder.groups[1].children):
                 raise ValueError("Aucun secteur visible au premier plan. Modifie le marquage FG.")
+        if palette.options:
+            import compact_effects
+            compact_effects.apply(palette,builder.scene)
+            builder.scene["geonexis_appearance"] = json.dumps(palette.options, sort_keys=True)
+            result["appearance"]=palette.options
+            if palette.options["fluids"]:
+                result["asset_issues"]=[s for s in result["asset_issues"] if s not in ("unsupported_fluid_height_flow","unsupported_waterlogged_fluid_overlay")]
         builder.finish(a.scene_preset, a.focus)
     return result
 
@@ -377,6 +407,7 @@ def main():
     parser.add_argument("--scene-preset", choices=("raw","preview","isometric"), default="raw")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--dense", action="store_true")
+    parser.add_argument("--appearance")
     parser.add_argument("--ray-partition", action="store_true")
     parser.add_argument("--no-fusion", action="store_true")
     parser.add_argument("--no-fusion-texture", action="append", default=[])

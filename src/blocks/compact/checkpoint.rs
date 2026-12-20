@@ -44,6 +44,7 @@ impl Journal {
         }
         let mut h = DefaultHasher::new();
         args.hash(&mut h);
+        grid.climate.hash(&mut h);
         grid.states.hash(&mut h);
         grid.data.hash(&mut h);
         palette.hash(&mut h);

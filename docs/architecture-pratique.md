@@ -9,7 +9,7 @@
 | `src/` | Moteur Rust : lecture Anvil/NBT et index des régions, aperçus du terrain, modèles intermédiaires, maillage simple et export OBJ. |
 | `native/` | Application Rust : démarrage/état dans `src/main.rs`, carte dans `src/map.rs`, préréglages dans `src/presets.rs`, commandes moteur sans shell dans `src/backend.rs`, écran, tâches et export dans `src/studio/{ui,jobs,export}.rs` à partir de 0.6.5. |
 | `studio/` | Pont Python avec Blender : modèles Java et ressources, création de scènes simples ou texturées, groupes de secteurs, présélections caméra / éclairage. |
-| `releases/0.7.1-orbit/bin/` et `Lancer-Geonexis.cmd` | Distribution Windows. Tester le lanceur et la fenêtre livrés, pas seulement la bibliothèque. |
+| `releases/0.7.1-rivage/bin/` et `Lancer-Geonexis.cmd` | Distribution Windows. Tester le lanceur et la fenêtre livrés, pas seulement la bibliothèque. |
 | `tests/`, `fixtures/`, `studio/tests/` | Tests et petites sauvegardes synthétiques générées à la demande. |
 | `benchmarks/` | Mesures et contrôles de scènes ; voir le [mode d'emploi des résultats](../benchmarks/README.md). |
 | `docs/` | Guides opératoires, journal consolidé et audit MiEx. Les dossiers de preuves ne remplacent pas ces guides. |

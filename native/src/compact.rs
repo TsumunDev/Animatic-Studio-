@@ -13,6 +13,7 @@ pub struct Options {
     pub instances: bool,
     pub dense: bool,
     pub focus: bool,
+    pub appearance: geonexis::appearance::Appearance,
     pub ray_partition: bool,
     pub disable_fusion: bool,
     pub exceptions: Vec<String>,

@@ -5,6 +5,7 @@ use crate::world::{self, Chunk};
 use std::{fs::File, io, path::Path, sync::mpsc::sync_channel, thread};
 
 fn read_worker(
+    biomes: bool,
     dir: &Path,
     jobs: impl Iterator<Item = (i32, i32)>,
     send: impl Fn(io::Result<Option<Chunk>>) -> bool,
@@ -25,7 +26,7 @@ fn read_worker(
             current = Some((coords, handle));
         }
         let chunk = match &mut current {
-            Some((_, Some(f))) => world::read_slot(f, dir, x, z, false),
+            Some((_, Some(f))) => world::read_slot(f, dir, x, z, biomes),
             _ => Ok(None),
         };
         if !send(chunk) {
@@ -47,6 +48,7 @@ fn worker_count(cpu: usize, free_mib: Option<u64>, jobs: usize) -> usize {
 }
 
 pub fn ordered(
+    biomes: bool,
     dir: &Path,
     b: &Selection,
     side: i32,
@@ -77,7 +79,7 @@ pub fn ordered(
             let (tx, rx) = sync_channel(0);
             streams.push(rx);
             thread::Builder::new().spawn_scoped(scope, move || {
-                read_worker(dir, stripe, |v| tx.send(v).is_ok())
+                read_worker(biomes, dir, stripe, |v| tx.send(v).is_ok())
             })?;
         }
         for (i, &(x, z)) in jobs.iter().enumerate() {
