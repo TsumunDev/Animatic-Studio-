@@ -32,7 +32,7 @@ impl Face {
     pub fn covers(&self) -> bool {
         self.opaque && self.full_face()
     }
-    fn full_face(&self) -> bool {
+    pub(super) fn full_face(&self) -> bool {
         !self.missing
             && self.cull < 6
             && square(&self.v)

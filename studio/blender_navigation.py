@@ -5,6 +5,22 @@ import sys
 import time
 
 
+def view_footprint(scene):
+    """Local X/Y center and width/depth in blocks, including the final block."""
+    chunks = tuple(scene["geonexis_bounds_chunks"])
+    x, z, ex, ez = chunks
+    bounds = (x*16, z*16, ex*16+15, ez*16+15)
+    crop = scene.get("geonexis_bounds_blocks_xz")
+    if (crop is not None and hasattr(crop, "__len__") and len(crop) == 4
+            and all(type(v) is int for v in crop)
+            and crop[0] <= crop[2] and crop[1] <= crop[3]
+            and tuple(v // 16 for v in crop) == chunks):
+        bounds = crop
+    x, z, ex, ez = bounds
+    ox, _, oz = scene["geonexis_world_origin_xyz"]
+    return (x+ex+1)/2-ox, oz-(z+ez+1)/2, ex-x+1, ez-z+1
+
+
 def available_ram():
     if sys.platform != "win32":
         return None
@@ -54,12 +70,12 @@ class GX_OT_navigate(bpy.types.Operator):
         if any(not z.hide_viewport for z in self.zones) or bg.hide_viewport:
             self.report({"INFO"}, "Visibilité personnalisée conservée")
             return {"CANCELLED"}
-        x0,z0,x1,z1 = scene["geonexis_bounds_chunks"]
-        ox,oy,oz = scene["geonexis_world_origin_xyz"]
+        cx,cy,width,depth = view_footprint(scene)
+        oy = scene["geonexis_world_origin_xyz"][1]
         y0,y1 = scene.get("geonexis_y_range", (-64,319))
         rv = area.spaces.active.region_3d
-        rv.view_location = ((x0+x1+1)*8-ox, oz-(z0+z1+1)*8, (y0+y1+1)/2-oy)
-        rv.view_distance = 1.1 * math.hypot((x1-x0+1)*16, (z1-z0+1)*16, y1-y0+1)
+        rv.view_location = (cx, cy, (y0+y1+1)/2-oy)
+        rv.view_distance = 1.1 * math.hypot(width, depth, y1-y0+1)
         if globals().get("GX_NEAR", False):
             rv.view_location.z = max(y0, min(80, y1))-oy
             rv.view_distance = 160.0
@@ -185,10 +201,10 @@ class GX_OT_follow(bpy.types.Operator):
         if not len(self.objects):
             return {"CANCELLED"}
         self.rv = self.area.spaces.active.region_3d
-        x0,z0,x1,z1 = scene["geonexis_bounds_chunks"]
-        ox,oy,oz = scene["geonexis_world_origin_xyz"]
+        cx,cy,_,_ = view_footprint(scene)
+        oy = scene["geonexis_world_origin_xyz"][1]
         y0,y1 = scene.get("geonexis_y_range", (-64,319))
-        self.rv.view_location = ((x0+x1+1)*8-ox, oz-(z0+z1+1)*8, max(y0,min(80,y1))-oy)
+        self.rv.view_location = (cx, cy, max(y0,min(80,y1))-oy)
         self.rv.view_distance = 160.0
         self.rv.view_perspective = "ORTHO"
         self.rv.update()

@@ -1,6 +1,16 @@
 //! Display colours only. Never change the height, biome or exported material.
 use geonexis::terrain::Cell;
 
+/// Replace the neutral map tint with the same water colour as the compact
+/// shader. Preserve texture brightness and darken deep columns on the map.
+pub(super) fn pack_water(sample: [u8; 3], tint: [u8; 3], depth: u8) -> [u8; 3] {
+    let attenuation = 1. - 0.4 * (f32::from(depth.clamp(1, 16) - 1) / 15.).sqrt();
+    let neutral = [64., 122., 224.];
+    std::array::from_fn(|i| {
+        (f32::from(sample[i]) * f32::from(tint[i]) * attenuation / neutral[i]).round() as u8
+    })
+}
+
 pub(super) fn relief(rows: &[Vec<Cell>], x: usize, z: usize, y: i32, width: u32) -> f64 {
     let delta = |x: usize, z: usize| {
         rows.get(z)

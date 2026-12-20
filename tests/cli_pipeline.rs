@@ -1,4 +1,7 @@
 //! Exercise the real compiled process on uncompressed, locally synthesized Anvil/NBT.
+#[path = "cli/compact_recovery.rs"]
+mod compact_recovery;
+
 use std::{
     fs,
     path::{Path, PathBuf},

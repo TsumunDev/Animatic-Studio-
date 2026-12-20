@@ -5,7 +5,10 @@ use std::{
     collections::{HashMap, VecDeque},
     fs::File,
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
 };
 
 const MAX_BYTES: usize = 48 * 1024 * 1024;
@@ -207,13 +210,36 @@ impl Cache {
 }
 pub struct Atlas {
     region: PathBuf,
-    cache: Mutex<Cache>,
+    cache: Arc<Mutex<Cache>>,
+    cancelled: AtomicBool,
 }
 impl Atlas {
     pub fn new(region: PathBuf) -> Self {
         Self {
             region,
-            cache: Mutex::default(),
+            cache: Arc::default(),
+            cancelled: AtomicBool::new(false),
+        }
+    }
+    /// An independent read sharing only completed surfaces with the dimension.
+    pub fn request(&self) -> Arc<Self> {
+        Arc::new(Self {
+            region: self.region.clone(),
+            cache: self.cache.clone(),
+            cancelled: AtomicBool::new(false),
+        })
+    }
+    pub fn cancel(&self) {
+        self.cancelled.store(true, Ordering::Relaxed);
+    }
+    pub fn cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::Relaxed)
+    }
+    fn check(&self) -> Result<()> {
+        if self.cancelled() {
+            Err(io::Error::from(io::ErrorKind::Interrupted).into())
+        } else {
+            Ok(())
         }
     }
     pub fn stats(&self) -> (u64, u64, usize) {
@@ -232,6 +258,7 @@ impl Atlas {
             (step != 16).then_some(step),
             true,
             true,
+            &|| self.check(),
             |r, i, x, z| {
                 // Sparse overviews use five probes, never build unused full columns.
                 if level > 0 {
@@ -240,6 +267,7 @@ impl Atlas {
                 Ok(job.surface(x, z)?.map(|s| s.draw(r, i % 16, i / 16)))
             },
         )?;
+        self.check()?;
         Ok(Grid::finish(r, d))
     }
     pub fn preview(&self, [x, z, ex, ez]: [i32; 4], step: u32) -> Result<Grid> {
@@ -271,11 +299,13 @@ impl Atlas {
         let mut job = Job::new(self);
         for cz in z..=ez {
             for cx in x..=ex {
+                self.check()?;
                 if let Some(s) = job.surface(cx, cz)? {
                     s.draw(&mut r, (cx - x) as usize, (cz - z) as usize);
                 }
             }
         }
+        self.check()?;
         Ok(Grid::finish(r, Diagnostics::default()))
     }
 }

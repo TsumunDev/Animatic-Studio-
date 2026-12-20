@@ -1,10 +1,10 @@
 //! Replay completed Rust mesh batches, including the prototype numbering.
 //! Never cache a .blend, script or file name. The ordinary bounded Blender
 //! decoder still validates every coordinate, material, index and final count.
-use super::{bundles::Plane, checkpoint::Journal, Repeat, Result, Stats};
+use super::{bundles::Plane, checkpoint::Journal, staged::StagedFile, Repeat, Result, Stats};
 use serde::{Deserialize, Serialize};
 use std::{
-    fs::{self, File, OpenOptions},
+    fs::{self, File},
     io::{self, Read, Write},
 };
 
@@ -15,8 +15,7 @@ const LIMIT: u64 = 1536 * 1024 * 1024;
 
 struct Pending {
     path: std::path::PathBuf,
-    part: std::path::PathBuf,
-    file: io::BufWriter<File>,
+    file: StagedFile,
     crc: crc32fast::Hasher,
 }
 
@@ -48,24 +47,12 @@ impl<'a, W> Capture<'a, W> {
         let part = scratch
             .as_ref()
             .unwrap_or(&cache.root)
-            .join(format!("{x}_{z}"))
-            .with_extension(format!(
-                "{}-{}.tmp",
-                std::process::id(),
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)?
-                    .as_nanos()
-            ));
-        let f = OpenOptions::new()
-            .create_new(true)
-            .write(true)
-            .open(&part)?;
+            .join(format!("{x}_{z}"));
         Ok(Self {
             output,
             pending: Some(Pending {
                 path,
-                part,
-                file: io::BufWriter::with_capacity(256 * 1024, f),
+                file: StagedFile::create(&part, 256 * 1024)?,
                 crc: crc32fast::Hasher::new_with_initial(cache.checksum(x, z)),
             }),
         })
@@ -86,11 +73,7 @@ impl<'a, W> Capture<'a, W> {
         pending
             .file
             .write_all(&pending.crc.finalize().to_le_bytes())?;
-        pending.file.flush()?;
-        pending.file.get_ref().sync_data()?;
-        drop(pending.file);
-        fs::hard_link(&pending.part, pending.path)?;
-        fs::remove_file(pending.part)?;
+        pending.file.publish(&pending.path)?;
         Ok(())
     }
 }
@@ -269,6 +252,59 @@ pub(super) fn restore(
     }
     cache.reused += 1;
     Ok(true)
+}
+
+#[test]
+fn disk_full_in_payload_or_footer_preserves_only_completed_sectors() {
+    let temp = std::env::temp_dir().join(format!(
+        "gx-full-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir(&temp).unwrap();
+    let args = [
+        "compact".into(),
+        std::env::current_dir().unwrap().into_os_string(),
+    ];
+    let open = || Journal::open(&temp, &args, &super::Grid::default(), 1, &"a".repeat(64)).unwrap();
+    let record = [b"P 0 0 0 1\n".as_slice(), &[0; 16]].concat();
+    let write = |journal: &Journal, sector, limit| -> Result<()> {
+        let mut out = io::sink();
+        let mut capture = Capture::new(&mut out, Some(journal), sector, 0)?;
+        capture.pending.as_mut().unwrap().file.bytes_left = limit;
+        capture.write_all(&record)?;
+        capture.finish(&Stats {
+            instances: sector as u64 + 1,
+            ..Default::default()
+        })
+    };
+    let journal = open();
+    write(&journal, 0, None).unwrap();
+    drop(journal);
+    for limit in [5, record.len() + 2] {
+        let journal = open();
+        let err = write(&journal, 1, Some(limit)).unwrap_err();
+        assert_eq!(
+            err.downcast_ref::<io::Error>().unwrap().kind(),
+            io::ErrorKind::StorageFull
+        );
+        assert_eq!(fs::read_dir(&journal.root).unwrap().count(), 2);
+        assert!(!journal.root.join("1_0.mesh").exists());
+    }
+    let mut retry = open();
+    let mut restored = Vec::new();
+    let mut stats = Stats::default();
+    assert!(restore(&mut retry, 0, 0, &mut stats, &mut restored).unwrap());
+    assert!(!restore(&mut retry, 1, 0, &mut stats, &mut restored).unwrap());
+    assert_eq!(restored, record);
+    write(&retry, 1, None).unwrap();
+    assert!(restore(&mut retry, 1, 0, &mut stats, &mut restored).unwrap());
+    assert_eq!(restored, record.repeat(2));
+    drop(retry);
+    fs::remove_dir_all(&temp).unwrap();
 }
 
 #[test]

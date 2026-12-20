@@ -1,0 +1,345 @@
+//! Interactive terrain preview. The map owns the crop and a scene owns its camera rig.
+mod brush;
+mod cameras;
+pub(crate) mod context;
+mod controls;
+mod gpu;
+mod layout;
+mod motion;
+mod performance;
+mod recovery;
+#[cfg(test)]
+mod rehearsal;
+pub(crate) mod smoke;
+mod story;
+mod terrain;
+mod textures;
+pub(crate) use story::Mode;
+mod transfer;
+use crate::{
+    map::MaterialColors,
+    project::{Frame, Project, R},
+    studio::home,
+};
+use cameras::{Camera, Rig, View};
+use eframe::{egui, egui_wgpu::RenderState};
+use sha2::{Digest, Sha256};
+use std::{
+    path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread::{self, JoinHandle},
+    time::{Duration, Instant},
+};
+
+fn marker(path: &Path) -> Option<PathBuf> {
+    let root = home::profile()?;
+    let id = Sha256::digest(path.as_os_str().as_encoded_bytes());
+    Some(root.join(format!("stage-{id:x}.active")))
+}
+pub(crate) fn resume(path: &Path) -> bool {
+    marker(path).is_some_and(|p| {
+        p.symlink_metadata()
+            .is_ok_and(|m| m.is_file() && m.len() == 0)
+    })
+}
+fn remember(path: &Path, stage: bool) {
+    if let Some(file) = marker(path) {
+        if stage {
+            if let Some(parent) = file.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let _ = std::fs::File::create_new(file);
+        } else if resume(path) {
+            let _ = std::fs::remove_file(file);
+        }
+    }
+}
+
+type Loaded = (terrain::Source, terrain::Mesh, story::Board, Rig, View, f32);
+struct Pending {
+    colors: MaterialColors,
+    project: Project,
+    frame: Frame,
+    origin: [i32; 3],
+    cancel: Arc<AtomicBool>,
+    work: Option<JoinHandle<R<Loaded>>>,
+}
+impl Drop for Pending {
+    fn drop(&mut self) {
+        self.cancel.store(true, Ordering::Relaxed);
+    }
+}
+pub(crate) struct Stage {
+    start_mode: Option<Mode>,
+    state: Option<RenderState>,
+    pending: Option<Pending>,
+    live: Option<Live>,
+    error: Option<String>,
+}
+enum Destination {
+    Map,
+    Projects,
+}
+struct Live {
+    light: gpu::Light,
+    cast_shadow: u8,
+    layout: layout::Layout,
+    layout_note: String,
+    review: context::proposals::Review,
+    stream: Option<context::Stream>,
+    recovery: recovery::Recovery,
+    brush: brush::Brush,
+    floor: performance::Floor,
+    editor: performance::Editor,
+    board: story::Board,
+    scene: gpu::Scene,
+    rig: Rig,
+    project: Project,
+    frame: Frame,
+    home: View,
+    distance: f32,
+    home_distance: f32,
+    speed: f32,
+    quads: usize,
+    missing: usize,
+    focus: bool,
+    monitor: bool,
+    solo: bool,
+    safe: bool,
+    guides: bool,
+    markers: bool,
+    edit: Option<Camera>,
+    delete: bool,
+    notice: String,
+    last_copy: Option<PathBuf>,
+    failed: bool,
+    last_input: Option<Instant>,
+    smoke: smoke::Capture,
+    transfer: Option<JoinHandle<R<PathBuf>>>,
+}
+impl Stage {
+    pub(crate) fn new(state: Option<RenderState>, start_mode: Option<Mode>) -> Self {
+        Self {
+            start_mode,
+            state,
+            pending: None,
+            live: None,
+            error: None,
+        }
+    }
+    pub(crate) fn active(&self) -> bool {
+        self.live.is_some() || self.pending.is_some() || self.error.is_some()
+    }
+    pub(crate) fn enter(
+        &mut self,
+        project: &Project,
+        frame: &Frame,
+        colors: MaterialColors,
+    ) -> R<()> {
+        if self.active() {
+            return Err("Un plateau est déjà ouvert.".into());
+        }
+        let path = project.region(&frame.dimension)?.to_path_buf();
+        let b = frame.bounds();
+        let block = frame.preset.block_bounds;
+        let y = frame
+            .preset
+            .y_bounds
+            .filter(|_| frame.preset.crop_y == Some(true));
+        let origin = frame
+            .preset
+            .filters
+            .as_ref()
+            .and_then(|f| f.origin)
+            .ok_or("Origine absente.")?;
+        let cancel = Arc::new(AtomicBool::new(false));
+        let token = cancel.clone();
+        let p = project.clone();
+        let f = frame.clone();
+        let start = self.start_mode.take();
+        let palette = colors.clone();
+        let work = thread::spawn(move || {
+            let mut source = terrain::read(&path, b, block, y, origin, &colors, &token)?;
+            source.load(&p);
+            let mut mesh = source.mesh(&[], &token)?;
+            let (home, distance) = motion::overview(&mesh, origin);
+            let rig = Rig::open(&p, &f, home)?;
+            let mut board = story::Board::open(&p, &rig, start)?;
+            if !board.doc.cut.cast.changes.is_empty() {
+                match source.mesh(&board.doc.cut.cast.changes, &token) {
+                    Ok(edited) => mesh = edited,
+                    Err(message) if !token.load(Ordering::Relaxed) => board.error(format!(
+                        "Terrain original affiché. {message} Restaure les retouches dans Terrain."
+                    )),
+                    Err(e) => return Err(e),
+                }
+            }
+            Ok((source, mesh, board, rig, home, distance))
+        });
+        self.pending = Some(Pending {
+            colors: palette,
+            project: project.clone(),
+            frame: frame.clone(),
+            origin,
+            cancel,
+            work: Some(work),
+        });
+        Ok(())
+    }
+    fn finish(&mut self, mut pending: Pending) -> R<()> {
+        let (source, mesh, board, rig, home, distance) = pending
+            .work
+            .take()
+            .unwrap()
+            .join()
+            .map_err(|_| "Lecture du terrain interrompue.")??;
+        let state = self.state.clone().ok_or("Rendu GPU indisponible.")?;
+        let scene = gpu::Scene::upload(state, &mesh, pending.origin)?;
+        let layout = layout::Layout::load().unwrap_or_default();
+        let mut live = Live {
+            layout,
+            light: smoke::preview_light(),
+            cast_shadow: gpu::DEFAULT_CAST_SHADOW,
+            layout_note: String::new(),
+            review: Default::default(),
+            stream: context::Stream::start(&pending.project),
+            recovery: recovery::Recovery::new(&pending.frame, pending.colors.clone()),
+            brush: brush::Brush::new(source, board.doc.cut.cast.changes.clone()),
+            floor: performance::Floor::new(&mesh, pending.origin),
+            editor: performance::Editor::open(&board.doc.cut.cast),
+            board,
+            scene,
+            rig,
+            project: pending.project.clone(),
+            frame: pending.frame.clone(),
+            home,
+            distance,
+            home_distance: distance,
+            speed: 14.,
+            quads: mesh.indices.len() / 6,
+            missing: mesh.missing,
+            focus: false,
+            monitor: layout.show,
+            solo: false,
+            safe: false,
+            guides: layout.guides,
+            markers: layout.markers,
+            edit: None,
+            delete: false,
+            notice: String::new(),
+            last_copy: None,
+            failed: false,
+            last_input: None,
+            smoke: Default::default(),
+            transfer: None,
+        };
+        live.sync();
+        remember(&live.project.root, true);
+        self.live = Some(live);
+        Ok(())
+    }
+    pub(crate) fn show(&mut self, ui: &mut egui::Ui) -> bool {
+        if self
+            .pending
+            .as_ref()
+            .is_some_and(|p| p.work.as_ref().is_some_and(|w| w.is_finished()))
+        {
+            let pending = self.pending.take().unwrap();
+            if let Err(e) = self.finish(pending) {
+                self.error = Some(e)
+            }
+        }
+        if let Some(scene) = &mut self.live {
+            scene.refresh_ground(ui, self.state.as_ref());
+            scene.poll_recovery(ui, self.state.as_ref());
+            scene.publish_context(ui.ctx());
+            if let Some(destination) = scene.ui(ui) {
+                let projects = matches!(destination, Destination::Projects);
+                remember(&scene.project.root, projects);
+                self.live = None;
+                ui.ctx().request_repaint();
+                return projects;
+            }
+            return false;
+        }
+        ui.ctx().request_repaint_after(Duration::from_millis(80));
+        egui::CentralPanel::default().show(ui, |ui| {
+            ui.vertical_centered(|ui| {
+                ui.add_space(ui.available_height() * 0.38);
+                ui.label(
+                    egui::RichText::new("GEONEXIS   /   PLATEAU 3D")
+                        .monospace()
+                        .size(19.)
+                        .color(crate::studio::theme::accent(ui)),
+                );
+                if let Some(e) = &self.error {
+                    ui.colored_label(crate::WARN, e);
+                    smoke::fail(ui.ctx(), e);
+                } else {
+                    ui.spinner();
+                    ui.label("Construction du décor à partir des blocs Java…");
+                }
+                if ui.button("Retour à la carte").clicked() {
+                    self.error = None;
+                    self.pending = None;
+                    ui.ctx().request_repaint();
+                }
+            });
+        });
+        false
+    }
+}
+impl Live {
+    fn sync(&mut self) {
+        self.edit = self
+            .rig
+            .cameras
+            .iter()
+            .find(|c| Some(c.id) == self.rig.selected)
+            .cloned();
+        self.delete = false;
+        if self.edit.is_none() {
+            self.solo = false;
+        }
+    }
+    fn message(&mut self, result: R<()>) {
+        self.last_copy = None;
+        self.failed = result.is_err();
+        self.notice = result.err().unwrap_or_default();
+    }
+    fn change(&mut self, edit: impl FnOnce(&mut Rig) -> R<()>) -> bool {
+        let mut next = self.rig.clone();
+        if let Err(e) = edit(&mut next).and_then(|_| next.save()) {
+            self.message(Err(e));
+            return false;
+        }
+        self.rig = next;
+        self.sync();
+        self.last_input = None;
+        self.message(Ok(()));
+        true
+    }
+    fn add(&mut self) {
+        self.board.detach();
+        if self.change(|r| r.add(r.free).map(drop)) {
+            self.monitor = true;
+        }
+    }
+    fn flush(&mut self) {
+        self.last_input = None;
+        if let Err(e) = self.rig.save() {
+            self.message(Err(e))
+        }
+    }
+}
+impl Drop for Live {
+    fn drop(&mut self) {
+        let _ = self.board.save(&self.project);
+        if self.last_input.is_some() {
+            self.flush()
+        }
+    }
+}

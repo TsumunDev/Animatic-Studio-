@@ -1,8 +1,8 @@
 //! Sidecar bridge for the native Rust desktop UI. No shell is involved.
 use crate::presets::ScenePreset;
+mod usd;
 use serde::Deserialize;
 use std::{
-    collections::BTreeMap,
     env,
     fs::{self, File},
     io::{self, Read, Write},
@@ -19,7 +19,7 @@ const MAX_CAPTURE_BYTES: u64 = 512 * 1024;
 const MAX_PREVIEW_BYTES: u64 = 1024 * 1024;
 #[cfg(test)]
 const MAX_PREVIEW_SAMPLES: usize = 32768;
-const MAX_PACKS: usize = 16;
+use crate::MAX_PACKS;
 
 #[derive(Clone, Debug)]
 pub struct Tools {
@@ -31,6 +31,8 @@ pub struct Tools {
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct WorldInfo {
+    #[serde(skip)]
+    pub level_map: geonexis::world::LevelMap,
     #[serde(default)]
     pub version_name: Option<String>,
     pub dimensions: Vec<Dimension>,
@@ -114,7 +116,15 @@ pub struct ExportRequest {
 }
 
 #[derive(Clone, Debug, Deserialize)]
+pub struct TextureConflict {
+    pub texture: String,
+    pub winner: usize,
+    pub shadowed: Vec<usize>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
 pub struct ExportResult {
+    pub bounds_blocks_xz: Option<[i32; 4]>,
     pub blend: PathBuf,
     pub meshes: u64,
     pub quads: u64,
@@ -135,6 +145,23 @@ pub struct ExportResult {
     pub missing_faces: Option<u64>,
     pub missing_textures: Option<u64>,
     pub vanilla_cull: Option<bool>,
+    #[serde(flatten)]
+    pub resources: Box<ResourceReport>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct ResourceReport {
+    pub entity_anchors: Option<usize>,
+    pub entity_models: Option<usize>,
+    pub entity_fallbacks: Option<usize>,
+    pub moving_entities: Option<usize>,
+    pub moving_blocks: Option<usize>,
+    #[serde(default)]
+    pub texture_conflicts: usize,
+    #[serde(default)]
+    pub texture_examples: Vec<TextureConflict>,
+    #[serde(skip)]
+    pub pack_names: Vec<String>,
     #[serde(default)]
     pub asset_issues: Vec<String>,
 }
@@ -269,7 +296,7 @@ impl Tools {
         let mut cmd = quiet_command(&file(&self.geonexis)?);
         cmd.arg("world-info").arg(&world);
         let raw = run_bounded(cmd, "Index Minecraft Java", 8 * 1024 * 1024)?;
-        let info: WorldInfo =
+        let mut info: WorldInfo =
             serde_json::from_slice(&raw).map_err(|e| format!("Index de monde illisible : {e}"))?;
         if info.dimensions.is_empty() {
             return Err("Aucune dimension Java Anvil reconnue.".into());
@@ -279,6 +306,7 @@ impl Tools {
                 check_bounds(bounds)?;
             }
         }
+        info.level_map = geonexis::world::probe_level_map(&world).unwrap_or_default();
         Ok(info)
     }
 
@@ -349,8 +377,9 @@ impl Tools {
         assets: &Path,
         packs: &[PathBuf],
         names: &[String],
-    ) -> Result<BTreeMap<String, [u8; 3]>, String> {
-        if names.is_empty() || names.len() > 256 || packs.len() > MAX_PACKS {
+        biomes: &[String],
+    ) -> Result<crate::map::MaterialColors, String> {
+        if !(1..=256).contains(&(names.len() + biomes.len())) || packs.len() > MAX_PACKS {
             return Err("Lot de teintes de textures hors limite.".into());
         }
         let python = file(
@@ -378,7 +407,11 @@ impl Tools {
             }
         }
         let _cleanup = Clean(info.clone());
-        serde_json::to_writer(&mut f, names).map_err(|e| e.to_string())?;
+        serde_json::to_writer(
+            &mut f,
+            &serde_json::json!({"blocks": names, "biomes": biomes}),
+        )
+        .map_err(|e| e.to_string())?;
         f.flush().map_err(|e| e.to_string())?;
         drop(f);
         let mut cmd = quiet_command(&python);
@@ -389,10 +422,12 @@ impl Tools {
         for pack in packs {
             cmd.arg("--pack").arg(resource(pack, &info, &["zip"])?);
         }
-        cmd.arg("--names-file").arg(info);
+        cmd.arg("--surface").arg("--names-file").arg(info);
         let raw = run(cmd, "Couleurs des textures de la carte")?;
-        let colors: BTreeMap<String, [u8; 3]> = parse_json(&raw, "des teintes")?;
-        if colors.keys().any(|id| !names.contains(id)) {
+        let colors: crate::map::MaterialColors = parse_json(&raw, "des teintes")?;
+        if colors.blocks.keys().any(|id| !names.contains(id))
+            || colors.water.keys().any(|id| !biomes.contains(id))
+        {
             return Err("Palette de textures inattendue.".into());
         }
         Ok(colors)
@@ -444,6 +479,7 @@ impl Tools {
         progress: &crate::compact::Progress,
     ) -> Result<ExportResult, String> {
         check_bounds(request.bounds)?;
+        crate::compact::validate_crop(options.block_bounds, request.bounds)?;
         let (world, out) = output_paths(&request.world, &request.out, "blend")?;
         let blender = file(
             self.blender
@@ -460,7 +496,7 @@ impl Tools {
             &out,
             &["jar", "zip"],
         )?;
-        if request.packs.len() >= MAX_PACKS || !(1..=8).contains(&side) || foreground.len() > 128 {
+        if request.packs.len() > MAX_PACKS || !(1..=8).contains(&side) || foreground.len() > 128 {
             return Err(
                 "Limites de la scène compacte dépassées (15 packs, 128 secteurs marqués).".into(),
             );
@@ -488,6 +524,9 @@ impl Tools {
         .arg(side.to_string())
         .arg("--scene-preset")
         .arg(request.scene_preset.cli());
+        if let Some(blocks) = options.block_bounds {
+            cmd.arg("--xz-range").args(blocks.map(|v| v.to_string()));
+        }
         for pack in &request.packs {
             cmd.arg("--pack").arg(resource(pack, &out, &["zip"])?);
         }
@@ -506,6 +545,17 @@ impl Tools {
                 .arg(z.to_string());
         }
         options.appearance.validate()?;
+        options
+            .motion
+            .validate(&options.entity_types, &options.appearance)?;
+        cmd.args(options.motion.args(&options.appearance));
+        if !geonexis::world::entities::valid_types(&options.entity_types) {
+            return Err("Types d’entités invalides ou dupliqués.".into());
+        }
+        if !options.entity_types.is_empty() {
+            cmd.arg("--entity-types")
+                .arg(options.entity_types.join(","));
+        }
         if options.appearance != Default::default() {
             cmd.arg("--appearance")
                 .arg(serde_json::to_string(&options.appearance).map_err(|e| e.to_string())?);
@@ -543,7 +593,7 @@ impl Tools {
         let raw =
             run_inner(cmd, "Blender compact", MAX_CAPTURE_BYTES, Some(progress)).map_err(|e| {
                 if progress.cancelled() && !out.exists() {
-                    "Export annulé. Aucun fichier publié.".into()
+                    progress.cancellation_notice()
                 } else {
                     e
                 }
@@ -552,7 +602,51 @@ impl Tools {
             .split(|&v| v == b'\n')
             .find_map(|l| l.strip_prefix(b"GEONEXIS_COMPACT "))
             .ok_or("Rapport Blender compact absent.")?;
-        let result: ExportResult = parse_json(line, "Blender compact")?;
+        let mut result: ExportResult = parse_json(line, "Blender compact")?;
+        let report = &mut result.resources;
+        if report.entity_models.is_some() != options.motion.visible
+            || report.entity_models.is_some_and(|n| {
+                Some(n) != report.entity_anchors
+                    || n > 1024
+                    || report.entity_fallbacks.is_none_or(|v| v > n)
+                    || report.moving_entities.is_none_or(|v| v > n)
+            })
+            || report.moving_blocks.is_some() != options.motion.plants
+            || report.moving_blocks.is_some_and(|n| n > 1024)
+        {
+            return Err("Rapport des modèles ou des mouvements incohérent.".into());
+        }
+        if report.entity_anchors.is_some() == options.entity_types.is_empty()
+            || report
+                .entity_anchors
+                .is_some_and(|n| n > geonexis::world::entities::LIMIT)
+        {
+            return Err("Rapport des repères d’entités invalide.".into());
+        }
+        if report.texture_conflicts > 2048
+            || report.texture_examples.len() != report.texture_conflicts.min(16)
+            || report
+                .texture_examples
+                .iter()
+                .any(|entry| !entry.valid(request.packs.len()))
+        {
+            return Err("Diagnostic des packs incohérent.".into());
+        }
+        // Freeze the export order, even if the user reorders packs before completion.
+        report.pack_names = request
+            .packs
+            .iter()
+            .rev()
+            .map(|p| {
+                p.file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        if result.bounds_blocks_xz != options.block_bounds {
+            return Err("Le rapport Blender ne confirme pas la coupe en blocs demandée.".into());
+        }
         verify_scene(&out, request, &result)?;
         Ok(result)
     }
@@ -829,6 +923,22 @@ impl Tools {
         progressive: bool,
         follow: bool,
     ) -> Result<(), String> {
+        let script = progressive.then_some(if follow {
+            concat!(
+                "GX_FOLLOW = True\n",
+                include_str!("../../studio/blender_navigation.py")
+            )
+        } else {
+            include_str!("../../studio/blender_navigation.py")
+        });
+        self.open_with_view(scene, script)
+    }
+
+    pub fn open_relief(&self, scene: &Path) -> Result<(), String> {
+        self.open_with_view(scene, Some(include_str!("../../studio/blender_relief.py")))
+    }
+
+    fn open_with_view(&self, scene: &Path, script: Option<&'static str>) -> Result<(), String> {
         let blender = file(
             self.blender
                 .as_deref()
@@ -838,17 +948,10 @@ impl Tools {
         blender_magic(&scene)?;
         let mut command = Command::new(blender);
         command.arg("--disable-autoexec").arg(scene);
-        if progressive {
+        if let Some(script) = script {
             // Fixed program compiled into the native launcher. No code read
             // from the scene, its parent directory or an imported preset.
-            command.arg("--python-expr").arg(if follow {
-                concat!(
-                    "GX_FOLLOW = True\n",
-                    include_str!("../../studio/blender_navigation.py")
-                )
-            } else {
-                include_str!("../../studio/blender_navigation.py")
-            });
+            command.arg("--python-expr").arg(script);
         }
         let mut child = command
             .stdin(Stdio::null())
@@ -1084,7 +1187,7 @@ fn y_flag(bounds: Option<[i32; 2]>) -> Result<Option<String>, String> {
     Ok(Some(format!("--y-range={min},{max}")))
 }
 
-fn quiet_command(executable: &Path) -> Command {
+pub(crate) fn quiet_command(executable: &Path) -> Command {
     let mut command = Command::new(executable);
     #[cfg(windows)]
     {
@@ -1138,7 +1241,7 @@ fn watch_output(
         }
     }
 }
-fn run_inner(
+pub(crate) fn run_inner(
     mut command: Command,
     label: &str,
     cap: u64,
@@ -1165,6 +1268,11 @@ fn run_inner(
         .map_err(|e| format!("Journal {label} illisible : {e}"))?;
     let (stdout, truncated) = stdout.map_err(|e| format!("Réponse {label} illisible : {e}"))?;
     if !status.success() {
+        if let Some(progress) = watch
+            && let Some(message) = progress.storage_failure(&stdout)
+        {
+            return Err(message);
+        }
         let raw = if errors.is_empty() { &stdout } else { &errors };
         let decoded = String::from_utf8_lossy(raw);
         let mut tail: Vec<_> = decoded
@@ -1260,6 +1368,37 @@ fn blender_magic(path: &Path) -> Result<(), String> {
         return Err("Le fichier publié ne contient pas une scène Blender valide.".into());
     }
     Ok(())
+}
+
+impl TextureConflict {
+    fn valid(&self, count: usize) -> bool {
+        !self.texture.is_empty()
+            && self.texture.len() <= 266
+            && self
+                .texture
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-/:".contains(&b))
+            && self.winner > 0
+            && !self.shadowed.is_empty()
+            && self.shadowed.len() < count
+            && self.shadowed[0] > self.winner
+            && self.shadowed.windows(2).all(|p| p[0] < p[1])
+            && self.shadowed.last().is_some_and(|rank| *rank <= count)
+    }
+}
+
+#[test]
+fn validate_texture_conflict_order() {
+    let mut entry = TextureConflict {
+        texture: "minecraft:block/stone".into(),
+        winner: 1,
+        shadowed: vec![2, 3],
+    };
+    assert!(entry.valid(3));
+    for ranks in [vec![], vec![1], vec![2, 2], vec![4], vec![3, 2]] {
+        entry.shadowed = ranks;
+        assert!(!entry.valid(3));
+    }
 }
 
 fn verify_scene(out: &Path, request: &ExportRequest, result: &ExportResult) -> Result<(), String> {

@@ -30,6 +30,23 @@ def pixel(*color):
 
 
 class MapPaletteTest(unittest.TestCase):
+    def test_surface_palette_keeps_biomes_separate_and_applies_pack_order(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            sources = [root/"low.zip", root/"high.zip"]
+            for path, color in zip(sources, [0x102030, "#506070"]):
+                with zipfile.ZipFile(path, "w") as archive:
+                    for name, value in [("lake", color), ("bad", "#------"), ("bool", True)]:
+                        archive.writestr(f"data/demo/worldgen/biome/{name}.json",
+                                         json.dumps({"effects":{"water_color":value}}))
+            names = root/"requested.json"
+            names.write_text(json.dumps({"blocks":[], "biomes":["demo:lake","demo:bad","demo:bool"]}))
+            for base, pack, rgb in [(*sources, [80,96,112]), (*reversed(sources), [16,32,48])]:
+                cmd = [sys.executable, "-B", str(STUDIO/"map_palette.py"), str(base), "--pack",
+                       str(pack), "--names-file", str(names), "--surface"]
+                self.assertEqual(json.loads(subprocess.check_output(cmd)),
+                                 {"blocks":{}, "water":{"demo:lake":rgb}})
+
     def test_select_top_and_last_pack_wins(self):
         state = b'{"variants":{"":{"model":"demo:block/colored"}}}'
         model = b'{"parent":"minecraft:block/cube_bottom_top","textures":{"top":"demo:block/top","bottom":"demo:block/bottom","side":"demo:block/side"}}'

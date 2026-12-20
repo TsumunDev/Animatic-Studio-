@@ -85,10 +85,28 @@ class TestAssetPack(unittest.TestCase):
             self.assertEqual(_normal(face.verts), (0, 0, -1))
             self.assertEqual(face.uv, ((0, 1), (0, 0), (1, 0), (1, 1)))
             self.assertEqual(pack.texture_bytes(face.texture), blue)
+            ranks = []
+            self.assertEqual(pack.texture_bytes(face.texture, ranks=ranks, conflicts=True), blue)
+            self.assertEqual(ranks, [1])  # The client JAR is not a competing overlay.
+            self.write("assets/demo/textures/block/panel.png", b"unreadable PNG")
+            self.assertEqual(pack.texture_bytes(face.texture, ranks=ranks, conflicts=True), blue)
+            self.assertEqual(ranks, [1, 2])
             self.assertEqual(pack.texture_metadata(face.texture), {"animation": {"frames": [0]}})
             self.assertFalse(pack.issues)
         with self.assertRaises(RuntimeError):
             pack.texture_bytes("demo:block/panel")
+
+    def test_metadata_priority_tracks_the_png_provider_and_cache_scope(self):
+        meta = {"animation": {"frames": [0]}}
+        self.write("assets/demo/textures/block/panel.png.mcmeta", meta)
+        self.write("assets/demo/textures/block/panel.png", _png(), self.override)
+        with AssetPack([self.base, self.override]) as pack:
+            ranks = []
+            self.assertEqual(pack.texture_bytes("demo:block/panel", ranks=ranks), _png())
+            self.assertEqual(ranks, [1])
+            self.assertEqual(pack.texture_metadata("demo:block/panel"), meta)
+            self.assertIsNone(pack.texture_metadata("demo:block/panel", ranks[0]))
+            self.assertEqual(pack.texture_metadata("demo:block/panel"), meta)
 
     def test_variant_rotations_cull_and_uvlock(self):
         self.model("north", [_element(cullface="north", uv=[2, 3, 10, 11], rotation=90),

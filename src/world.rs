@@ -1,6 +1,9 @@
 //! Read-only Java Anvil block data. Only the requested chunk is read; the NBT visitor
 //! skips unrelated tags without building a general-purpose NBT tree. Classic root
 //! "Level" chunks predate our supported schema and are rejected explicitly.
+pub mod entities;
+mod landmarks;
+pub use landmarks::{probe_level_map, LevelMap, MapPoint};
 mod pots;
 use flate2::read::{GzDecoder, ZlibDecoder};
 use std::collections::BTreeMap;
@@ -285,6 +288,10 @@ pub fn region_dir(input: &Path) -> PublicResult<PathBuf> {
 /// explicit level.dat. The label is for exact asset matching, not for upgrading
 /// a world or choosing fallback assets. Absent or malformed metadata is unknown.
 pub fn probe_level_version(path: &Path) -> Option<String> {
+    level_version_name(&level_bytes(path)?).ok().flatten()
+}
+
+fn level_bytes(path: &Path) -> Option<Vec<u8>> {
     const MAX_LEVEL_GZIP: u64 = 2 * 1024 * 1024;
     const MAX_LEVEL_NBT: u64 = 8 * 1024 * 1024;
     let candidate = if path.is_dir() {
@@ -310,7 +317,7 @@ pub fn probe_level_version(path: &Path) -> Option<String> {
     if bytes.len() as u64 > MAX_LEVEL_NBT {
         return None;
     }
-    level_version_name(&bytes).ok().flatten()
+    Some(bytes)
 }
 
 /// Loads the Anvil slot at chunk coordinates, not block coordinates. A genuinely
@@ -358,6 +365,12 @@ pub(crate) fn read_slot(
     cz: i32,
     want_biomes: bool,
 ) -> R<Option<Chunk>> {
+    read_payload(f, dir, cx, cz)?
+        .map(|bytes| decode(&bytes, cx, cz, want_biomes))
+        .transpose()
+}
+
+fn read_payload(f: &mut File, dir: &Path, cx: i32, cz: i32) -> R<Option<Vec<u8>>> {
     let size = f.metadata()?.len();
     if size < 2 * SECTOR {
         return Err(bad("short region header"));
@@ -371,14 +384,16 @@ pub(crate) fn read_slot(
     if off == 0 && count == 0 {
         return Ok(None);
     }
-    if off < 2 || count == 0 || (off + count) * SECTOR > size {
+    // Closed Java saves can omit unused padding after the last payload.
+    // Only the final sector can be partial. Its header and payload must fit.
+    if off < 2 || count == 0 || off + count > size.div_ceil(SECTOR) || off * SECTOR + 5 > size {
         return Err(bad("invalid sector allocation"));
     }
     f.seek(SeekFrom::Start(off * SECTOR))?;
     let mut hdr = [0u8; 5];
     f.read_exact(&mut hdr)?;
     let len = u32::from_be_bytes([hdr[0], hdr[1], hdr[2], hdr[3]]) as u64;
-    if len == 0 || len + 4 > count * SECTOR {
+    if len == 0 || len + 4 > count * SECTOR || off * SECTOR + 4 + len > size {
         return Err(bad("chunk length exceeds allocated sectors"));
     }
     let external = hdr[4] & 128 != 0;
@@ -410,7 +425,7 @@ pub(crate) fn read_slot(
     if bytes.len() as u64 > MAX_INFLATED {
         return Err(bad("chunk exceeds inflated byte limit"));
     }
-    decode(&bytes, cx, cz, want_biomes).map(Some)
+    Ok(Some(bytes))
 }
 
 // Names of known tags and resource locations are ASCII. Unknown strings may use
@@ -525,7 +540,7 @@ fn level_field<'a, T>(
     while let Some((tag, key)) = p.next_field()? {
         if key == field {
             if tag != kind || value.is_some() {
-                return Err(bad("invalid or duplicate level version field"));
+                return Err(bad("invalid or duplicate level field"));
             }
             value = Some(consume(p)?);
         } else {
@@ -1327,6 +1342,63 @@ mod tests {
     }
 
     #[test]
+    fn map_points_use_only_bounded_save_fields_and_floor_player_coordinates() {
+        let tmp = Temp::new();
+        let path = tmp.0.join("level.dat");
+        let mut v = level_fixture("26.3");
+        v.truncate(v.len() - 2);
+        int(&mut v, b"SpawnX", 16);
+        int(&mut v, b"SpawnZ", -1);
+        let read = |mut tags: Vec<u8>| {
+            tags.extend([0, 0]);
+            fs::write(&path, compressed(&tags, 1)).unwrap();
+            probe_level_map(&tmp.0)
+        };
+        let legacy = read(v.clone()).unwrap();
+        assert_eq!(legacy.data_version, Some(5023));
+        assert_eq!(legacy.spawn.unwrap().xz, [16, -1]);
+        assert!(legacy.player.is_none());
+        head(&mut v, 10, b"spawn");
+        blockstr(&mut v, b"dimension", "test:sky");
+        head(&mut v, 11, b"pos");
+        for n in [3_i32, -122, 401, 2] {
+            v.extend(n.to_be_bytes());
+        }
+        v.push(0);
+        head(&mut v, 10, b"Player");
+        blockstr(&mut v, b"Dimension", "minecraft:the_end");
+        head(&mut v, 9, b"Pos");
+        v.extend([6, 0, 0, 0, 3]);
+        for x in [-0.01_f64, -92.0, -16.3] {
+            v.extend(x.to_be_bytes());
+        }
+        v.push(0);
+        let points = read(v.clone()).unwrap();
+        assert_eq!(
+            points.spawn,
+            Some(MapPoint {
+                dimension: "test:sky".into(),
+                xz: [-122, 2]
+            })
+        );
+        assert_eq!(
+            points.player,
+            Some(MapPoint {
+                dimension: "minecraft:the_end".into(),
+                xz: [-1, -17]
+            })
+        );
+        for invalid in [f64::NAN, f64::INFINITY, 30_000_000.0] {
+            let mut tags = v.clone();
+            let at = tags.len() - 9;
+            tags[at..at + 8].copy_from_slice(&invalid.to_be_bytes());
+            assert!(read(tags).unwrap().player.is_none());
+        }
+        int(&mut v, b"SpawnX", 0);
+        assert!(read(v).is_none());
+    }
+
+    #[test]
     fn level_version_reads_only_standard_metadata_from_world_or_file() {
         let tmp = Temp::new();
         let data = tmp.0.join("level.dat");
@@ -1409,6 +1481,29 @@ mod tests {
         .to_string()
         .contains("pre-1.18"));
     }
+    #[test]
+    fn last_sector_may_omit_padding_but_never_payload_or_allocated_sectors() {
+        let tmp = Temp::new();
+        let dir = tmp.0.join("region");
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join("r.-2.-1.mca");
+        for codec in [2, 3] {
+            let data = compressed(&sample(), codec);
+            region(&dir, codec, &data, false);
+            let mut raw = fs::read(&path).unwrap();
+            raw.truncate(8197 + data.len());
+            fs::write(&path, &raw).unwrap();
+            assert!(read_chunk(&dir, -33, -1).unwrap().is_some());
+            raw[4095] += 1;
+            fs::write(&path, &raw).unwrap();
+            assert!(read_chunk(&dir, -33, -1).is_err());
+            raw[4095] -= 1;
+            raw.pop();
+            fs::write(&path, raw).unwrap();
+            assert!(read_chunk(&dir, -33, -1).is_err());
+        }
+    }
+
     #[test]
     fn damaged_sector_size_and_out_of_range_block_id_are_errors() {
         let tmp = Temp::new();

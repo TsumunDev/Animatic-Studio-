@@ -157,7 +157,7 @@ def launch_gui(blender, out):
 
 TEXTURED_MAX_BYTES = 192 * 1024 * 1024
 TEXTURED_MAX_RECORDS = 300_000
-MAX_PACKS = 16
+MAX_PACKS = 15  # The resolver's 16 sources include the client.
 SCENE_PRESETS = ("raw", "preview", "isometric")
 
 

@@ -99,7 +99,8 @@ class Materials:
             return self.images[texture]
         if len(self.images) >= MAX_IMAGES:
             raise ValueError(f"Limite Studio : {MAX_IMAGES} textures référencées.")
-        data = self.assets.texture_bytes(texture)
+        ranks = []
+        data = self.assets.texture_bytes(texture, ranks=ranks, conflicts=True)
         result = None
         if data and len(data) >= 33 and len(data) <= MAX_IMAGE_BYTES and data.startswith(PNG_HEADER):
             w, h = struct.unpack_from(">II", data, 16)
@@ -125,8 +126,10 @@ class Materials:
                     image.name = "Geo | " + texture
                     image.filepath = "//Geonexis-packed/" + temp.name
                     image["geonexis_texture_id"] = texture
-                    getter = getattr(self.assets, "texture_metadata", None)
-                    transform = animation_uv(getter(texture), w, h) if callable(getter) else None
+                    image["geonexis_pack_rank"] = ranks[0]
+                    if len(ranks) > 1:
+                        image["geonexis_shadowed_packs"] = ranks[1:]
+                    transform = animation_uv(self.assets.texture_metadata(texture, ranks[0]), w, h)
                     if transform is not None:
                         self.animated_images += 1
                     result = image, transform

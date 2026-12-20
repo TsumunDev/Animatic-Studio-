@@ -1,0 +1,14 @@
+{
+  "schema": "geonexis-preset-v1",
+  "settings": {
+    "format": "blend", "visual": "textured", "compact": true, "tile_side": 1,
+    "appearance": {}, "focus": false, "foreground": [], "instances": true, "dense": false,
+    "face_fusion": true, "no_fusion": [], "ray_partition": false,
+    "bounds": [-1, -1, 0, 0], "block_bounds": [-4, -2, 4, 3],
+    "crop_y": true, "y_bounds": [0, 5],
+    "filters": {"origin": [0, 1, 0], "split": "fern,poppy"},
+    "entity_types": ["armor_stand", "painting", "item_frame", "glow_item_frame", "item", "block_display", "item_display", "text_display"],
+    "motion": {"visible": true, "salute": true, "spin": true, "plants": true, "first": 1, "last": 97, "fps": 24},
+    "scene_preset": "isometric"
+  }
+}

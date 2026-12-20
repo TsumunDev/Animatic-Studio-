@@ -3,13 +3,20 @@
 
 mod backend;
 mod compact;
+mod connector;
 mod estimate;
 mod filters;
 mod map;
+mod motion;
 mod navigation;
 mod presets;
+mod project;
+mod scout;
 mod sectors;
+mod stage;
 mod studio;
+mod takes;
+mod welt;
 
 use backend::{Dimension, ExportRequest, ExportResult, ObjResult, TiledResult, Tools, WorldInfo};
 use eframe::egui;
@@ -20,16 +27,26 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
-const ACCENT: egui::Color32 = egui::Color32::from_rgb(113, 207, 165);
+const ACCENT: egui::Color32 = egui::Color32::from_rgb(106, 184, 255);
 const WARN: egui::Color32 = egui::Color32::from_rgb(233, 178, 107);
 const MUTED: egui::Color32 = egui::Color32::from_rgb(148, 166, 173);
 const MAX_CHUNK: i32 = 1_874_999;
 const MIN_CHUNK: i32 = -1_875_000;
 const TEXTURED_SINGLE_TARGET: u64 = 8;
-const MAX_PACKS: usize = 16;
+const MAX_PACKS: usize = 15; // The sixteenth source is the client.
 
 #[derive(Default, Debug)]
 struct Args {
+    stage: bool,
+    workspace: Option<stage::Mode>,
+    project: Option<PathBuf>,
+    client: Option<PathBuf>,
+    packs: Vec<PathBuf>,
+    register: bool,
+    mcp: bool,
+    studio: bool,
+    edit: bool,
+    allow_export: bool,
     scene: Option<PathBuf>,
     sectors: Option<PathBuf>,
     world: Option<PathBuf>,
@@ -44,6 +61,41 @@ fn parse_args(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<Opti
     let mut opts = Args::default();
     while let Some(k) = args.next() {
         let dst = match k.to_str() {
+            Some("--register") => {
+                opts.register = true;
+                continue;
+            }
+            Some(space @ ("--stage" | "--storyboard" | "--animatic")) if !opts.stage => {
+                opts.workspace = Some(match space {
+                    "--storyboard" => stage::Mode::Board,
+                    "--animatic" => stage::Mode::Film,
+                    _ => stage::Mode::Stage,
+                });
+                opts.stage = true;
+                continue;
+            }
+            Some("--studio") => {
+                opts.studio = true;
+                continue;
+            }
+            Some("--mcp") => {
+                opts.mcp = true;
+                continue;
+            }
+            Some("--edit") => {
+                opts.edit = true;
+                continue;
+            }
+            Some("--allow-export") => {
+                opts.allow_export = true;
+                continue;
+            }
+            Some("--project") => &mut opts.project,
+            Some("--client") => &mut opts.client,
+            Some("--pack") => {
+                opts.packs.push(args.next().ok_or("Pack absent.")?.into());
+                continue;
+            }
             Some("--scene") => &mut opts.scene,
             Some("--sectors") => &mut opts.sectors,
             Some("--world") => &mut opts.world,
@@ -62,6 +114,24 @@ fn parse_args(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<Opti
             .ok_or_else(|| format!("chemin requis pour {}", k.to_string_lossy()))?;
         *dst = Some(PathBuf::from(value));
     }
+    if (opts.stage && (opts.project.is_none() || opts.mcp || opts.register))
+        || (opts.mcp && opts.register)
+        || (opts.register || opts.mcp) && opts.project.is_none() && !opts.studio
+        || opts.studio
+            && (!opts.mcp
+                || opts.project.is_some()
+                || opts.edit
+                || opts.allow_export
+                || opts.geonexis.is_some()
+                || opts.blender.is_some()
+                || opts.python.is_some()
+                || opts.pipeline.is_some())
+        || !opts.mcp && (opts.edit || opts.allow_export)
+        || !opts.register && (opts.client.is_some() || !opts.packs.is_empty())
+        || opts.mcp && (opts.world.is_some() || opts.scene.is_some() || opts.sectors.is_some())
+    {
+        return Err("Arguments de projet incompatibles.".into());
+    }
     Ok(Some(opts))
 }
 
@@ -74,12 +144,15 @@ struct PreviewJob {
 }
 
 type TerrainKey = (i32, i32, u8, u8);
+type MapRead = std::sync::Arc<geonexis::terrain::Atlas>;
 
 enum JobResult {
+    Usd(Result<String, String>),
+    CenterHeight(Result<i32, String>),
     World(u64, Result<WorldInfo, String>),
     Preview(PreviewJob, Result<std::sync::Arc<map::MapRaster>, String>),
     Terrain(u64, TerrainKey, Result<Box<map::Prepared>, String>),
-    MapColors(u64, Result<BTreeMap<String, [u8; 3]>, String>),
+    MapColors(u64, Result<map::MaterialColors, String>),
     Obj(Result<ObjResult, String>, PathBuf),
     Blend(Result<ExportResult, String>),
     Regions(Result<(usize, PathBuf), String>),
@@ -157,6 +230,11 @@ fn clients_in(appdata: &Path) -> Vec<(String, PathBuf)> {
 }
 
 struct Studio {
+    home: studio::home::Home,
+    at_home: bool,
+    stage: stage::Stage,
+    create_at: Option<(PathBuf, PathBuf)>,
+    desk: studio::Desk,
     tx: Sender<JobResult>,
     rx: Receiver<JobResult>,
     atlas: Option<std::sync::Arc<geonexis::terrain::Atlas>>,
@@ -165,7 +243,9 @@ struct Studio {
     viewport: MapViewport,
     world: Option<PathBuf>,
     world_root: Option<PathBuf>,
+    library: studio::Library,
     world_version: Option<String>,
+    level_map: geonexis::world::LevelMap,
     dimensions: Vec<Dimension>,
     active_dimension: usize,
     revision: u64,
@@ -177,9 +257,10 @@ struct Studio {
     smoke: Option<SmokeWindow>,
     desired: Option<PreviewJob>,
     preview_at: Instant,
-    preview_running: bool,
+    map_paused: bool,
+    preview_running: Option<(PreviewJob, MapRead)>,
     preview_cache: map::Frames,
-    tile_running: BTreeSet<(u64, TerrainKey)>,
+    tile_running: BTreeMap<(u64, TerrainKey), MapRead>,
     tile_failed: VecDeque<TerrainKey>,
     tile_issue: Option<String>,
     palette_source: (Option<PathBuf>, Vec<PathBuf>),
@@ -187,12 +268,13 @@ struct Studio {
     palette_running: bool,
     palette_blocks: BTreeSet<String>,
     palette_checked: BTreeSet<String>,
-    palette_colors: BTreeMap<String, [u8; 3]>,
+    map_biomes: BTreeSet<String>,
+    checked_biomes: BTreeSet<String>,
+    palette_colors: map::MaterialColors,
     palette_at: Instant,
     palette_error: Option<String>,
     advanced_open: bool,
     tp_open: bool,
-    light_controls: bool,
     editing_fg: bool,
     foreground: BTreeSet<(i32, i32)>,
     foreground_selection: Option<([i32; 4], u8)>,
@@ -202,11 +284,15 @@ struct Studio {
     preset_index: usize,
     scene_search: String,
     exporting: bool,
+    usd_animation: bool,
+    usd_materialx: bool,
     work_dir: Option<PathBuf>,
     compact_progress: Option<std::sync::Arc<compact::Progress>>,
     notice: Notice,
     preview_warning: Option<String>,
     selected: Option<[i32; 4]>,
+    block_mode: bool,
+    pending_center: Option<studio::CenterRequest>,
     bounds_input: [String; 4],
     bounds_edit: bool,
     bounds_error: Option<String>,
@@ -219,6 +305,8 @@ struct Studio {
     instances: bool,
     dense: bool,
     focus: bool,
+    entity_types: Vec<String>,
+    motion: motion::Motion,
     filters: filters::Filters,
     scene_preset: ScenePreset,
     visual: Visual,
@@ -233,6 +321,7 @@ struct Studio {
     no_fusion: String,
     first_wins_packs: Vec<PathBuf>,
     lot: Option<sectors::Lot>,
+    pack_scan: studio::PackScan,
     last_blend: Option<ExportResult>,
     crop_y: bool,
     min_y: String,
@@ -241,12 +330,7 @@ struct Studio {
 
 impl Studio {
     fn new(cc: &eframe::CreationContext<'_>, mut args: Args) -> Self {
-        let mut visuals = egui::Visuals::dark();
-        visuals.panel_fill = egui::Color32::from_rgb(25, 32, 38);
-        visuals.window_fill = egui::Color32::from_rgb(28, 37, 42);
-        visuals.extreme_bg_color = egui::Color32::from_rgb(16, 23, 28);
-        visuals.selection.bg_fill = egui::Color32::from_rgb(51, 101, 78);
-        cc.egui_ctx.set_visuals(visuals);
+        studio::theme::init(&cc.egui_ctx);
         let (tx, rx) = mpsc::channel();
         let smoke = match (
             std::env::var_os("GEONEXIS_NATIVE_SMOKE_WORLD"),
@@ -284,12 +368,22 @@ impl Studio {
             Err(e) => Notice::error(format!("{e} · Indique le moteur dans le menu Outils.")),
         };
         let mut app = Self {
+            home: Default::default(),
+            at_home: args.project.is_none()
+                && args.scene.is_none()
+                && args.sectors.is_none()
+                && args.world.is_none(),
+            stage: stage::Stage::new(cc.wgpu_render_state.clone(), args.workspace),
+            create_at: None,
+            desk: studio::Desk::start(),
             tx,
             rx,
             tools: tools.ok(),
             world: None,
             world_root: None,
+            library: Default::default(),
             world_version: None,
+            level_map: Default::default(),
             dimensions: Vec::new(),
             active_dimension: 0,
             revision: 0,
@@ -304,9 +398,10 @@ impl Studio {
             desired: None,
             atlas: None,
             preview_at: Instant::now(),
-            preview_running: false,
+            map_paused: false,
+            preview_running: None,
             preview_cache: Default::default(),
-            tile_running: BTreeSet::new(),
+            tile_running: BTreeMap::new(),
             tile_failed: VecDeque::new(),
             tile_issue: None,
             palette_source: Default::default(),
@@ -314,12 +409,13 @@ impl Studio {
             palette_running: false,
             palette_blocks: BTreeSet::new(),
             palette_checked: BTreeSet::new(),
-            palette_colors: BTreeMap::new(),
+            map_biomes: BTreeSet::new(),
+            checked_biomes: BTreeSet::new(),
+            palette_colors: Default::default(),
             palette_at: Instant::now(),
             palette_error: None,
             advanced_open: false,
             tp_open: false,
-            light_controls: false,
             editing_fg: false,
             foreground: BTreeSet::new(),
             foreground_selection: None,
@@ -329,11 +425,15 @@ impl Studio {
             preset_index: 0,
             scene_search: String::new(),
             exporting: false,
+            usd_animation: false,
+            usd_materialx: false,
             work_dir: None,
             compact_progress: None,
             notice,
             preview_warning: None,
             selected: None,
+            block_mode: false,
+            pending_center: None,
             bounds_input: Default::default(),
             bounds_edit: false,
             bounds_error: None,
@@ -346,6 +446,8 @@ impl Studio {
             instances: true,
             dense: true,
             focus: false,
+            entity_types: Vec::new(),
+            motion: Default::default(),
             filters: Default::default(),
             scene_preset: ScenePreset::default(),
             visual: Visual::default(),
@@ -361,6 +463,7 @@ impl Studio {
             no_fusion: String::new(),
             first_wins_packs: Vec::new(),
             lot: None,
+            pack_scan: Default::default(),
             last_blend: None,
             crop_y: false,
             min_y: "-64".into(),
@@ -472,7 +575,7 @@ fn main() -> eframe::Result<()> {
         Ok(Some(args)) => args,
         Ok(None) => {
             println!(
-                "Usage : geonexis-native [--scene <fichier.blend>] [--sectors <lot>] [--world <dossier>] [--geonexis <exe>] [--blender <exe>] [--python <exe>] [--pipeline <script>]"
+                "Usage : geonexis-native [--project <dossier> [--stage | --storyboard | --animatic]] [--mcp --studio | --mcp [--edit] [--allow-export] | --register --world <monde> [--client <jar>] [--pack <pack>]] [--scene <fichier.blend>] [--sectors <lot>] [--world <dossier>] [--geonexis <exe>] [--blender <exe>] [--python <exe>] [--pipeline <script>]"
             );
             return Ok(());
         }
@@ -481,12 +584,19 @@ fn main() -> eframe::Result<()> {
             std::process::exit(2);
         }
     };
+    if args.mcp || args.register {
+        if let Err(e) = connector::run(&args) {
+            eprintln!("Geonexis · {e}");
+            std::process::exit(2)
+        }
+        return Ok(());
+    }
     let options = eframe::NativeOptions {
-        renderer: eframe::Renderer::Glow,
+        renderer: eframe::Renderer::Wgpu,
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([1250.0, 790.0])
+            .with_inner_size([1420.0, 850.0])
             .with_min_inner_size([820.0, 550.0])
-            .with_title("Geonexis 0.7.1 · Navigation adaptative"),
+            .with_title("Geonexis Studio   /   1.5.1   /   Plateau"),
         ..Default::default()
     };
     eframe::run_native(

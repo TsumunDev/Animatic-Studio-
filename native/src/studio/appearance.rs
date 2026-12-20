@@ -10,7 +10,8 @@ impl Studio {
 use geonexis::appearance::Appearance;
 
 fn terrain(ui: &mut egui::Ui, a: &mut Appearance) {
-    ui.checkbox(&mut a.fluids, "Niveaux, pentes, lave et blocs immergés");
+    ui.checkbox(&mut a.fluids, "Niveaux, pentes, lave et blocs immergés")
+        .on_hover_text("L’eau suit les demi-dalles et les marches des escaliers Minecraft, y compris les angles et les marches inversées.");
     ui.checkbox(&mut a.biomes, "Teintes de biomes en 3D");
     if a.biomes {
         ui.checkbox(&mut a.smooth, "Lisser aux sommets");

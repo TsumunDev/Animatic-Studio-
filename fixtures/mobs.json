@@ -1,0 +1,60 @@
+{
+  "schema": "geonexis-preset-v1",
+  "settings": {
+    "format": "blend",
+    "visual": "textured",
+    "compact": true,
+    "tile_side": 1,
+    "appearance": {},
+    "focus": false,
+    "foreground": [],
+    "instances": false,
+    "dense": false,
+    "face_fusion": true,
+    "no_fusion": [],
+    "ray_partition": false,
+    "bounds": [
+      -1,
+      -1,
+      0,
+      0
+    ],
+    "block_bounds": [
+      -7,
+      -5,
+      6,
+      4
+    ],
+    "crop_y": true,
+    "y_bounds": [
+      0,
+      5
+    ],
+    "filters": {
+      "origin": [
+        0,
+        1,
+        0
+      ]
+    },
+    "entity_types": [
+      "cow",
+      "pig",
+      "chicken",
+      "sheep",
+      "zombie",
+      "skeleton",
+      "creeper",
+      "enderman",
+      "spider"
+    ],
+    "motion": {
+      "visible": true,
+      "walk": true,
+      "first": 1,
+      "last": 49,
+      "fps": 24
+    },
+    "scene_preset": "isometric"
+  }
+}

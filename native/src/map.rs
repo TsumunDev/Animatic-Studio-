@@ -1,8 +1,8 @@
 //! Interactive top-down preview of real stored chunk samples.
 //!
-//! Camera coordinates are continuous chunks (X right, Z down), not screen
-//! pixels or block coordinates. Every selection and request is inclusive and
-//! uses exact signed chunk indices. Projection uses one scale on both axes.
+//! Camera coordinates are continuous chunks (X right, Z down). The selection
+//! uses inclusive block or chunk bounds, and terrain requests use inclusive
+//! chunk bounds. Projection uses one scale on both axes.
 
 use crate::backend::{Preview, TerrainTile};
 use eframe::egui::{
@@ -11,6 +11,9 @@ use eframe::egui::{
 };
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
+
+mod selection;
+use selection::{SelectionEditor, paint_handles};
 
 const MIN_CHUNK: i32 = -1_875_000;
 const MAX_CHUNK: i32 = 1_874_999;
@@ -66,8 +69,13 @@ impl Camera {
     }
 
     fn move_to(&mut self, world: [f64; 2]) {
-        self.center =
-            world.map(|p| p.clamp(f64::from(MIN_CHUNK) + 0.5, f64::from(MAX_CHUNK) + 0.5));
+        // Even the first and last legal block centers must be reachable.
+        self.center = world.map(|p| {
+            p.clamp(
+                f64::from(MIN_CHUNK) + 0.5 / 16.,
+                f64::from(MAX_CHUNK) + 15.5 / 16.,
+            )
+        });
     }
 
     fn dragged(self, rect: Rect, delta: Vec2) -> [f64; 2] {
@@ -145,6 +153,10 @@ pub struct MapRaster {
 }
 
 impl MapRaster {
+    pub(crate) fn rendered_image(&self) -> Option<&egui::ColorImage> {
+        self.rendered.as_ref().map(|(_, image)| image)
+    }
+
     pub fn read(
         atlas: &geonexis::terrain::Atlas,
         bounds: [i32; 4],
@@ -219,26 +231,39 @@ impl MapRaster {
                             .and_then(|id| prepared.get(usize::from(id)))
                             .copied()
                             .flatten();
-                        let rgb = match from_pack {
-                            Some(rgb) if matches!(kind.as_ref(), "water" | "grass" | "leaves") => {
-                                relief::tint(
-                                    rgb,
-                                    terrain_color(
-                                        kind,
-                                        self.block_id_at(x, z),
-                                        biome.map(String::as_str),
-                                        depth,
-                                    ),
-                                    kind,
-                                )
-                            }
-                            Some(rgb) => rgb,
-                            None => terrain_color(
-                                kind,
+                        let rgb = if let Some(rgb) = from_pack
+                            && kind == "water"
+                            && matches!(
                                 self.block_id_at(x, z),
-                                biome.map(String::as_str),
-                                depth,
-                            ),
+                                Some("minecraft:water" | "minecraft:bubble_column")
+                            )
+                            && let Some(tint) = biome.and_then(|id| colors.water.get(id))
+                        {
+                            relief::pack_water(rgb, *tint, depth)
+                        } else {
+                            match from_pack {
+                                Some(rgb)
+                                    if matches!(kind.as_ref(), "water" | "grass" | "leaves") =>
+                                {
+                                    relief::tint(
+                                        rgb,
+                                        terrain_color(
+                                            kind,
+                                            self.block_id_at(x, z),
+                                            biome.map(String::as_str),
+                                            depth,
+                                        ),
+                                        kind,
+                                    )
+                                }
+                                Some(rgb) => rgb,
+                                None => terrain_color(
+                                    kind,
+                                    self.block_id_at(x, z),
+                                    biome.map(String::as_str),
+                                    depth,
+                                ),
+                            }
                         };
                         shade_rgb(
                             rgb,
@@ -301,22 +326,47 @@ fn position_sample(bounds: [i32; 4], world: [f64; 2], size: [usize; 2]) -> Optio
 mod frames;
 pub use frames::Frames;
 mod relief;
+
+pub(crate) fn stage_swatch(kind: &str, block: Option<&str>, biome: Option<&str>) -> [u8; 3] {
+    relief::terrain_color(kind, block, biome, 0)
+}
 use relief::{relief, terrain_color};
 
 fn shade_rgb(rgb: [u8; 3], light: f64) -> [u8; 3] {
     rgb.map(|p| (f64::from(p) * light).clamp(0.0, 255.0) as u8)
 }
 
-type MaterialColors = BTreeMap<String, [u8; 3]>;
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MaterialColors {
+    pub blocks: BTreeMap<String, [u8; 3]>,
+    pub water: BTreeMap<String, [u8; 3]>,
+}
+
+impl MaterialColors {
+    pub fn len(&self) -> usize {
+        self.blocks.len() + self.water.len()
+    }
+
+    #[cfg(test)]
+    fn from<const N: usize>(blocks: [(String, [u8; 3]); N]) -> Self {
+        Self {
+            blocks: blocks.into(),
+            ..Default::default()
+        }
+    }
+}
 const MAX_MATERIAL_COLORS: usize = 16_384;
 const MAX_TILE_MATERIAL_NAMES_BYTES: usize = 8 * 1024;
 const BLOCK_UNKNOWN: u16 = u16::MAX;
 
-fn valid_block_name(id: &str) -> bool {
+pub(crate) fn valid_block_name(id: &str) -> bool {
     id.len() <= 192
         && id.split_once(':').is_some_and(|(namespace, name)| {
             !namespace.is_empty()
                 && !name.is_empty()
+                && !matches!(namespace, "." | "..")
+                && name.split('/').all(|part| !matches!(part, "" | "." | ".."))
                 && namespace.bytes().all(|b| {
                     b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'.' | b'-')
                 })
@@ -331,7 +381,7 @@ fn valid_block_name(id: &str) -> bool {
 fn prepare_block_swatches(palette: &[String], colors: &MaterialColors) -> Vec<Option<[u8; 3]>> {
     palette
         .iter()
-        .map(|name| colors.get(name).copied())
+        .map(|name| colors.blocks.get(name).copied())
         .collect()
 }
 
@@ -450,6 +500,7 @@ struct TerrainPlan {
 pub struct Prepared {
     tile: SurfaceTile,
     pub block_palette: Vec<String>,
+    pub biome_palette: Vec<String>,
     pub unreadable_chunks: u32,
     pub invalid_regions: u32,
     pub sampling_limited_cells: u32,
@@ -459,6 +510,7 @@ impl Prepared {
         let raw = TerrainTile::read(atlas, key)?;
         Ok(Box::new(Self {
             block_palette: raw.block_palette.clone(),
+            biome_palette: raw.biome_palette.clone(),
             unreadable_chunks: raw.unreadable_chunks,
             invalid_regions: raw.invalid_regions,
             sampling_limited_cells: raw.sampling_limited_cells,
@@ -478,6 +530,7 @@ struct SurfaceTile {
     texture_color_generation: u64,
     biomes: Option<BiomeLayer>,
     materials: Option<MaterialLayer>,
+    water_depth: Vec<u8>,
     populated: usize,
     image_bytes: usize,
     last_used: u64,
@@ -492,7 +545,7 @@ struct MaterialLayer {
 }
 
 impl MaterialLayer {
-    fn recolor(&self, image: &mut egui::ColorImage, colors: &MaterialColors) {
+    fn recolor(&self, image: &mut egui::ColorImage, colors: &MaterialColors, tile: &SurfaceTile) {
         let swatches = prepare_block_swatches(&self.palette, colors);
         if swatches.iter().all(Option::is_none) {
             return;
@@ -501,6 +554,18 @@ impl MaterialLayer {
             if let Some(rgb) = swatches.get(usize::from(self.ids[i])).copied().flatten() {
                 let light = f64::from(self.shade[i]) / 128.;
                 let id = &self.palette[usize::from(self.ids[i])];
+                if matches!(id.as_str(), "minecraft:water" | "minecraft:bubble_column")
+                    && let Some(tint) = tile
+                        .biomes
+                        .as_ref()
+                        .and_then(|b| b.name_at(i % self.side, i / self.side))
+                        .and_then(|name| colors.water.get(name))
+                {
+                    let depth = tile.water_depth.get(i).copied().unwrap_or(0);
+                    let [r, g, b] = shade_rgb(relief::pack_water(rgb, *tint, depth), light);
+                    *pixel = Color32::from_rgb(r, g, b);
+                    continue;
+                }
                 let kind = match id.as_str() {
                     "minecraft:water"
                     | "minecraft:seagrass"
@@ -756,10 +821,10 @@ fn intersection(a: [i32; 4], b: [i32; 4]) -> Option<[i32; 4]> {
 impl SurfaceTile {
     fn surface_image(&self, colors: &MaterialColors) -> Option<egui::ColorImage> {
         let mut image = self.image.clone()?;
-        if !colors.is_empty()
+        if !colors.blocks.is_empty()
             && let Some(layer) = &self.materials
         {
-            layer.recolor(&mut image, colors);
+            layer.recolor(&mut image, colors, self);
         }
         Some(image)
     }
@@ -869,6 +934,7 @@ impl SurfaceTile {
             heights = Vec::new();
         }
         let image_bytes = heights.capacity() * 2
+            + tile.water.capacity()
             + image.as_ref().map_or(0, |p| p.pixels().len() * 8)
             + biomes.as_ref().map_or(0, BiomeLayer::bytes)
             + materials.as_ref().map_or(0, MaterialLayer::bytes);
@@ -883,103 +949,12 @@ impl SurfaceTile {
             texture_color_generation: 0,
             biomes,
             materials,
+            water_depth: tile.water,
             populated,
             image_bytes,
             last_used,
             uploaded_at: None,
         })
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum EditMode {
-    Create,
-    Move,
-    Resize([i8; 2]),
-}
-
-impl EditMode {
-    fn hit(
-        camera: Camera,
-        rect: Rect,
-        pos: Pos2,
-        selection: Option<[i32; 4]>,
-        force_new: bool,
-    ) -> Self {
-        let Some(bounds) = selection.filter(|_| !force_new) else {
-            return Self::Create;
-        };
-        let area = camera.world_rect(rect, bounds);
-        if !area.expand(6.0).contains(pos) {
-            return Self::Create;
-        }
-        fn side(point: f32, min: f32, max: f32) -> i8 {
-            let slop = ((max - min) * 0.25).clamp(0.35, 6.0);
-            let d0 = (point - min).abs();
-            let d1 = (point - max).abs();
-            if d0 <= slop && d0 <= d1 {
-                -1
-            } else if d1 <= slop {
-                1
-            } else {
-                0
-            }
-        }
-        let edges = [
-            side(pos.x, area.left(), area.right()),
-            side(pos.y, area.top(), area.bottom()),
-        ];
-        if edges != [0, 0] {
-            Self::Resize(edges)
-        } else if area.contains(pos) {
-            Self::Move
-        } else {
-            Self::Create
-        }
-    }
-    fn cursor(self) -> CursorIcon {
-        match self {
-            Self::Create => CursorIcon::Crosshair,
-            Self::Move => CursorIcon::Move,
-            Self::Resize([0, _]) => CursorIcon::ResizeVertical,
-            Self::Resize([_, 0]) => CursorIcon::ResizeHorizontal,
-            Self::Resize([x, z]) if x == z => CursorIcon::ResizeNwSe,
-            Self::Resize(_) => CursorIcon::ResizeNeSw,
-        }
-    }
-}
-
-#[derive(Clone, Copy)]
-struct EditDrag {
-    mode: EditMode,
-    origin: [f64; 2],
-    initial: [i32; 4],
-}
-
-impl EditDrag {
-    fn update(self, world: [f64; 2]) -> [i32; 4] {
-        if self.mode == EditMode::Create {
-            return normalize(self.origin.map(floor_chunk), world.map(floor_chunk));
-        }
-        let mut b = self.initial;
-        for axis in 0..2 {
-            let d = (world[axis] - self.origin[axis]).round() as i32;
-            match self.mode {
-                EditMode::Move => {
-                    let delta = d.clamp(MIN_CHUNK - b[axis], MAX_CHUNK - b[axis + 2]);
-                    b[axis] += delta;
-                    b[axis + 2] += delta;
-                }
-                EditMode::Resize(edges) if edges[axis] < 0 => {
-                    b[axis] = b[axis].saturating_add(d).clamp(MIN_CHUNK, b[axis + 2]);
-                }
-                EditMode::Resize(edges) if edges[axis] > 0 => {
-                    b[axis + 2] = b[axis + 2].saturating_add(d).clamp(b[axis], MAX_CHUNK);
-                }
-                _ => {}
-            }
-        }
-        b
     }
 }
 
@@ -1010,6 +985,7 @@ pub struct MapViewport {
     show_grid: bool,
     fg_side: i32,
     fg_editing: bool,
+    pub(crate) footprints: Vec<([i32; 4], bool)>,
     volumes: Vec<[i32; 6]>,
     keep_inside: bool,
     fg_tiles: BTreeSet<(i32, i32)>,
@@ -1017,7 +993,7 @@ pub struct MapViewport {
     texture: Option<DetailTexture>,
     previous_texture: Option<DetailTransition>,
     texture_dirty: bool,
-    drag_anchor: Option<EditDrag>,
+    selection_editor: SelectionEditor,
     pan: Option<PanDrag>,
     hover_world: Option<[f64; 2]>,
 }
@@ -1046,6 +1022,7 @@ impl Default for MapViewport {
             show_grid: true,
             fg_side: 1,
             fg_editing: false,
+            footprints: Vec::new(),
             volumes: Vec::new(),
             keep_inside: false,
             fg_tiles: BTreeSet::new(),
@@ -1053,7 +1030,7 @@ impl Default for MapViewport {
             texture: None,
             previous_texture: None,
             texture_dirty: false,
-            drag_anchor: None,
+            selection_editor: SelectionEditor::default(),
             pan: None,
             hover_world: None,
         }
@@ -1061,6 +1038,16 @@ impl Default for MapViewport {
 }
 
 impl MapViewport {
+    /// Set explicit inclusive block bounds or switch back to chunk selection.
+    /// Any in-progress selection gesture is cancelled.
+    pub fn set_block_selection(&mut self, enabled: bool, bounds: Option<[i32; 4]>) {
+        self.selection_editor.set_blocks(enabled, bounds);
+    }
+
+    pub fn block_bounds(&self) -> Option<[i32; 4]> {
+        self.selection_editor.block_bounds()
+    }
+
     pub fn visible_bounds(&self) -> [i32; 4] {
         self.camera
             .visible(Rect::from_min_size(Pos2::ZERO, self.size))
@@ -1116,11 +1103,17 @@ impl MapViewport {
     /// Palette data comes from the user's selected assets, not from cached world pixels.
     /// A generation change recolors only visible textures and leaves the previous frame in place.
     pub fn set_material_colors(&mut self, colors: MaterialColors) {
-        let accepted: MaterialColors = colors
-            .into_iter()
-            .filter(|(id, _)| valid_block_name(id))
-            .take(MAX_MATERIAL_COLORS)
-            .collect();
+        let accept = |input: BTreeMap<String, [u8; 3]>, limit| {
+            input
+                .into_iter()
+                .filter(|(id, _)| valid_block_name(id))
+                .take(limit)
+                .collect()
+        };
+        let accepted = MaterialColors {
+            blocks: accept(colors.blocks, MAX_MATERIAL_COLORS),
+            water: accept(colors.water, 1024),
+        };
         if *self.material_colors != accepted {
             self.material_colors = std::sync::Arc::new(accepted);
             self.material_generation = self.material_generation.wrapping_add(1);
@@ -1506,10 +1499,8 @@ impl MapViewport {
         self.volumes.extend_from_slice(boxes);
         self.keep_inside = inside;
     }
-    fn draw_volumes(&self, ui: &Ui, rect: Rect, bounds: [i32; 4]) {
-        let draw = ui
-            .painter()
-            .with_clip_rect(rect.intersect(self.camera.world_rect(rect, bounds)));
+    fn draw_volumes(&self, ui: &Ui, rect: Rect, selected: Rect) {
+        let draw = ui.painter().with_clip_rect(rect.intersect(selected));
         let color = if self.keep_inside {
             Color32::from_rgb(89, 209, 211)
         } else {
@@ -1536,7 +1527,7 @@ impl MapViewport {
     ) {
         self.fg_side = i32::from(side.max(1));
         if editing != self.fg_editing {
-            self.drag_anchor = None;
+            self.selection_editor.cancel();
         }
         self.fg_editing = editing;
         if &self.fg_tiles != tiles {
@@ -1550,16 +1541,15 @@ impl MapViewport {
         ((b[0]..=b[2]).contains(&x) && (b[1]..=b[3]).contains(&z)).then_some([x, z])
     }
 
-    fn foreground_grid(&self, ui: &Ui, rect: Rect, bounds: [i32; 4]) {
+    fn foreground_grid(&self, ui: &Ui, rect: Rect, bounds: [i32; 4], selected: Rect) {
         if self.fg_tiles.is_empty() && !self.fg_editing {
             return;
         }
         let Some(vis) = intersection(self.camera.visible(rect), bounds) else {
             return;
         };
-        let draw = ui
-            .painter()
-            .with_clip_rect(rect.intersect(self.camera.world_rect(rect, bounds)));
+        let frame = rect.intersect(selected);
+        let draw = ui.painter().with_clip_rect(frame);
         let side = self.fg_side;
         let mini = [(vis[0] - bounds[0]) / side, (vis[1] - bounds[1]) / side];
         let maxi = [(vis[2] - bounds[0]) / side, (vis[3] - bounds[1]) / side];
@@ -1593,7 +1583,6 @@ impl MapViewport {
         }
         let unit_px = self.camera.scale(rect) * f64::from(side);
         if self.fg_editing && unit_px >= 12. {
-            let frame = self.camera.world_rect(rect, bounds).intersect(rect);
             let line = Stroke::new(1.0, Color32::from_rgba_unmultiplied(168, 208, 182, 74));
             for tx in mini[0]..=maxi[0] {
                 let x = self
@@ -1634,17 +1623,29 @@ impl MapViewport {
     }
 
     pub fn fit_bounds(&mut self, [x, z, ex, ez]: [i32; 4]) {
-        let [w, h] = [f64::from(ex - x + 1), f64::from(ez - z + 1)];
+        self.fit_rect([x, z, ex, ez], 1.);
+    }
+
+    pub fn fit_selection(&mut self, bounds: [i32; 4]) {
+        if let Some(blocks) = self.block_bounds() {
+            self.fit_rect(blocks, 16.);
+        } else {
+            self.fit_bounds(bounds);
+        }
+    }
+
+    fn fit_rect(&mut self, [x, z, ex, ez]: [i32; 4], units: f64) {
+        let [w, h] = [f64::from(ex - x + 1) / units, f64::from(ez - z + 1) / units];
         let long = f64::from(self.size.x.max(self.size.y));
         self.camera.span = (1.12
             * (w * long / f64::from(self.size.x)).max(h * long / f64::from(self.size.y)))
         .clamp(MIN_SPAN, MAX_SPAN);
         self.camera.move_to([
-            (f64::from(x) + f64::from(ex) + 1.0) / 2.0,
-            (f64::from(z) + f64::from(ez) + 1.0) / 2.0,
+            (f64::from(x) + f64::from(ex) + 1.0) / (2.0 * units),
+            (f64::from(z) + f64::from(ez) + 1.0) / (2.0 * units),
         ]);
         self.pan = None;
-        self.drag_anchor = None;
+        self.selection_editor.cancel();
     }
 
     pub fn motion_step(&mut self, n: usize) {
@@ -1726,7 +1727,7 @@ impl MapViewport {
         self.camera
             .move_to([f64::from(cx) + 0.5, f64::from(cz) + 0.5]);
         self.pan = None;
-        self.drag_anchor = None;
+        self.selection_editor.cancel();
     }
 
     /// Positive zoom steps zoom in around the map centre.
@@ -1762,6 +1763,8 @@ impl MapViewport {
     }
 
     pub fn clear_preview(&mut self) {
+        self.selection_editor.cancel();
+        self.pan = None;
         self.tiles.clear();
         *self.terrain_plan.get_mut() = None;
         self.tile_image_bytes = 0;
@@ -1807,26 +1810,27 @@ impl MapViewport {
         let mut clicked_fg = None;
         self.size = safe_size(ui.available_size());
         let (rect, response) = ui.allocate_exact_size(self.size, Sense::click_and_drag());
-        let (pointer_pos, press, primary_down, secondary_down) = ui.input(|input| {
+        let (pointer_pos, press, secondary_down) = ui.input(|input| {
             let ptr = &input.pointer;
             (
                 ptr.interact_pos(),
                 ptr.press_origin(),
-                ptr.button_down(PointerButton::Primary),
                 ptr.button_down(PointerButton::Secondary),
             )
         });
 
         if response.drag_started_by(PointerButton::Secondary)
-            && self.drag_anchor.is_none()
+            && !self.selection_editor.dragging()
             && let Some(origin) = press.or(pointer_pos)
         {
+            self.selection_editor.cancel();
             self.pan = Some(PanDrag {
                 origin,
                 camera: self.camera,
             });
             response.request_focus();
         }
+        let foreground = self.fg_editing || ui.input(|i| i.modifiers.ctrl);
         if let Some(pan) = &self.pan {
             if let Some(pos) = pointer_pos {
                 self.camera
@@ -1835,56 +1839,14 @@ impl MapViewport {
             if !secondary_down {
                 self.pan = None;
             }
-        } else if self.fg_editing || ui.input(|i| i.modifiers.ctrl) {
-            if response.clicked_by(PointerButton::Primary)
-                && let Some(pos) = response.interact_pointer_pos()
-            {
-                clicked_fg =
-                    self.foreground_clicked(*selection, self.camera.screen_to_world(rect, pos));
-                response.request_focus();
-            }
-        } else {
-            if response.drag_started_by(PointerButton::Primary)
-                && let Some(origin) = press.or(pointer_pos)
-            {
-                let world = self.camera.screen_to_world(rect, origin);
-                let force_new = ui.input(|i| i.modifiers.shift);
-                let mode = EditMode::hit(self.camera, rect, origin, *selection, force_new);
-                let [x, z] = world.map(floor_chunk);
-                self.drag_anchor = Some(EditDrag {
-                    mode,
-                    origin: world,
-                    initial: selection.unwrap_or([x, z, x, z]),
-                });
-                response.request_focus();
-            }
-            if let Some(anchor) = self.drag_anchor {
-                if let Some(pos) = pointer_pos {
-                    let pos = pos2(
-                        pos.x
-                            .clamp(rect.left(), (rect.right() - 0.001).max(rect.left())),
-                        pos.y
-                            .clamp(rect.top(), (rect.bottom() - 0.001).max(rect.top())),
-                    );
-                    *selection = Some(anchor.update(self.camera.screen_to_world(rect, pos)));
-                }
-                if !primary_down {
-                    self.drag_anchor = None;
-                }
-            } else if response.clicked_by(PointerButton::Primary)
-                && let Some(pos) = response.interact_pointer_pos().or(pointer_pos)
-            {
-                let force_new = ui.input(|i| i.modifiers.shift);
-                if EditMode::hit(self.camera, rect, pos, *selection, force_new) == EditMode::Create
-                {
-                    let [x, z] = self.camera.screen_to_world(rect, pos).map(floor_chunk);
-                    *selection = Some([x, z, x, z]);
-                }
-                response.request_focus();
-            }
+        } else if let Some(world) =
+            self.selection_editor
+                .interact(self.camera, rect, &response, selection, foreground)
+        {
+            clicked_fg = self.foreground_clicked(*selection, world);
         }
 
-        if self.pan.is_none() && self.drag_anchor.is_none() {
+        if self.pan.is_none() && !self.selection_editor.dragging() {
             if response.hovered() {
                 let (scroll, scale) =
                     ui.input(|input| (input.smooth_scroll_delta().y, input.zoom_delta()));
@@ -1930,20 +1892,11 @@ impl MapViewport {
         self.paint(ui, rect, *selection);
         if self.pan.is_some() {
             ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
-        } else if self.fg_editing || ui.input(|i| i.modifiers.ctrl) {
+        } else if foreground {
             response.on_hover_cursor(CursorIcon::PointingHand);
-        } else if let Some(drag) = self.drag_anchor {
-            ui.ctx().set_cursor_icon(drag.mode.cursor());
-        } else if let Some(pos) = response.hover_pos() {
-            let cursor = EditMode::hit(
-                self.camera,
-                rect,
-                pos,
-                *selection,
-                ui.input(|i| i.modifiers.shift),
-            )
-            .cursor();
-            response.on_hover_cursor(cursor);
+        } else {
+            self.selection_editor
+                .cursor(self.camera, rect, &response, *selection);
         }
         clicked_fg
     }
@@ -2070,51 +2023,66 @@ impl MapViewport {
                 );
             }
         }
-        if let Some([x1, z1, x2, z2]) = selection {
-            let bounds = normalize([x1, z1], [x2, z2]);
-            let selected = self.camera.world_rect(rect, bounds);
-            if selected.intersects(rect) {
-                painter.rect_filled(
-                    selected,
-                    0.0,
-                    Color32::from_rgba_unmultiplied(66, 221, 175, 46),
+        let chunks = selection.map(|[x1, z1, x2, z2]| normalize([x1, z1], [x2, z2]));
+        for &(bounds, proposal) in &self.footprints {
+            let footprint = self.camera.world_rect(rect, bounds);
+            if !footprint.intersects(rect) {
+                continue;
+            }
+            let ink = if proposal {
+                Color32::from_rgb(255, 195, 77)
+            } else {
+                Color32::from_rgb(102, 228, 205)
+            };
+            painter.rect_stroke(footprint, 0., Stroke::new(2., ink), StrokeKind::Inside);
+            let name = if proposal { "PROPOSITION" } else { "PRISE" };
+            let pos = footprint.left_top().max(rect.left_top()) + vec2(5., 5.);
+            let lab = Rect::from_min_size(pos, vec2(if proposal { 86. } else { 42. }, 17.));
+            if footprint.contains(lab.right_bottom()) {
+                painter.rect_filled(lab, 0., Color32::from_black_alpha(205));
+                painter.text(
+                    lab.center(),
+                    Align2::CENTER_CENTER,
+                    name,
+                    FontId::monospace(11.),
+                    ink,
                 );
-                painter.rect_stroke(
-                    selected,
-                    0.0,
-                    Stroke::new(1.8, Color32::from_rgb(106, 239, 190)),
-                    StrokeKind::Inside,
-                );
-                self.foreground_grid(ui, rect, bounds);
-                self.draw_volumes(ui, rect, bounds);
-                if !self.fg_editing && selected.width() >= 16.0 && selected.height() >= 16.0 {
-                    for pos in [
-                        selected.left_top(),
-                        selected.right_top(),
-                        selected.left_bottom(),
-                        selected.right_bottom(),
-                        selected.center_top(),
-                        selected.center_bottom(),
-                        selected.left_center(),
-                        selected.right_center(),
-                    ] {
-                        let handle = Rect::from_center_size(pos, vec2(5., 5.));
-                        painter.rect_filled(handle, 0., Color32::from_rgb(175, 250, 224));
-                        painter.rect_stroke(
-                            handle,
-                            0.,
-                            Stroke::new(1.0, Color32::from_rgb(35, 85, 72)),
-                            StrokeKind::Inside,
-                        );
-                    }
-                }
+            }
+        }
+        if let Some(selected) = self.selection_editor.screen_rect(self.camera, rect, chunks)
+            && selected.intersects(rect)
+        {
+            let color = crate::studio::theme::accent_over_image(ui);
+            painter.rect_filled(
+                selected,
+                0.0,
+                Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 28),
+            );
+            painter.rect_stroke(
+                selected,
+                0.0,
+                Stroke::new(3.2, Color32::from_black_alpha(212)),
+                StrokeKind::Inside,
+            );
+            painter.rect_stroke(selected, 0.0, Stroke::new(1.7, color), StrokeKind::Inside);
+            if let Some(bounds) = chunks {
+                self.foreground_grid(ui, rect, bounds, selected);
+            }
+            self.draw_volumes(ui, rect, selected);
+            if !self.fg_editing {
+                paint_handles(&painter, selected);
             }
         }
 
+        painter.rect_filled(
+            Rect::from_min_size(rect.left_top() + vec2(8., 7.), vec2(79., 18.)),
+            1.,
+            Color32::from_black_alpha(155),
+        );
         painter.text(
             rect.left_top() + vec2(12.0, 10.0),
             Align2::LEFT_TOP,
-            "↑ NORD  −Z",
+            "NORD   -Z",
             FontId::monospace(11.0),
             Color32::from_rgb(203, 222, 222),
         );
@@ -2458,7 +2426,7 @@ mod tests {
         assert_eq!(raster.sample([-0.62, 0.37]), Some((107, "grass")));
         assert_eq!(raster.sample([-1.01, 0.0]), None);
         assert_eq!(raster.sample([0.0, 0.0]), None);
-        let image = raster.color_image(&MaterialColors::new());
+        let image = raster.color_image(&MaterialColors::default());
         assert_eq!(image.resolution(), [8, 4]);
         assert_ne!(image.pixels()[0], image.pixels()[1]);
     }
@@ -2800,6 +2768,38 @@ mod tests {
     }
 
     #[test]
+    fn pack_water_uses_the_same_biome_in_detail_and_overview() {
+        let mut colors = MaterialColors::from([("minecraft:water".to_owned(), [64, 122, 224])]);
+        colors.water.insert("test:lake".into(), [120, 60, 30]);
+        let mut detail = detail_test_raster(4);
+        detail.cells = vec![vec![Some((64, "water".into())); 8]; 8];
+        detail.block_palette = vec!["minecraft:water".into()];
+        detail.block_cells = vec![vec![Some(0); 8]; 8];
+        detail.biome_palette = vec!["test:lake".into()];
+        detail.biome_cells = detail.block_cells.clone();
+        detail.water = vec![1; 64];
+        detail.water[1] = 16;
+        let image = MapRaster::new(detail).unwrap().color_image(&colors);
+        assert_eq!(image.pixels()[0].to_array(), [120, 60, 30, 255]);
+        assert_eq!(image.pixels()[1].to_array(), [72, 36, 18, 255]);
+
+        let mut tile = sample_tile((0, 0, 0, 16), true);
+        tile.cells = vec![vec![Some((64, "water".into())); 16]; 16];
+        tile.block_palette = vec!["minecraft:water".into()];
+        tile.block_cells = vec![vec![Some(0); 16]; 16];
+        tile.biome_palette = vec!["test:lake".into()];
+        tile.biome_cells = tile.block_cells.clone();
+        tile.water = vec![1; 256];
+        tile.water[1] = 16;
+        let tile = SurfaceTile::new(tile, 0).unwrap();
+        let overview = tile.surface_image(&colors).unwrap();
+        assert_eq!(&overview.pixels()[..2], &image.pixels()[..2]);
+        colors.water.insert("test:lake".into(), [5, 55, 105]);
+        let changed = tile.surface_image(&colors).unwrap();
+        assert_eq!(changed.pixels()[0].to_array(), [5, 55, 105, 255]);
+    }
+
+    #[test]
     fn texture_pack_average_recolors_sampled_granite_but_not_unmapped_rock() {
         let mut src = detail_test_raster(4);
         src.cells[0][0] = Some((83, "stone".into()));
@@ -2812,7 +2812,7 @@ mod tests {
         src.block_cells[0][0] = Some(0);
         src.block_cells[0][1] = Some(1);
         let raster = MapRaster::new(src).unwrap();
-        let fallback = raster.color_image(&MaterialColors::new());
+        let fallback = raster.color_image(&MaterialColors::default());
         let mapped = raster.color_image(&MaterialColors::from([(
             "minecraft:granite".to_owned(),
             [172, 92, 69],
@@ -2913,40 +2913,6 @@ mod tests {
             assert!(v.set_terrain_tile(sample_tile((x as i32, 0, 0, 16), true)));
         }
         assert_eq!(v.terrain_tiles_loaded(), TILE_CACHE_CAPACITY);
-    }
-
-    #[test]
-    fn selection_moves_resizes_corners_and_shift_restarts_at_negative_coordinates() {
-        let cam = Camera::default();
-        let rect = test_rect();
-        let b = [-2, -1, 2, 1];
-        let area = cam.world_rect(rect, b);
-        let mode = |p, shift| EditMode::hit(cam, rect, p, Some(b), shift);
-        assert_eq!(mode(area.center(), false), EditMode::Move);
-        assert_eq!(mode(area.center(), true), EditMode::Create);
-        assert_eq!(mode(area.left_center(), false), EditMode::Resize([-1, 0]));
-        assert_eq!(mode(area.right_top(), false), EditMode::Resize([1, -1]));
-        assert_eq!(
-            mode(area.right_bottom() + vec2(16., 16.), false),
-            EditMode::Create
-        );
-        let drag = EditDrag {
-            mode: EditMode::Move,
-            origin: [-1., -1.],
-            initial: b,
-        };
-        assert_eq!(drag.update([-4., -6.]), [-5, -6, -1, -4]);
-        let grip = EditDrag {
-            mode: EditMode::Resize([1, -1]),
-            ..drag
-        };
-        assert_eq!(grip.update([2., -3.]), [-2, -3, 5, 1]);
-        assert_eq!(grip.update([-80., 90.]), [-2, 1, -2, 1]);
-        let edge = EditDrag {
-            initial: [MIN_CHUNK + 1, -1, MIN_CHUNK + 4, 2],
-            ..drag
-        };
-        assert_eq!(edge.update([-100., -1.]), [MIN_CHUNK, -1, MIN_CHUNK + 3, 2]);
     }
 
     #[test]
@@ -3117,6 +3083,12 @@ mod navigation_checks {
         let bounds = [-23, -16, 33, 13];
         v.fit_bounds(bounds);
         assert_eq!(intersection(v.visible_bounds(), bounds), Some(bounds));
+        v.set_block_selection(true, Some([-2, -1, 1, 2]));
+        v.fit_selection([-1, -1, 0, 0]);
+        assert_eq!(v.camera.center, [0., 1. / 16.]);
+        v.go_to_block([-30_000_000, 29_999_999]);
+        v.hover_world = Some(v.camera.center);
+        assert_eq!(v.hovered_block(), Some([-30_000_000, 29_999_999]));
         v.pixel_zoom(1.5);
         assert_eq!(
             v.camera.scale(Rect::from_min_size(Pos2::ZERO, v.size)) * 1.5,
@@ -3156,11 +3128,17 @@ mod navigation_checks {
                 packs.push(PathBuf::from(env::var_os("MAP_PACK").unwrap()));
             }
             let start = Instant::now();
-            let colors = std::sync::Arc::new(tools.map_palette(&assets, &packs, &names).unwrap());
-            assert!(!colors.is_empty());
+            let biomes = ["minecraft:river".to_owned(), "minecraft:swamp".to_owned()];
+            let colors =
+                std::sync::Arc::new(tools.map_palette(&assets, &packs, &names, &biomes).unwrap());
+            assert!(!colors.blocks.is_empty());
+            if pass == 0 {
+                assert_eq!(colors.water["minecraft:river"], [63, 118, 228]);
+                assert_eq!(colors.water["minecraft:swamp"], [97, 123, 100]);
+            }
             println!(
                 "packs {pass} palette {}/{} in {} us",
-                colors.len(),
+                colors.blocks.len(),
                 names.len(),
                 start.elapsed().as_micros()
             );

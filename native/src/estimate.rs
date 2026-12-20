@@ -1,5 +1,5 @@
 //! Constant work per marked sector. No disk reads or Blender on the UI thread.
-use crate::{Studio, count_chunks};
+use crate::{Preset, Studio, count_chunks};
 
 pub(crate) struct Estimate {
     total: u64,
@@ -17,36 +17,57 @@ impl Studio {
     pub(crate) fn compact_estimate(&self) -> Option<Estimate> {
         let bounds = self.selected?;
         let marked = self.focus && self.foreground_selection == Some((bounds, self.tile_side));
-        let visible = if self.focus {
-            if !marked || self.foreground.is_empty() {
-                return None;
-            }
-            self.foreground
-                .iter()
-                .map(|&tile| tile_area(bounds, self.tile_side, tile))
-                .sum()
-        } else {
-            count_chunks(bounds)
-        };
+        if self.focus && (!marked || self.foreground.is_empty()) {
+            return None;
+        }
         let atypical = self.crop_y
+            || self.viewport.block_bounds().is_some()
             || self.appearance != Default::default()
             || self.ray_partition
             || !self.face_fusion
             || !self.no_fusion.is_empty()
             || !self.first_wins_packs.is_empty()
             || self.filters.changes_geometry();
-        let mut cost = Estimate::new(
-            count_chunks(bounds),
-            visible,
+        Some(Estimate::for_selection(
+            bounds,
+            self.tile_side,
+            self.focus.then(|| self.foreground.iter().copied()),
             self.instances,
             self.dense,
             atypical,
-        );
-        if self.tile_side == 8 && self.instances && self.dense {
-            cost.seconds = 6. + count_chunks(bounds) as f64 / 1024. * 11.;
-        }
-        Some(cost)
+        ))
     }
+}
+
+pub(crate) fn for_preset(preset: &Preset, bounds: [i32; 4], side: u8) -> Estimate {
+    let atypical = preset.crop_y == Some(true)
+        || preset.block_bounds.is_some()
+        || preset
+            .appearance
+            .as_ref()
+            .is_some_and(|a| a != &Default::default())
+        || preset.ray_partition == Some(true)
+        || preset.face_fusion == Some(false)
+        || preset.no_fusion.as_ref().is_some_and(|ids| !ids.is_empty())
+        || preset
+            .filters
+            .as_ref()
+            .is_some_and(|f| f.changes_geometry());
+    Estimate::for_selection(
+        bounds,
+        side,
+        (preset.focus == Some(true)).then(|| {
+            preset
+                .foreground
+                .as_deref()
+                .unwrap_or_default()
+                .iter()
+                .copied()
+        }),
+        preset.instances.unwrap_or(true),
+        preset.dense.unwrap_or(false),
+        atypical,
+    )
 }
 
 fn tile_area([x, z, end_x, end_z]: [i32; 4], side: u8, (tx, tz): (i32, i32)) -> u64 {
@@ -62,6 +83,39 @@ fn tile_area([x, z, end_x, end_z]: [i32; 4], side: u8, (tx, tz): (i32, i32)) -> 
 }
 
 impl Estimate {
+    fn for_selection(
+        bounds: [i32; 4],
+        side: u8,
+        foreground: Option<impl Iterator<Item = (i32, i32)>>,
+        instances: bool,
+        dense: bool,
+        atypical: bool,
+    ) -> Self {
+        let total = count_chunks(bounds);
+        let visible = foreground.map_or(total, |cells| {
+            cells.map(|tile| tile_area(bounds, side, tile)).sum()
+        });
+        let mut cost = Self::new(total, visible, instances, dense, atypical);
+        if side == 8 && instances && dense {
+            cost.seconds = 6. + total as f64 / 1024. * 11.;
+        }
+        cost
+    }
+
+    pub(crate) fn data(&self) -> serde_json::Value {
+        serde_json::json!({
+            "chunks": self.total,
+            "visible_chunks": self.visible,
+            "blend_mib": [self.disk * 0.5, self.disk * 1.5],
+            "export_seconds": [self.seconds * 0.5, self.seconds * 1.5],
+            "initial_ram_gib": self.resident,
+            "initial_gpu_gib": self.gpu,
+            "full_ram_gib": self.all,
+            "summary": self.summary(),
+            "warning": self.warning()
+        })
+    }
+
     fn new(total: u64, visible: u64, instances: bool, dense: bool, atypical: bool) -> Self {
         // Per 1024 chunks of the full-height Java reference. The stored
         // geometry remains resident even if only one zone is displayed.

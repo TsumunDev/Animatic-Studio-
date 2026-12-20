@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 Push-Location -LiteralPath $PSScriptRoot
 try {
     $releases = Join-Path $PSScriptRoot 'releases'
-    $dest = Join-Path $releases '0.7.1-rivage'
+    $dest = Join-Path $releases '1.5.1-plateau'
     if (Test-Path -LiteralPath $dest) {
         throw "Already installed: $dest. Build in a fresh checkout to keep this installation intact."
     }
@@ -27,8 +27,10 @@ try {
     Copy-Item -LiteralPath "$build/geonexis.exe" -Destination "$stage/bin/geonexis-studio.exe"
     Copy-Item -LiteralPath "$build/geonexis-native.exe" -Destination "$stage/bin/geonexis-native.exe"
     foreach ($file in 'assemble_tiles.py','assets.py','blender_compact.py','blender_navigation.py','blender_import.py',
-        'blender_scene_preset.py','blender_textured.py','compact_palette.py','compact_effects.py','map_palette.py',
-        'pipeline.py','tiled_export.py','vanilla_defaults.py','vanilla_model_defaults.json') {
+        'blender_scene_preset.py','blender_textured.py','compact_palette.py','compact_effects.py','compact_recovery.py','map_palette.py','stage_textures.py',
+        'pipeline.py','tiled_export.py','vanilla_defaults.py','vanilla_model_defaults.json','compact_entities.py',
+        'mob_shapes.py','mob_rig.py','mob_motion.py',
+        'entity_models.py','entity_materials.py','entity_armor.py','entity_motion.py','block_motion.py','usd_shot.py','export_usd.py') {
         Copy-Item -LiteralPath "$PSScriptRoot/studio/$file" -Destination "$stage/studio/$file"
     }
     # A freshly copied executable can be briefly locked by Windows.

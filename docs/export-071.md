@@ -8,7 +8,7 @@
 
 ### 1,536 × 1,024 blocks
 
-On Windows 11, Blender 5.3.1, RTX 2050 4 GiB, Vulkan, solid texture view at 1,048 × 683, the close orbit reached **15.95 FPS** in the median of five runs. **30 FPS remains open.** Use the six-region Java 26.3 Overworld and the matching client with no additional packs. The comparison uses the unchanged static appearance, Y −64 to 319, no exclusions, cave removal, LOD or reductions in texture resolution. The optional water, biome and animation settings have a separate test below.
+On Windows 11, Blender 5.3.1, RTX 2050 4 GiB, Vulkan, solid texture view at 1,048 × 683, the close orbit reached **15.95 FPS** in the median of five runs. This historical measurement carries no frame rate requirement. Use the six-region Java 26.3 Overworld and the matching client with no additional packs. The comparison uses the unchanged static appearance, Y −64 to 319, no exclusions, cave removal, LOD or reductions in texture resolution. The optional water, biome and animation settings have a separate test below.
 
 | Mode and report | FPS | p95 frame time | Peak Blender working set | Active quads |
 |---|---:|---:|---:|---:|

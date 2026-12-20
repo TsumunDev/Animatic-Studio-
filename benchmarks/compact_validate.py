@@ -39,10 +39,20 @@ assert all(not tile.hide_render and not tile.hide_viewport for tile in sectors)
 assert len({tile.name for tile in sectors}) == len(sectors)
 assert len(sectors) == scene.get("geonexis_tiles", len(sectors))
 assert not focus or len(foreground.children) > 0
+entities = bpy.data.collections.get("Geonexis Entities")
+entity_meshes = 0
+moving = 0
 for obj in bpy.data.objects:
     if obj.type != "MESH":
         continue
     mesh = obj.data
+    if entities and obj.name in entities.objects:
+        assert scene["geonexis_entity_models"] > 0 and not obj.hide_render
+        assert mesh.polygons and all(m and m.node_tree for m in mesh.materials)
+        assert all(n.image and n.image.packed_file and not n.image.library
+                   for m in mesh.materials for n in m.node_tree.nodes if n.type == "TEX_IMAGE")
+        entity_meshes += 1
+        continue
     attr = mesh.attributes.get("gx_model")
     if attr:
         indices = np.empty(len(mesh.vertices), np.int32)
@@ -60,7 +70,13 @@ for obj in bpy.data.objects:
     if "geonexis_xyz" in obj:
         x, y, z = obj["geonexis_xyz"]
         ox, oy, oz = scene["geonexis_world_origin_xyz"]
-        assert tuple(obj.location) == (x-ox+.5, oz-z-.5, y-oy+.5)
+        if obj.animation_data:
+            assert obj.animation_data.action and "plants" in scene["geonexis_motion"].split(",")
+            assert obj.location.z == y-oy
+            assert x-ox <= obj.location.x <= x-ox+1 and oz-z-1 <= obj.location.y <= oz-z
+            moving += 1
+        else:
+            assert tuple(obj.location) == (x-ox+.5, oz-z-.5, y-oy+.5)
         individual.append([obj["geonexis_block_id"], x, y, z])
     if scene.get("geonexis_flat"):
         smooth = np.empty(len(mesh.polygons), dtype=np.bool_)
@@ -93,7 +109,8 @@ for start in range(0, len(sectors), 64):
             assert obj.name in bpy.context.view_layer.objects
             if "gx_min" in collection:
                 evaluated = obj.evaluated_get(graph)
-                bounds = np.array(evaluated.bound_box, dtype=np.float64) + tuple(obj.location)
+                matrix = np.array(evaluated.matrix_world, dtype=np.float64)
+                bounds = np.array(evaluated.bound_box) @ matrix[:3,:3].T + matrix[:3,3]
                 assert np.all(bounds.min(axis=0) >= np.array(collection["gx_min"]) - 0.001), obj.name
                 assert np.all(bounds.max(axis=0) <= np.array(collection["gx_max"]) + 0.001), obj.name
                 if "gx_min" in obj:
@@ -117,6 +134,7 @@ for start in range(0, len(sectors), 64):
         if focus:
             collection.hide_viewport = True
 assert not expected_by_name
+assert moving == scene.get("geonexis_moving_blocks", 0)
 images = {node.image for mat in materials for node in mat.node_tree.nodes if node.type == "TEX_IMAGE"}
 assert all(image.packed_file and not image.library for image in images)
 assert stored == scene["geonexis_stored"] and instances == scene["geonexis_instances"]
@@ -125,4 +143,5 @@ assert active+expanded+scene["geonexis_merged"] == scene["geonexis_unmerged"]
 print("GX_REOPENED",json.dumps(dict(origin=list(scene["geonexis_world_origin_xyz"]), bounds=list(scene["geonexis_bounds_chunks"]),
     sectors=len(sectors), zones=len(zones), focus=focus, foreground=len(foreground.children), fallback=sum(bool(m.get('geonexis_fallback')) for m in materials),
     images=len(images), materials=len(materials), stored=stored, individual=len(individual),
+    entity_meshes=entity_meshes, moving_blocks=moving,
     instances=instances, model_count=len(models), counts=points.most_common(10), quads=active+expanded)))

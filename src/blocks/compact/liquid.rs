@@ -1,12 +1,14 @@
 //! Compute the same corner from either side of an Anvil section boundary.
-use super::{Face, Grid, Pos, SEALED};
+use super::{occlusion::Boundary, Face, Grid, Pos, SEALED};
 use crate::world::BlockState;
+mod stairs;
 
 #[derive(Clone, Copy, Default)]
 pub struct Liquid {
     kind: u8,
     level: u8,
     pub overlay: bool,
+    stair_quarters: u8,
     lo: f32,
     hi: f32,
 }
@@ -43,20 +45,26 @@ impl Liquid {
                         | "minecraft:tall_seagrass"
                 ));
         let slab = s.id.ends_with("_slab");
-        let lo = if slab && prop("type") == Some("bottom") {
-            0.5
+        let stair = overlay && s.id.starts_with("minecraft:") && s.id.ends_with("_stairs");
+        let stair_quarters = if stair {
+            stairs::open(prop("facing"), prop("shape"))
         } else {
-            0.
+            0
         };
-        let hi = if slab && prop("type") == Some("top") {
-            0.5
+        let half = if slab {
+            prop("type")
+        } else if stair {
+            prop("half")
         } else {
-            1.
+            None
         };
+        let lo = if half == Some("bottom") { 0.5 } else { 0. };
+        let hi = if half == Some("top") { 0.5 } else { 1. };
         Self {
             kind: if overlay { 1 } else { kind },
             level: prop("level").and_then(|v| v.parse().ok()).unwrap_or(0),
             overlay,
+            stair_quarters,
             lo,
             hi,
         }
@@ -65,10 +73,10 @@ impl Liquid {
 pub struct Water<'a> {
     grid: &'a Grid,
     states: Vec<Liquid>,
-    solid: &'a [bool],
+    boundaries: &'a [Boundary],
 }
 impl<'a> Water<'a> {
-    pub fn new(grid: &'a Grid, solid: &'a [bool]) -> Self {
+    pub fn new(grid: &'a Grid, boundaries: &'a [Boundary]) -> Self {
         let mut states = vec![Liquid::default(); 32768];
         if grid.appearance.fluids {
             for (i, s) in grid.states.iter().enumerate() {
@@ -78,7 +86,7 @@ impl<'a> Water<'a> {
         Self {
             grid,
             states,
-            solid,
+            boundaries,
         }
     }
     pub fn state(&self, id: u16) -> Liquid {
@@ -105,7 +113,7 @@ impl<'a> Water<'a> {
                 } else {
                     state.depth()
                 }
-            } else if self.solid[id] {
+            } else if self.boundaries[id].solid() {
                 -1.
             } else {
                 0.
@@ -117,6 +125,7 @@ impl<'a> Water<'a> {
         p: Pos,
         l: Liquid,
         table: &super::climate::Table,
+        split: bool,
         mut emit: impl FnMut(&Face),
     ) {
         let src = if l.kind == 1 {
@@ -133,7 +142,12 @@ impl<'a> Water<'a> {
         let moving = dx.abs() + dz.abs() > 0.0001;
         for (i, delta) in crate::blocks::DIRECTIONS.iter().enumerate() {
             let j = self.at(std::array::from_fn(|k| p[k] + delta[k]));
-            if !self.grid_keep() && (self.states[j].kind == l.kind || self.solid[j]) {
+            let neighbor = self.boundaries[j];
+            if !split
+                && !self.grid.keep_faces
+                && !neighbor.split
+                && (self.states[j].kind == l.kind || neighbor.covers_opposite(i))
+            {
                 continue;
             }
             if (i == 2 && l.lo > 0.) || (i == 3 && l.hi < 1.) {
@@ -160,11 +174,12 @@ impl<'a> Water<'a> {
             if i != 2 && f.v.iter().all(|v| v[1] <= l.lo) {
                 continue;
             }
-            emit(&f)
+            if l.stair_quarters == 0 {
+                emit(&f);
+            } else {
+                stairs::clip(&f, l.stair_quarters, &mut emit);
+            }
         }
-    }
-    fn grid_keep(&self) -> bool {
-        self.grid.keep_faces
     }
 }
 fn corner(c: f32, a: f32, b: f32, d: f32) -> f32 {

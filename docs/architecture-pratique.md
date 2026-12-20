@@ -9,7 +9,14 @@
 | `src/` | Moteur Rust : lecture Anvil/NBT et index des régions, aperçus du terrain, modèles intermédiaires, maillage simple et export OBJ. |
 | `native/` | Application Rust : démarrage/état dans `src/main.rs`, carte dans `src/map.rs`, préréglages dans `src/presets.rs`, commandes moteur sans shell dans `src/backend.rs`, écran, tâches et export dans `src/studio/{ui,jobs,export}.rs` à partir de 0.6.5. |
 | `studio/` | Pont Python avec Blender : modèles Java et ressources, création de scènes simples ou texturées, groupes de secteurs, présélections caméra / éclairage. |
-| `releases/0.7.1-rivage/bin/` et `Lancer-Geonexis.cmd` | Distribution Windows. Tester le lanceur et la fenêtre livrés, pas seulement la bibliothèque. |
+| `releases/1.0.0-java/`, `releases/1.5.0-studio/` and `releases/1.5.1-plateau/` | Java baseline, rollback studio and active Windows studio. Each bin directory stays next to its matching studio directory. |
+| `native/src/studio/home`, `landing.rs` | Profile catalogue, bounded asynchronous PNG decoding, pinning and project opening through the existing desk. |
+| `native/src/stage` | Read-only Anvil mesh worker, wgpu viewports, Java-space motion, scene camera storage and checked Blender handoff. |
+| `native/src/stage/story` | `model` owns the frame math and source handles. `storage` publishes under the project lock. `transport` drives one playhead. `panels` and `timeline` display it. `renders` and `audio` read local preview media. The stage GPU pipeline supplies cached camera stills. |
+| `native/src/stage/performance` | `Cast` is part of the edit, stored with frame keys, versioned models and local Blockbench snapshots. `floor` derives a surface height map from the Java mesh. `pose` evaluates hierarchical XYZ rotations once for the two live views. `sets` reads and publishes location snapshots. `export` uses identical joint transforms for Blender. |
+| `native/src/stage/cameras/*.py` | Embedded bridge for camera snapshots, timeline markers, rigidly skinned meshes, armatures, animation baking and optional links to verified terrain. No desktop automation. |
+| `native/src/project`, `scout`, `takes` | Source binding, shared revision checks, bounded terrain reads and checked Blender publication. The desktop and stdio connector use the same services. |
+| `native/src/studio/director`, `connector`, `welt` | Project dock, optional project-scoped MCP process and separate interactive terrain editor bridge. |
 | `tests/`, `fixtures/`, `studio/tests/` | Tests et petites sauvegardes synthétiques générées à la demande. |
 | `benchmarks/` | Mesures et contrôles de scènes ; voir le [mode d'emploi des résultats](../benchmarks/README.md). |
 | `docs/` | Guides opératoires, journal consolidé et audit MiEx. Les dossiers de preuves ne remplacent pas ces guides. |

@@ -1,6 +1,6 @@
 """Resource lookups and native Blender shader nodes for compact Java scenes."""
 from dataclasses import replace
-from assets import _rid, AssetError
+from assets import _rid, AssetError, biome_water_color
 from blender_textured import DIRECTIONS
 
 
@@ -52,7 +52,7 @@ def swatches(palette, names):
         elif effects.get("grass_color_modifier") == "swamp":
             grass = [106,112,57]
         return [grass, rgb(effects.get("foliage_color"),lookup("foliage",[119,171,47])),
-                rgb(effects.get("water_color"),[63,118,228])]
+                biome_water_color(effects) or [63,118,228]]
     return [biome(n) for n in ["minecraft:plains", *names]] if names else [[[255]*3]*3]
 
 
@@ -196,7 +196,7 @@ def apply(palette, scene):
             shader.inputs["Emission Strength"].default_value=a["emission"]/100
         transform = palette.mats.images[resource][1]
         if a["animate"] and transform:
-            meta = palette.pack.texture_metadata(resource)
+            meta = palette.pack.texture_metadata(resource, tex.image["geonexis_pack_rank"])
             keys,end=sequence(meta,transform,a)
             budget-=len(keys)
             if budget<0:

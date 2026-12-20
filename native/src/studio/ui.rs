@@ -1,11 +1,17 @@
 //! egui panels and view interaction. Rendering state is owned by Studio.
 use crate::map::MapQuality;
 use crate::{
-    ACCENT, Format, MAX_PACKS, MUTED, Notice, Preset, ScenePreset, Studio, Visual, WARN,
-    count_chunks, display_name, parse_block_center, parse_bounds, parse_y_bounds, presets,
+    Format, MAX_PACKS, MUTED, Notice, Preset, ScenePreset, Studio, Visual, WARN, display_name,
+    parse_block_center, parse_y_bounds, presets,
 };
 use eframe::egui;
 use rfd::FileDialog;
+mod conflicts;
+mod inspector;
+mod map_tools;
+pub(crate) use conflicts::PackScan;
+#[cfg(test)]
+pub(crate) use conflicts::inspect_for_test;
 use std::{
     io::Write,
     time::{Duration, Instant},
@@ -19,471 +25,8 @@ impl Studio {
         }
     }
 
-    fn toolbar(&mut self, ui: &mut egui::Ui) {
-        let ctx = ui.ctx().clone();
-        ui.horizontal_wrapped(|ui| {
-            ui.label(egui::RichText::new("GEONEXIS").strong().color(ACCENT));
-            ui.separator();
-            if ui
-                .button("Monde…")
-                .on_hover_text("Ouvrir un monde Java ou un dossier region")
-                .clicked()
-                && let Some(path) = FileDialog::new()
-                    .set_title("Ouvrir un monde Java ou un dossier region")
-                    .pick_folder()
-            {
-                self.use_world(path, &ctx);
-            }
-            if let Some(path) = &self.world_root {
-                ui.add(egui::Label::new(display_name(path)).truncate())
-                    .on_hover_text(path.display().to_string());
-            }
-            ui.separator();
-            if !self.dimensions.is_empty() {
-                let mut index = self.active_dimension;
-                egui::ComboBox::from_id_salt("dimension")
-                    .selected_text(&self.dimensions[index].id)
-                    .show_ui(ui, |ui| {
-                        for (i, d) in self.dimensions.iter().enumerate() {
-                            ui.selectable_value(&mut index, i, &d.id);
-                        }
-                    });
-                if index != self.active_dimension {
-                    self.set_dimension(index, &ctx);
-                }
-                if ui
-                    .button("Vue monde")
-                    .on_hover_text("Cadrer toute la dimension générée")
-                    .clicked()
-                {
-                    self.viewport.fit_world();
-                }
-                if ui
-                    .button("Tout sélectionner")
-                    .on_hover_text("Sélectionner l’enveloppe des chunks générés")
-                    .clicked()
-                {
-                    self.selected = self.dimensions[self.active_dimension].chunk_bounds;
-                }
-                if ui.selectable_label(self.biome_view,"Biomes").on_hover_text("Colorer la carte avec les biomes enregistrés à la surface.").clicked() {
-                    self.biome_view = !self.biome_view;
-                    self.viewport.set_biome_view(self.biome_view);
-                }
-                if ui.selectable_label(self.viewport.elevation(),"Altitude").on_hover_text("Bleu en bas, vert vers Y 72, ocre en montagne et crème vers Y 320. Courbes tous les 16 blocs.").clicked(){
-                    self.biome_view=false;
-                    self.viewport.set_biome_view(false);
-                    self.viewport.set_elevation(!self.viewport.elevation());
-                }
-                ui.menu_button("Vue", |ui| {
-                    if ui.add_enabled(self.selected.is_some(),egui::Button::new("Cadrer la sélection")).clicked() && let Some(bounds)=self.selected{
-                        self.viewport.fit_bounds(bounds); ui.close();
-                    }
-                    if ui.button("1 pixel par bloc").clicked(){self.viewport.pixel_zoom(ctx.pixels_per_point());ui.close();}
-                    ui.separator();
-                    if ui
-                        .checkbox(&mut self.show_grid, "Grille des chunks")
-                        .changed()
-                    {
-                        self.viewport.set_grid(self.show_grid);
-                    }
-                });
-            }
-            if ui.button("TP").on_hover_text("Téléporter la vue aux coordonnées X/Z").clicked() {
-                self.tp_open = true;
-            }
-            ui.label("X Z");
-            let r = ui.add(
-                egui::TextEdit::singleline(&mut self.goto_input)
-                    .desired_width(100.0)
-                    .hint_text("X Z blocs"),
-            );
-            if ui.button("Aller").clicked()
-                || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
-            {
-                self.goto();
-            }
-            ui.separator();
-            if ui.button("−").on_hover_text("Zoom arrière").clicked() {
-                self.viewport.zoom_by(-1.0);
-            }
-            if ui.button("+").on_hover_text("Zoom avant").clicked() {
-                self.viewport.zoom_by(1.0);
-            }
-            ui.separator();
-            if ui.button("Bornes…").clicked() {
-                self.bounds_input = self
-                    .selected
-                    .unwrap_or_else(|| self.viewport.visible_bounds())
-                    .map(|n| n.to_string());
-                self.bounds_error = None;
-                self.bounds_edit = true;
-            }
-            egui::ComboBox::from_id_salt("format")
-                .selected_text(match self.format {
-                    Format::Blend => "Blender (.blend)",
-                    Format::Obj => "OBJ",
-                    Format::Tiled => "Blender par secteurs",
-                })
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.format, Format::Blend, "Blender (.blend)");
-                    ui.selectable_value(&mut self.format, Format::Tiled, "Blender par secteurs");
-                    ui.selectable_value(&mut self.format, Format::Obj, "OBJ");
-                });
-            if self.format == Format::Tiled {
-                ui.add(
-                    egui::DragValue::new(&mut self.tile_side)
-                        .range(1..=8)
-                        .suffix(" chunks/côté"),
-                )
-                .on_hover_text(
-                    "Taille de chaque secteur Blender. Diminue-la pour réduire la mémoire requise.",
-                );
-            }
-            let export = self.world.is_some()
-                && self.selected.is_some()
-                && self.tools.is_some()
-                && !self.exporting;
-            if ui
-                .add_enabled(
-                    export,
-                    egui::Button::new(if self.exporting {
-                        "Export…"
-                    } else {
-                        "Exporter…"
-                    }),
-                )
-                .clicked()
-            {
-                self.begin_export(&ctx);
-            }
-            if ui.add_enabled(self.selected.is_some(), egui::Button::selectable(self.editing_fg, "Éditer FG"))
-                .on_hover_text("Premier plan des exports par secteurs. Clique les secteurs dans le cadre. Sans marquage, tous sont au premier plan.")
-                .clicked() {
-                self.editing_fg = !self.editing_fg;
-                if self.editing_fg && self.format==Format::Obj { self.format = Format::Blend; }
-            }
-            if ui.button(if self.filters==Default::default() {"Réglages avancés…"} else {"Réglages • filtres actifs"}).clicked() { self.advanced_open = true; }
-            ui.menu_button("Outils", |ui| {
-                let mut changed = false;
-                for (name, destination) in [
-                    ("Binaire Geonexis…", &mut self.args.geonexis),
-                    ("Blender…", &mut self.args.blender),
-                    ("Python…", &mut self.args.python),
-                    ("Pont Blender pipeline.py…", &mut self.args.pipeline),
-                ] {
-                    if ui.button(name).clicked() {
-                        if let Some(file) = FileDialog::new().set_title(name).pick_file() {
-                            *destination = Some(file);
-                            changed = true;
-                        }
-                        ui.close();
-                    }
-                }
-                if changed || ui.button("Actualiser les chemins").clicked() {
-                    self.discover(&ctx);
-                    ui.close();
-                }
-                if let Some(t) = &self.tools {
-                    ui.label(format!("Moteur : {}", t.geonexis.display()));
-                }
-            });
-        });
-    }
-
-    fn side(&mut self, ui: &mut egui::Ui) {
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            if ui.add_enabled(!self.exporting, egui::Button::new("Ouvrir des secteurs…")).clicked()
-                && let Some(root) = FileDialog::new().set_title("Dossier contenant manifest.json").pick_folder() {
-                self.select_lot(root);
-            }
-            if ui.add_enabled(!self.exporting, egui::Button::new("Ouvrir un .blend…")).clicked()
-                && let Some(path) = FileDialog::new().add_filter("Blender", &["blend"]).pick_file() {
-                self.notice = match self.tools.as_ref().ok_or_else(||"Vérifie les outils.".to_string()).and_then(|tools|tools.open_blender(&path)) {
-                    Ok(()) => Notice::new(format!("Blender lancé pour {}",path.display())),
-                    Err(e) => Notice::error(e)
-                };
-            }
-            if ui.add_enabled(!self.exporting, egui::Button::new("Ouvrir toute la carte par zones…"))
-                .on_hover_text("Pour un .blend Geonexis avec premier plan. Charge progressivement le fond entier. Échap interrompt le chargement.").clicked()
-                && let Some(path)=FileDialog::new().add_filter("Blender", &["blend"]).pick_file(){
-                self.notice=match self.tools.as_ref().ok_or_else(||"Vérifie les outils.".to_string()).and_then(|tools|tools.launch_blender(&path,true)){
-                    Ok(())=>Notice::new("Ouverture progressive · Échap dans Blender pour arrêter l’ajout de zones."),
-                    Err(e)=>Notice::error(e)
-                };
-            }
-            if ui.add_enabled(!self.exporting,egui::Button::new("Explorer de près…"))
-                .on_hover_text("Carte compacte avec premier plan · masque les secteurs hors champ pendant la navigation. Échap avant de modifier ou d’enregistrer.")
-                .clicked() && let Some(path)=FileDialog::new().add_filter("Blender",&["blend"]).pick_file(){
-                self.notice=match self.tools.as_ref().ok_or_else(||"Vérifie les outils.".to_string()).and_then(|tools|tools.open_navigation(&path,true,true)){
-                    Ok(())=>Notice::new("Exploration · Échap rétablit le premier plan dans Blender."),
-                    Err(e)=>Notice::error(e)
-                };
-            }
-            if ui.button("Préréglages…").clicked() { self.preset_open = true; }
-            ui.separator();
-            self.available_scene_presets(ui);
-            ui.separator();
-            ui.heading("Sélection");
-            if let Some(bounds) = self.selected {
-                let [x1, z1, x2, z2] = bounds;
-                let width = i64::from(x2 - x1 + 1) * 16;
-                let depth = i64::from(z2 - z1 + 1) * 16;
-                ui.label(egui::RichText::new(format!("{} chunks · {width} × {depth} blocs", count_chunks(bounds)))
-                    .color(ACCENT));
-                ui.monospace(format!("Blocs X : {} … {}", x1*16, x2*16+15));
-                ui.monospace(format!("Blocs Z : {} … {}", z1*16, z2*16+15));
-
-                ui.small(format!("Origine de l’export : X {} · Z {}", x1*16, z1*16));
-                if ui.small_button("Effacer le cadre").clicked() { self.selected = None; }
-            } else {
-                ui.label("Glisse sur la carte pour tracer une zone ou saisis ses bornes.");
-            }
-            ui.checkbox(&mut self.crop_y, "Découper la hauteur Y");
-            if self.crop_y {
-                ui.horizontal(|ui| {
-                    ui.label("Y min");
-                    ui.add(egui::TextEdit::singleline(&mut self.min_y).desired_width(45.0));
-                    ui.label("Y max");
-                    ui.add(egui::TextEdit::singleline(&mut self.max_y).desired_width(45.0));
-                });
-                ui.small("Hauteurs en blocs, bornes inclusives.");
-            }
-            ui.separator();
-            ui.heading("Scène Blender");
-            let row = ui.horizontal(|ui| {
-                ui.selectable_value(&mut self.visual, Visual::Proxy, "Sans textures (proxy)");
-                ui.selectable_value(&mut self.visual, Visual::Textured, "Textures Minecraft");
-            });
-            row.response.on_hover_text("N’affecte pas les exports OBJ");
-            match self.visual {
-                Visual::Proxy => { ui.small("Fusion de cubes, sans ressources. Recommandé pour une zone étendue."); }
-                Visual::Textured if self.format == Format::Blend => {
-                    ui.checkbox(&mut self.compact,"Scène compacte · gestion des surfaces");
-                    if self.compact {
-                        self.navigation_controls(ui);
-                        self.appearance_controls(ui);
-                        ui.collapsing("Régions indépendantes",|ui|self.region_controls(ui));
-                        ui.checkbox(&mut self.ray_partition,"Partitionner pour le lancer de rayons").on_hover_text("Découpe spatiale des secteurs jusqu’à quatre lots. Plus d’objets, fusion limitée aux lots. À comparer au rendu.");
-                        ui.collapsing("Fusion par texture", |ui| {
-                            ui.checkbox(&mut self.face_fusion,"Fusionner les surfaces compatibles");
-                            ui.label("Textures à garder séparées, une par ligne ou séparées par une virgule");
-                            ui.add(egui::TextEdit::multiline(&mut self.no_fusion).desired_rows(2).char_limit(4096).hint_text("minecraft:block/stone"));
-                            if let Err(message)=presets::fusion::exceptions(&self.no_fusion){ui.colored_label(WARN,message);}
-                        });
-                        if !self.face_fusion || !self.no_fusion.is_empty(){
-                            ui.colored_label(WARN,"Fusion limitée. Coût potentiellement supérieur à la prévision.");
-                        }
-                        ui.collapsing("Reprise et dossier de travail", |ui| {
-                            ui.small("Choisis un disque local avec liens physiques. Relance le même export après interruption pour réutiliser les maillages Rust terminés. Blender reconstruit la scène.");
-                            if ui.button("Choisir un dossier de travail…").clicked()
-                                && let Some(p)=FileDialog::new().pick_folder() {
-                                self.work_dir=Some(p);
-                            }
-                            if let Some(folder)=&self.work_dir {
-                                ui.label(folder.display().to_string());
-                                if ui.button("Désactiver la reprise").clicked(){self.work_dir=None;}
-                            }
-                        });
-                        ui.checkbox(&mut self.instances, "Instancier les modèles répétés");
-                        ui.add_enabled(self.instances,egui::Checkbox::new(&mut self.dense,"Partager les faces isolées"));
-                        ui.checkbox(&mut self.focus, "N’afficher que le premier plan à l’ouverture");
-                        if self.focus {
-                            ui.small("Marque les secteurs avec Éditer FG. Le reste est inclus au rendu. Dans Blender, déplie Geonexis Background et active l’écran de la zone voulue.");
-                        }
-                        self.opening_controls(ui);
-                        if let Some(cost) = self.compact_estimate() {
-                            ui.group(|ui| {
-                                ui.strong("Estimation avant export");
-                                ui.small(cost.summary());
-                                if let Some(message) = cost.warning() {
-                                    ui.colored_label(WARN, message);
-                                }
-                            });
-                        }
-                        ui.small(if self.instances {
-                            "Fichier autonome plus léger grâce aux modèles partagés. Aucun LOD automatique."
-                        } else {
-                            "Maillages directs par secteur. Fichier plus volumineux, navigation parfois plus fluide."
-                        });
-                    } else {
-                        ui.small("Mode classique. Les grandes zones conservent les secteurs intermédiaires.");
-                    }
-                }
-                Visual::Textured => {ui.small("Les secteurs sont indépendants. Choisis Blender (.blend) pour la fusion avec instances.");}
-            }
-            ui.checkbox(&mut self.open_when_ready, "Ouvrir Blender après l’export");
-            if ui.add_enabled(self.last_blend.is_some(), egui::Button::new("Ouvrir dans Blender")).clicked() {
-                self.open_blend();
-            }
-            if let Some(scene) = &self.last_blend {
-                ui.small(format!("Dernière scène : {} mesh(s) · {} sommets · Blender {}",
-                                 scene.meshes, scene.vertices, scene.blender_version));
-                ui.small(format!("Ancrage X/Z : {} / {}", scene.origin_xz[0], scene.origin_xz[1]));
-                if let Some(stored)=scene.stored {
-                    ui.small(format!("{} faces stockées · {} après instanciation",stored,scene.quads));
-                    ui.small(format!("{} faces économisées par fusion · {} instances de {} modèles",scene.merged.unwrap_or(0),scene.instances.unwrap_or(0),scene.prototypes.unwrap_or(0)));
-                }
-                if let Some(n)=scene.resumed {ui.small(format!("Reprise · géométrie de {n} secteurs réutilisée"));}
-                if scene.checkpoint_retained {ui.colored_label(WARN,"Scène publiée. Fichiers de reprise encore présents.");}
-                if scene.vanilla_cull == Some(true) {
-                    ui.small("Optimisation cubes vanilla vérifiés");
-                }
-                if scene.open_requested && !scene.open_launched {
-                    ui.colored_label(WARN, "La scène est prête mais ne s’est pas ouverte automatiquement.");
-                }
-                if !scene.asset_issues.is_empty() {
-                    ui.collapsing("Alertes de ressources", |ui| {
-                        for warning in &scene.asset_issues { ui.small(warning); }
-                    });
-                }
-            }
-            ui.separator();
-            ui.heading("Packs de ressources");
-            if let Some(version) = &self.world_version {
-                ui.small(format!("Version du monde : {version}"));
-            }
-            if !self.palette_colors.is_empty() {
-                ui.small(format!("Carte : {} teintes issues des textures des packs.",self.palette_colors.len()));
-            }
-            if let Some(issue) = &self.palette_error { ui.small(issue); }
-
-            ui.small("En haut = priorité maximale. La base reste en dessous de tous les packs.");
-            ui.horizontal_wrapped(|ui| {
-                if ui.button("JAR client…").clicked()
-                    && let Some(path) = FileDialog::new().add_filter("JAR Minecraft", &["jar"]).pick_file() {
-                    self.assets = Some(path);
-                    self.assets_pinned = true;
-                }
-                if ui.button("Dossier d’assets…").clicked()
-                    && let Some(path) = FileDialog::new().pick_folder() {
-                    self.assets = Some(path);
-                    self.assets_pinned = true;
-                }
-            });
-            ui.horizontal_wrapped(|ui| {
-                for (version, path) in &self.detected_clients {
-                    if ui.small_button(format!("Java {version} détecté")).on_hover_text(
-                        "Choisit le JAR installé ; l’optimisation contrôle ensuite son empreinte."
-                    ).clicked() {
-                        self.assets = Some(path.clone());
-                        self.assets_pinned = true;
-                    }
-                }
-            });
-            if let Some(path) = &self.assets {
-                ui.add(egui::Label::new(format!("Base : {}", display_name(path))).truncate())
-                    .on_hover_text(path.display().to_string());
-            } else {
-                if self.visual == Visual::Textured {
-                    ui.colored_label(WARN, "Textures : sélectionne le JAR client Minecraft de la bonne version.");
-                } else {
-                    ui.small("Aucune base sélectionnée.");
-                }
-            }
-            let mut up = None;
-            let mut down = None;
-            let mut remove = None;
-            for (i, path) in self.first_wins_packs.iter().enumerate() {
-                ui.horizontal(|ui| {
-                    if ui.add_enabled(i > 0, egui::Button::new("↑").small()).clicked() { up = Some(i); }
-                    if ui.add_enabled(i + 1 < self.first_wins_packs.len(), egui::Button::new("↓").small()).clicked() { down = Some(i); }
-                    if ui.small_button("×").on_hover_text("Retirer le pack").clicked() { remove = Some(i); }
-                    ui.add(egui::Label::new(display_name(path)).truncate()).on_hover_text(path.display().to_string());
-                });
-            }
-            if let Some(i) = up { self.first_wins_packs.swap(i, i-1); }
-            if let Some(i) = down { self.first_wins_packs.swap(i, i+1); }
-            if let Some(i) = remove { self.first_wins_packs.remove(i); }
-            ui.horizontal_wrapped(|ui| {
-                let can_add = self.first_wins_packs.len() < MAX_PACKS;
-                if ui.add_enabled(can_add, egui::Button::new("+ ZIP")).clicked()
-                    && let Some(path) = FileDialog::new().add_filter("Pack ZIP", &["zip"]).pick_file() {
-                    self.first_wins_packs.insert(0, path);
-                }
-                if ui.add_enabled(can_add, egui::Button::new("+ Dossier")).clicked()
-                    && let Some(path) = FileDialog::new().pick_folder() {
-                    self.first_wins_packs.insert(0, path);
-                }
-            });
-        });
-    }
-
-    fn footer(&mut self, ui: &mut egui::Ui) {
-        let ctx = ui.ctx().clone();
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let ready = self.world.is_some()
-                && self.selected.is_some()
-                && self.tools.is_some()
-                && !self.exporting;
-            if ui
-                .add_enabled(ready, egui::Button::new("Exporter…"))
-                .clicked()
-            {
-                self.begin_export(&ctx);
-            }
-            ui.separator();
-            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                if self.exporting || self.preview_running {
-                    ui.spinner();
-                }
-                if let Some(p) = &self.compact_progress {
-                    ui.label(p.label());
-                    if ui
-                        .add_enabled(!p.cancelled(), egui::Button::new("Annuler"))
-                        .clicked()
-                        && let Err(e) = p.cancel()
-                    {
-                        self.notice = Notice::error(e);
-                    }
-                    ctx.request_repaint_after(std::time::Duration::from_millis(200));
-                    return;
-                }
-                if let Some([x, z]) = self.viewport.hovered_block() {
-                    ui.monospace(format!("X {x}   Z {z}"))
-                        .on_hover_text(format!(
-                            "Chunk {} / {}",
-                            x.div_euclid(16),
-                            z.div_euclid(16)
-                        ));
-                    if let Some((y, step)) = self.viewport.hovered_height() {
-                        ui.monospace(if step == 1 {
-                            format!("Y {y}")
-                        } else {
-                            format!("≈Y {y} · pas {step}")
-                        });
-                    }
-                    if let Some(biome) = self.viewport.hovered_biome() {
-                        ui.monospace(biome);
-                    }
-                    if !self.biome_view
-                        && let Some(id) = self.viewport.hovered_block_id()
-                    {
-                        ui.monospace(id);
-                    }
-                    ui.separator();
-                }
-                let (message, warn) = if self.exporting || self.notice.warn {
-                    (&self.notice.message, self.notice.warn)
-                } else if let Some(err) = &self.preview_warning {
-                    (err, true)
-                } else {
-                    (&self.notice.message, false)
-                };
-                ui.add(
-                    egui::Label::new(egui::RichText::new(message).color(if warn {
-                        WARN
-                    } else {
-                        MUTED
-                    }))
-                    .truncate(),
-                )
-                .on_hover_text(message);
-            });
-        });
-    }
-
     fn available_scene_presets(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Préréglages de scène");
+        super::theme::strip(ui, "PRÉRÉGLAGES DE SCÈNE");
         ui.add(
             egui::TextEdit::singleline(&mut self.scene_search)
                 .hint_text("Rechercher…")
@@ -566,6 +109,8 @@ impl Studio {
             instances: Some(self.instances),
             dense: Some(self.dense),
             focus: Some(self.focus),
+            entity_types: self.entity_types.clone(),
+            motion: self.motion.clone(),
             appearance: Some(self.appearance.clone()),
             ray_partition: Some(self.ray_partition),
             face_fusion: Some(self.face_fusion),
@@ -575,12 +120,16 @@ impl Studio {
             tile_workers: Some(self.tile_workers),
             y_bounds: parse_y_bounds(&self.min_y, &self.max_y).ok(),
             bounds: self.selected,
+            block_bounds: self.viewport.block_bounds(),
         }
     }
 
     pub(super) fn apply_preset(&mut self, p: Preset) {
+        self.cancel_center();
         self.progressive = false;
         self.filters = p.filters.unwrap_or_default();
+        self.entity_types = p.entity_types;
+        self.motion = p.motion;
         if let Some(grid) = p.grid {
             self.show_grid = grid;
             self.viewport.set_grid(grid);
@@ -641,7 +190,8 @@ impl Studio {
         if self.world.is_some()
             && let Some(bounds) = p.bounds
         {
-            self.selected = Some(bounds);
+            self.block_mode = p.block_bounds.is_some();
+            self.set_selection(Some(bounds), p.block_bounds);
             if let Some(cells) = p.foreground {
                 self.foreground_selection = Some((bounds, self.tile_side));
                 self.foreground = cells.into_iter().collect();
@@ -654,7 +204,7 @@ impl Studio {
         let mut apply = None;
         egui::Window::new("Préréglages Geonexis et MiEx").open(&mut open)
             .default_width(430.).show(ctx, |ui| {
-                ui.label("Sauvegarde tes réglages ou importe les options compatibles d’un fichier JSON MiEx.");
+                ui.label("Sauvegarde tes réglages ou importe un JSON Geonexis, MiEx ou settings.json d’un export USD.");
                 ui.horizontal(|ui| {
                     if ui.button("Importer un JSON…").clicked()
                         && let Some(p) = FileDialog::new().add_filter("JSON", &["json"]).pick_file() {
@@ -663,7 +213,7 @@ impl Studio {
                             Err(e) => { self.preset_items.clear(); self.notice = Notice::error(e); }
                         }
                     }
-                    if ui.button("Enregistrer mes réglages…").clicked()
+                    if ui.add_enabled(self.pending_center.is_none(), egui::Button::new("Enregistrer mes réglages…")).clicked()
                         && let Some(p) = FileDialog::new().add_filter("JSON", &["json"])
                             .set_file_name("Geonexis-preset.json").save_file() {
                         let p = if p.extension().is_none() { p.with_extension("json") } else { p };
@@ -695,6 +245,9 @@ impl Studio {
                 if let Some(item) = self.preset_items.get(self.preset_index) {
                     if let Some([x,z,end_x,end_z])=item.loaded.preset.bounds {
                         ui.label(format!("Chunks X {x}…{end_x} · Z {z}…{end_z}"));
+                    }
+                    if let Some([x,z,ex,ez])=item.loaded.preset.block_bounds {
+                        ui.label(format!("Blocs X {x}…{ex} · Z {z}…{ez}"));
                     }
                     if let Some(active)=item.loaded.preset.ray_partition {
                         ui.label(if active {"Partitionnement des rayons activé"} else {"Partitionnement des rayons désactivé"});
@@ -738,6 +291,7 @@ impl Studio {
     fn extra_dialogs(&mut self, ctx: &egui::Context) {
         let mut open = self.tp_open;
         let mut go = false;
+        let mut target = None;
         egui::Window::new("TP · rejoindre des coordonnées")
             .open(&mut open)
             .collapsible(false)
@@ -747,7 +301,33 @@ impl Studio {
                 let input = ui.text_edit_singleline(&mut self.goto_input);
                 go = ui.button("Rejoindre").clicked()
                     || (input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
+                for (label, point) in [
+                    ("Apparition du monde", &self.level_map.spawn),
+                    ("Joueur local", &self.level_map.player),
+                ] {
+                    let Some(point) = point else { continue };
+                    let index = self.dimensions.iter().position(|d| d.id == point.dimension);
+                    let [x, z] = point.xz;
+                    let title = format!("{label} · {} · {x}, {z}", point.dimension);
+                    if ui
+                        .add_enabled(index.is_some(), egui::Button::new(title))
+                        .on_disabled_hover_text("Dimension absente de la sauvegarde ouverte.")
+                        .on_hover_text(
+                            "Déplace la carte. Changer de dimension efface le cadre et l’origine.",
+                        )
+                        .clicked()
+                    {
+                        target = index.map(|i| (i, x, z));
+                    }
+                }
             });
+        if let Some((index, x, z)) = target {
+            if index != self.active_dimension {
+                self.set_dimension(index, ctx);
+            }
+            self.goto_input = format!("{x} {z}");
+            go = true;
+        }
         if go {
             self.goto();
             open = false;
@@ -757,15 +337,6 @@ impl Studio {
         egui::Window::new("Réglages avancés").open(&mut advanced).default_width(495.0).default_height(610.).vscroll(true)
             .show(ctx, |ui| {
                 ui.heading("Carte");
-                if ui.checkbox(&mut self.light_controls, "Commandes claires, style MiEx").changed() {
-                    let mut visuals = if self.light_controls { egui::Visuals::light() } else { egui::Visuals::dark() };
-                    if !self.light_controls {
-                        visuals.panel_fill = egui::Color32::from_rgb(25, 32, 38);
-                        visuals.window_fill = egui::Color32::from_rgb(28, 37, 42);
-                        visuals.extreme_bg_color = egui::Color32::from_rgb(16, 23, 28);
-                    }
-                    ctx.set_visuals(visuals);
-                }
                 if ui.checkbox(&mut self.show_grid, "Grille adaptative (chunks et régions)").changed() {
                     self.viewport.set_grid(self.show_grid);
                 }
@@ -804,7 +375,7 @@ impl Studio {
                     egui::Checkbox::new(&mut self.merge_faces, "Fusionner les faces coplanaires (OBJ et proxy)"))
                     .on_hover_text("Diminue le nombre de faces sans changer la silhouette. Désactive pour garder une face par bloc visible.");
                 let y = if self.crop_y {parse_y_bounds(&self.min_y,&self.max_y).ok()}else{None};
-                self.filters.show(ui,self.selected,y, self.format!=Format::Obj && self.visual==Visual::Textured);
+                self.filters.show(ui,self.selected_blocks(),y, self.format!=Format::Obj && self.visual==Visual::Textured);
                 ui.checkbox(&mut self.crop_y, "Découpe verticale (Y)");
                 ui.add_enabled_ui(self.crop_y, |ui| ui.horizontal(|ui| {
                     ui.label("Min");
@@ -829,7 +400,11 @@ impl Studio {
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .show(ctx, |ui| {
-                ui.label("Quatre coordonnées de chunks. Le maximum est inclus.");
+                ui.label(if self.block_mode {
+                    "Quatre coordonnées de blocs. Le maximum est inclus."
+                } else {
+                    "Quatre coordonnées de chunks. Le maximum est inclus."
+                });
                 egui::Grid::new("bounds_fields").show(ui, |ui| {
                     for (n, field) in ["X min", "Z min", "X max", "Z max"].iter().enumerate() {
                         ui.label(*field);
@@ -845,11 +420,8 @@ impl Studio {
                 }
                 ui.horizontal(|ui| {
                     if ui.button("Appliquer").clicked() {
-                        match parse_bounds(&self.bounds_input) {
-                            Ok(bounds) => {
-                                self.selected = Some(bounds);
-                                self.bounds_edit = false;
-                            }
+                        match self.apply_bounds_input() {
+                            Ok(()) => self.bounds_edit = false,
                             Err(e) => self.bounds_error = Some(e),
                         }
                     }
@@ -862,6 +434,9 @@ impl Studio {
     }
 }
 
+#[cfg(test)]
+mod recovery_test;
+
 impl eframe::App for Studio {
     fn logic(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         self.pump(ctx);
@@ -869,18 +444,54 @@ impl eframe::App for Studio {
 
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        if self.at_home {
+            self.landing(ui);
+            return;
+        }
+        if self.stage.active() {
+            self.at_home = self.stage.show(ui);
+            return;
+        }
         self.sector_window(&ctx);
-        egui::Panel::top("toolbar").show(ui, |ui| self.toolbar(ui));
+        let project_root = self.desk.project.as_ref().map(|p| p.root.clone());
+        super::theme::top(ui, project_root.as_deref(), |ui| self.toolbar(ui));
         egui::Panel::bottom("footer").show(ui, |ui| self.footer(ui));
-        egui::Panel::right("packs")
-            .default_size(292.0)
-            .min_size(254.0)
-            .resizable(true)
-            .show(ui, |ui| self.side(ui));
+        self.director(ui);
+        if self.desk.inspector {
+            egui::Panel::right("packs")
+                .default_size(292.0)
+                .min_size(254.0)
+                .resizable(true)
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.strong("EXPORT    /    RESSOURCES");
+                        if ui.small_button("Fermer").clicked() {
+                            self.desk.inspector = false;
+                        }
+                    });
+                    self.side(ui)
+                });
+        }
         egui::CentralPanel::default().show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.strong("Vue de dessus");
-                ui.small("Nord ↑ · clic gauche pour sélectionner · droit pour déplacer · Ctrl+clic pour exclure un secteur");
+                ui.label(
+                    egui::RichText::new("CARTE   /   XZ")
+                        .monospace()
+                        .strong()
+                        .color(super::theme::accent(ui)),
+                );
+                if self.map_paused && ui.button("Reprendre le chargement").clicked() {
+                    self.set_map_paused(false, &ctx);
+                }
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(
+                            "Gauche  Sélection   ·   Droit  Déplacer   ·   Ctrl+clic  Exclure",
+                        )
+                        .small(),
+                    )
+                    .truncate(),
+                );
                 if self.show_grid && self.world.is_some() {
                     let step = self.viewport.grid_step();
                     ui.small(format!("Grille : {} chunk(s)", step));
@@ -895,19 +506,23 @@ impl eframe::App for Studio {
                     self.foreground_selection = fg_frame;
                     self.foreground.clear();
                 }
-                self.viewport.set_volumes(&self.filters.boxes,self.filters.inside);
+                self.viewport
+                    .set_volumes(&self.filters.boxes, self.filters.inside);
                 self.viewport.set_foreground_overlay(
                     self.tile_side,
                     self.editing_fg,
                     &self.foreground,
                 );
+                let before = self.selected_blocks();
                 if let Some([x, z]) = self.viewport.show(ui, &mut self.selected)
                     && let Some(bounds @ [min_x, min_z, _, _]) = self.selected
                 {
                     let side = i32::from(self.tile_side);
                     let key = ((x - min_x).div_euclid(side), (z - min_z).div_euclid(side));
-                    if ui.input(|i|i.modifiers.ctrl) {
-                        if let Err(e)=self.filters.toggle_sector(bounds,side,key){ self.notice=Notice::error(e); }
+                    if ui.input(|i| i.modifiers.ctrl) {
+                        if let Err(e) = self.filters.toggle_sector(bounds, side, key) {
+                            self.notice = Notice::error(e);
+                        }
                     } else if self.editing_fg && !self.foreground.remove(&key) {
                         if self.foreground.len() < 128 {
                             self.foreground.insert(key);
@@ -918,6 +533,9 @@ impl eframe::App for Studio {
                     }
                     ctx.request_repaint();
                 }
+                if before != self.selected_blocks() {
+                    self.cancel_center();
+                }
                 if self.foreground_selection != self.selected.map(|bounds| (bounds, self.tile_side))
                 {
                     self.foreground.clear();
@@ -925,14 +543,47 @@ impl eframe::App for Studio {
                         self.selected.map(|bounds| (bounds, self.tile_side));
                 }
             } else {
-                let text = if self.world_loading {
-                    "Index des régions en cours…"
-                } else {
-                    "Ouvre un monde Java pour charger sa carte."
-                };
-                ui.centered_and_justified(|ui| ui.label(text));
+                ui.vertical_centered(|ui| {
+                    ui.add_space((ui.available_height() * 0.38).max(0.));
+                    ui.label(
+                        egui::RichText::new("GEONEXIS   /   STUDIO")
+                            .monospace()
+                            .size(22.)
+                            .color(super::theme::accent(ui)),
+                    );
+                    if self.world_loading {
+                        ui.spinner();
+                        ui.label("Index des régions en cours…");
+                        return;
+                    }
+                    ui.add_space(8.);
+                    if ui
+                        .add_sized([220., 28.], egui::Button::new("Ouvrir un monde Java…"))
+                        .clicked()
+                        && let Some(path) = FileDialog::new()
+                            .set_title("Monde Java ou dossier region")
+                            .pick_folder()
+                    {
+                        self.open_map(path, &ctx)
+                    }
+                    if ui
+                        .add_sized([220., 28.], egui::Button::new("Reprendre un projet…"))
+                        .clicked()
+                        && let Some(path) = FileDialog::new()
+                            .set_title("Projet Geonexis de confiance")
+                            .pick_folder()
+                    {
+                        self.args.project = Some(path)
+                    }
+                    if ui.button("Bibliothèque de mondes").clicked() {
+                        self.library.open();
+                    }
+                });
             }
         });
+        if let Some(path) = self.library.show(&ctx) {
+            self.open_map(path, &ctx);
+        }
         self.bounds_dialog(&ctx);
         self.extra_dialogs(&ctx);
         self.preset_dialog(&ctx);
@@ -985,7 +636,7 @@ impl eframe::App for Studio {
             let texture_evidence = smoke
                 .expected_texture_block
                 .as_ref()
-                .and_then(|id| self.palette_colors.get(id).map(|rgb| (id, rgb)));
+                .and_then(|id| self.palette_colors.blocks.get(id).map(|rgb| (id, rgb)));
             if smoke.expected_texture_block.is_some()
                 && texture_evidence.is_none()
                 && Instant::now() < smoke.deadline
@@ -1021,7 +672,7 @@ impl eframe::App for Studio {
                         "texture_evidence": texture_evidence,
                         "world_version": self.world_version,
                         "terrain": smoke.terrain_mode.then_some(preview),
-                        "overview": smoke.overview, "backend": "eframe-glow", "window_frame_drawn": true,
+                        "overview": smoke.overview, "backend": "eframe-wgpu", "window_frame_drawn": true,
                     })
                 })
                 .or_else(|| {

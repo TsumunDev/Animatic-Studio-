@@ -6,6 +6,7 @@ use geonexis::rules::{GROUPS, Rules};
 #[serde(deny_unknown_fields, default)]
 pub struct Filters {
     groups: [bool; 16],
+    exceptions: String,
     drop: String,
     only: String,
     split: String,
@@ -19,6 +20,53 @@ pub struct Filters {
     keep_faces: bool,
 }
 impl Filters {
+    /// Restore compact rule strings only after validating their grammar.
+    pub(crate) fn restore(origin: [i32; 3], raw: Option<&str>) -> Result<Self, String> {
+        let mut f = Self {
+            origin: Some(origin),
+            ..Default::default()
+        };
+        if let Some(raw) = raw {
+            let rules = Rules::parse(raw)?;
+            rules.validate_target(true)?;
+            f.air = rules.air;
+            f.inside = rules.inside;
+            f.hide = rules.hide;
+            f.fill = rules.fill;
+            f.individual = rules.individual;
+            f.keep_faces = rules.keep_faces;
+            for (key, value) in raw.split(';').filter_map(|s| s.split_once(':')) {
+                match key {
+                    "groups" => {
+                        for id in value.split(',') {
+                            let index = GROUPS
+                                .iter()
+                                .position(|(g, _)| *g == id)
+                                .ok_or("Famille inconnue.")?;
+                            f.groups[index] = true;
+                        }
+                    }
+                    "except" => f.exceptions = value.into(),
+                    "drop" => f.drop = value.into(),
+                    "only" => f.only = value.into(),
+                    "split" => f.split = value.into(),
+                    "box" => f.boxes.push(
+                        value
+                            .split(',')
+                            .map(str::parse)
+                            .collect::<Result<Vec<i32>, _>>()
+                            .map_err(|_| "Volume invalide.")?
+                            .try_into()
+                            .map_err(|_| "Volume incomplet.")?,
+                    ),
+                    _ => return Err("Filtre inconnu.".into()),
+                }
+            }
+        }
+        f.encode(true)?;
+        Ok(f)
+    }
+
     pub(crate) fn changes_geometry(&self) -> bool {
         self.groups.iter().any(|&v| v)
             || !self.drop.is_empty()
@@ -87,6 +135,7 @@ impl Filters {
             flags.push(format!("groups:{}", groups.join(",")));
         }
         for (key, value) in [
+            ("except", &self.exceptions),
             ("only", &self.only),
             ("drop", &self.drop),
             ("split", &self.split),
@@ -131,7 +180,7 @@ impl Filters {
     pub fn show(
         &mut self,
         ui: &mut egui::Ui,
-        selection: Option<[i32; 4]>,
+        blocks: Option<[i32; 4]>,
         y: Option<[i32; 2]>,
         textured: bool,
     ) {
@@ -151,6 +200,9 @@ impl Filters {
                 }
             });
             ui.small("Blocs Minecraft reconnus par identifiant. Les blocs de mods se règlent ci-dessous.");
+            ui.label("Exceptions aux familles retirées");
+            ui.add(egui::TextEdit::singleline(&mut self.exceptions).hint_text("oak_leaves, tinted_glass").char_limit(8192).desired_width(f32::INFINITY));
+            ui.small("Les listes « Garder uniquement », « Retirer » et les volumes restent prioritaires.");
         });
         ui.collapsing("Blocs par identifiant et objets individuels",|ui|{
             ui.small("Virgules ou espaces • 256 noms par liste • les exclusions priment.");
@@ -165,10 +217,10 @@ impl Filters {
         });
         ui.collapsing(format!("Volumes XYZ · {} sur 16",self.boxes.len()),|ui|{
             ui.small("Coordonnées de blocs inclusives. Ajoute une sélection, puis élargis le cadre d’export si nécessaire.");
-            if ui.add_enabled(selection.is_some() && self.boxes.len()<16,egui::Button::new("Ajouter la sélection")).clicked()
-                && let Some([x,z,u,v])=selection {
+            if ui.add_enabled(blocks.is_some() && self.boxes.len()<16,egui::Button::new("Ajouter la sélection")).clicked()
+                && let Some([x,z,u,v])=blocks {
                 let [lo,hi]=y.unwrap_or([-2048,2047]);
-                self.boxes.push([x*16,lo,z*16,u*16+15,hi,v*16+15]);
+                self.boxes.push([x,lo,z,u,hi,v]);
             }
             let mut remove=None;
             for (i,b) in self.boxes.iter_mut().enumerate() {
@@ -198,7 +250,7 @@ impl Filters {
         ui.collapsing("Origine de la scène .blend",|ui|{
             let mut custom=self.origin.is_some();
             if ui.checkbox(&mut custom,"Fixer le repère XYZ pour les exports successifs").changed(){
-                self.origin=custom.then(||selection.map_or([0;3],|[x,z,_,_]|[x*16,0,z*16]));
+                self.origin=custom.then(||blocks.map_or([0;3],|[x,z,_,_]|[x,0,z]));
             }
             if let Some(coords)=&mut self.origin {
                 ui.horizontal(|ui|{
@@ -244,6 +296,7 @@ mod tests {
     #[test]
     fn round_trip_and_target() {
         let mut f = Filters {
+            exceptions: "bubble_column".into(),
             split: "chest, mod:block".into(),
             boxes: vec![[-10, -64, 0, 10, 20, 20]],
             air: true,
@@ -254,7 +307,7 @@ mod tests {
         let copy: Filters = serde_json::from_str(&serde_json::to_string(&f).unwrap()).unwrap();
         assert_eq!(
             copy.encode(true).unwrap().unwrap(),
-            "groups:water;split:chest,mod:block;box:-10,-64,0,10,20,20;air"
+            "groups:water;except:bubble_column;split:chest,mod:block;box:-10,-64,0,10,20,20;air"
         );
         f.clear_regions();
         f.split = "stone;hide".into();

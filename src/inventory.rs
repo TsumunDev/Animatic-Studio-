@@ -23,9 +23,9 @@ fn resource_part(s: &str) -> bool {
         })
 }
 
-// Walk only actual directories below the selected input. A user can still
-// explicitly select an alternate drive, junction or linked world as input.
-fn real_dir(path: &Path) -> bool {
+/// Walk only actual directories below the selected input. A user can still
+/// explicitly select an alternate drive, junction or linked world as input.
+pub fn real_dir(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| {
         #[cfg(windows)]
         {

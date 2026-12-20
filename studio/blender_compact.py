@@ -1,6 +1,6 @@
 """One background Blender for the entire Rust mesh stream. Blender 5.x."""
 import argparse
-import hashlib
+import errno
 import re
 import json
 import os
@@ -19,6 +19,7 @@ import pipeline
 from assets import AssetPack
 from blender_scene_preset import apply_scene_preset
 from compact_palette import Palette
+from compact_recovery import recovery_context
 
 
 def check_active(watch):
@@ -306,25 +307,18 @@ class Builder:
         bpy.data.orphans_purge(do_recursive=True)
 
 
-def build(a, folder):
+def build(a, folder, anchors):
     cmd = [a.geonexis, "compact", a.world, *a.bounds, a.side]
     if a.rules:
         cmd.extend(pipeline.rule_flags(a.rules))
     if a.y_range:
         cmd.append("--y-range="+a.y_range)
+    cmd.extend(pipeline.crop_flags(a.xz_range))
     if a.appearance:
         cmd.extend(["--appearance",a.appearance])
     if a.work:
         # The engine also checks the actual grid and the resolved model palette.
-        signature = hashlib.sha256(json.dumps([a.origin, a.scene_preset, a.focus,
-            sorted(a.foreground), a.rules, a.y_range, a.bounds, a.side], sort_keys=True).encode())
-        for source in [a.geonexis, a.assets, *a.pack]:
-            source = source.resolve(strict=True)
-            signature.update(json.dumps(str(source)).encode())
-            if source.is_file():
-                with source.open("rb") as file:
-                    signature.update(hashlib.file_digest(file,"sha256").digest())
-        cmd.extend(["--work",a.work,signature.hexdigest()])
+        cmd.extend(["--work", a.work, recovery_context(a, lambda: check_active(a.watch))])
     if a.ray_partition:
         cmd.append("--ray-partition")
     if a.dense:
@@ -362,6 +356,8 @@ def build(a, folder):
                 err.seek(0)
                 detail = err.read(4096).decode("utf-8", "replace")
                 if detail and (a.watch is None or a.watch.is_dir()):
+                    if "GX_STORAGE_FULL" in detail.splitlines():
+                        raise OSError(errno.ENOSPC, "Disque de travail plein.") from exc
                     raise RuntimeError(detail) from exc
                 raise
         done = time.perf_counter()
@@ -380,6 +376,13 @@ def build(a, folder):
                 result.update(read_ms=int(read_ms), stream_ms=int(stream_ms))
         mats = palette.mats
         images = {node.image for i in palette.used for node in palette.materials[i].node_tree.nodes if node.type == "TEX_IMAGE"}
+        conflicts = sorted((image for image in images if image and "geonexis_shadowed_packs" in image),
+                           key=lambda image: image["geonexis_texture_id"])
+        builder.scene["geonexis_texture_conflicts"] = len(conflicts)
+        result["texture_conflicts"] = len(conflicts)
+        result["texture_examples"] = [
+            dict(texture=image["geonexis_texture_id"], winner=image["geonexis_pack_rank"],
+                 shadowed=list(image["geonexis_shadowed_packs"])) for image in conflicts[:16]]
         result.update(textures=len(images), materials=len(palette.used), missing_textures=len(mats.missing_textures),
                       asset_issues=sorted(pack.issues)[:100], palette_s=ready-start, geometry_s=done-ready)
         if a.focus:
@@ -392,7 +395,31 @@ def build(a, folder):
             result["appearance"]=palette.options
             if palette.options["fluids"]:
                 result["asset_issues"]=[s for s in result["asset_issues"] if s not in ("unsupported_fluid_height_flow","unsupported_waterlogged_fluid_overlay")]
+        if a.motion and palette.options.get("animate") and a.timeline != [
+                palette.options[k] for k in ("first", "last", "fps")]:
+            raise ValueError("La plage et la cadence doivent être communes aux textures et aux mouvements.")
+        if anchors is not None:
+            prior_issues = set(pack.issues)
+            from compact_entities import add_anchors
+            add_anchors(a, builder.scene, anchors, position, check_active, pack, folder, result)
+            if a.entity_models and anchors:
+                bpy.context.view_layer.update()
+                for obj in bpy.data.collections["Geonexis Entities"].objects:
+                    if obj.type == "MESH":
+                        for co in obj.bound_box:
+                            point = obj.matrix_world @ Vector(co)
+                            builder.low = np.minimum(builder.low, point)
+                            builder.high = np.maximum(builder.high, point)
+                result["asset_issues"] = sorted(set(result["asset_issues"]) | (pack.issues - prior_issues))[:100]
         builder.finish(a.scene_preset, a.focus)
+        if anchors and not a.entity_models:
+            for screen in bpy.data.screens:
+                for area in screen.areas:
+                    if area.type == "VIEW_3D":
+                        area.spaces.active.overlay.show_overlays = True
+        if a.motion:
+            import entity_motion
+            entity_motion.finish(a, builder.scene, result, check_active)
     return result
 
 
@@ -412,6 +439,10 @@ def main():
     parser.add_argument("--no-fusion", action="store_true")
     parser.add_argument("--no-fusion-texture", action="append", default=[])
     parser.add_argument("--focus", action="store_true")
+    parser.add_argument("--entity-types")
+    parser.add_argument("--entity-models", action="store_true")
+    parser.add_argument("--motion")
+    parser.add_argument("--timeline", type=int, nargs=3, metavar=("START","END","FPS"))
     parser.add_argument("--watch", type=Path)
     parser.add_argument("--work", type=Path)
     mode.add_argument("--no-instances", action="store_true")
@@ -421,7 +452,10 @@ def main():
     parser.add_argument("--origin", nargs=3, type=int)
     parser.add_argument("--foreground", nargs=2, type=int, action="append", default=[])
     parser.add_argument("--y-range")
+    parser.add_argument("--xz-range", nargs=4, type=int, help="X Z min et max inclus en blocs")
     a = parser.parse_args(sys.argv[sys.argv.index("--")+1:])
+    import entity_motion
+    entity_motion.validate(a)
     check_active(a.watch)
     if len(a.no_fusion_texture)>64 or any(len(t)>192 or not re.fullmatch(r"[a-z0-9._-]+:[a-z0-9._/-]+",t)
                                          or any(s in ("", ".", "..") for s in t.split(":")[1].split("/"))
@@ -433,6 +467,12 @@ def main():
         raise ValueError("Marque au moins une case avec Éditer FG.")
     a.world, a.out = pipeline.checked_paths(a.world, a.out)
     pipeline.checked_bounds(a.bounds)
+    if a.xz_range is not None:
+        x0, z0, x1, z1 = a.xz_range
+        if x0 > x1 or z0 > z1 or any(not -30_000_000 <= v < 30_000_000 for v in a.xz_range):
+            raise pipeline.PipelineError("Bornes X/Z en blocs inversées ou hors des limites de Minecraft Java.")
+        if [v // 16 for v in a.xz_range] != a.bounds:
+            raise pipeline.PipelineError("Le cadre X/Z en blocs doit correspondre exactement aux chunks sélectionnés.")
     if any((p/"level.dat").exists() or p.name.lower() in ("region","poi","entities") for p in a.out.parents):
         raise ValueError("Choisis un dossier hors de la sauvegarde.")
     if any(a.out.is_relative_to(path.resolve()) for path in [a.assets, *a.pack]):
@@ -451,15 +491,39 @@ def main():
     with tempfile.TemporaryDirectory(prefix=".gx-", dir=a.out.parent) as temp:
         path = Path(temp)/"scene.blend"
         with tempfile.TemporaryDirectory(prefix=".gx-assets-", dir=a.work or temp) as scratch:
-            result = build(a, Path(scratch))
+            anchors = None
+            if a.entity_types is not None:
+                from compact_entities import read_anchors
+                anchors = read_anchors(a, scratch, check_active)
+            result = build(a, Path(scratch), anchors)
         scene = bpy.context.scene
         scene["geonexis_bounds_chunks"] = a.bounds
+        if a.xz_range is not None:
+            scene["geonexis_bounds_blocks_xz"] = a.xz_range
+            result["bounds_blocks_xz"] = a.xz_range
         scene["geonexis_focus"] = a.focus
         scene["geonexis_ray_partition"] = a.ray_partition
         scene["geonexis_dense"] = a.dense
         scene["geonexis_tiles"] = result["tiles"]
         scene["geonexis_zones"] = result["zones"]
         scene["geonexis_sector_chunks"] = a.side
+        # Portable desktop options only. Never include world or pack paths.
+        motion = dict(visible=a.entity_models, salute="armor_stand" in a.motion,
+                      spin="item" in a.motion, plants="plants" in a.motion,
+                      idle="idle" in a.motion, walk="walk" in a.motion)
+        if a.timeline:
+            motion.update(zip(("first","last","fps"), a.timeline))
+        replay = dict(format="blend", visual="textured", compact=True, tile_side=a.side,
+                      foreground=a.foreground, focus=a.focus, instances=not (a.no_instances or a.expanded),
+                      dense=a.dense, face_fusion=not (a.no_fusion or a.expanded),
+                      no_fusion=a.no_fusion_texture, ray_partition=a.ray_partition,
+                      entity_types=a.entity_types.split(",") if a.entity_types else [],
+                      motion=motion, scene_preset=a.scene_preset, crop_y=bool(a.y_range),
+                      y_bounds=[int(n) for n in a.y_range.split(",")] if a.y_range else None,
+                      bounds=a.bounds, block_bounds=a.xz_range)
+        replay_text = json.dumps(replay, sort_keys=True, separators=(",",":"))
+        if len(replay_text) <= 8192:
+            scene["geonexis_replay"] = replay_text
         scene["geonexis_zone_side"] = min(8, 16 // a.side)
         if a.rules:
             scene["geonexis_rules"] = a.rules
@@ -502,4 +566,11 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (OSError, pipeline.PipelineError) as exc:
+        # pipeline.publish wraps the filesystem error with the destination.
+        cause = exc if isinstance(exc, OSError) else exc.__cause__
+        if isinstance(cause, OSError) and cause.errno == errno.ENOSPC:
+            print("GX_STORAGE_FULL", flush=True)
+        raise

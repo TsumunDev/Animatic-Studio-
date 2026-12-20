@@ -3,9 +3,49 @@ use crate::{
     Duration, Instant, JobResult, Notice, PathBuf, PreviewJob, Studio, Tools, byte_size, far_future,
 };
 use eframe::egui;
-use std::collections::BTreeMap;
 
 impl Studio {
+    fn cancel_reads(&self) {
+        self.cancel_center();
+        if let Some((_, request)) = &self.preview_running {
+            request.cancel();
+        }
+        for request in self.tile_running.values() {
+            request.cancel();
+        }
+    }
+
+    pub(super) fn set_map_paused(&mut self, paused: bool, ctx: &egui::Context) {
+        self.map_paused = paused;
+        if paused {
+            self.cancel_reads();
+            self.desired = None;
+        } else {
+            self.schedule_preview(ctx);
+        }
+        ctx.request_repaint();
+    }
+
+    pub(super) fn refresh_colors(&mut self) {
+        self.palette_revision = self.palette_revision.wrapping_add(1);
+        self.palette_checked.clear();
+        self.checked_biomes.clear();
+        self.palette_colors = Default::default();
+        self.palette_error = None;
+        self.viewport.set_material_colors(Default::default());
+    }
+
+    fn reset_map_input(&mut self) {
+        self.cancel_reads();
+        self.selected = None;
+        self.bounds_edit = false;
+        self.viewport.set_block_selection(self.block_mode, None);
+        self.foreground_selection = None;
+        self.palette_blocks.clear();
+        self.map_biomes.clear();
+        self.refresh_colors();
+    }
+
     pub(super) fn discover(&mut self, ctx: &egui::Context) {
         match Tools::discover(
             self.args.geonexis.clone(),
@@ -33,8 +73,10 @@ impl Studio {
         self.world = None;
         self.atlas = None;
         self.world_root = Some(path.clone());
+        self.last_blend = None;
         self.world_version = None;
-        self.palette_blocks.clear();
+        self.level_map = Default::default();
+        self.reset_map_input();
         self.dimensions.clear();
         self.active_dimension = 0;
         self.viewport.set_overview(None, Vec::new());
@@ -44,7 +86,6 @@ impl Studio {
         self.tile_issue = None;
         self.desired = None;
         self.preview_warning = None;
-        self.selected = None;
         self.foreground.clear();
         self.editing_fg = false;
         self.goto_input = "0 0".into();
@@ -60,9 +101,11 @@ impl Studio {
     }
 
     pub(super) fn set_dimension(&mut self, index: usize, ctx: &egui::Context) {
-        let Some(dim) = self.dimensions.get(index) else {
+        if index >= self.dimensions.len() {
             return;
-        };
+        }
+        self.reset_map_input();
+        let dim = &self.dimensions[index];
         self.revision = self.revision.wrapping_add(1);
         self.active_dimension = index;
         self.filters.clear_regions();
@@ -71,7 +114,6 @@ impl Studio {
         self.atlas = Some(std::sync::Arc::new(geonexis::terrain::Atlas::new(
             dim.region_dir.clone(),
         )));
-        self.selected = None;
         self.foreground.clear();
         self.editing_fg = false;
         self.desired = None;
@@ -94,6 +136,29 @@ impl Studio {
     }
 
     pub(super) fn schedule_preview(&mut self, ctx: &egui::Context) {
+        if self.map_paused {
+            return;
+        }
+        self.update_target(ctx);
+        if let Some((job, request)) = &self.preview_running
+            && self.desired.as_ref() != Some(job)
+            && !self.useful_during_pan(job)
+        {
+            request.cancel();
+        }
+    }
+
+    // Let an overlapping view finish during a continuous drag, without
+    // replacing a cache hit, crossing dimensions or changing resolution.
+    fn useful_during_pan(&self, job: &PreviewJob) -> bool {
+        self.desired
+            .as_ref()
+            .is_some_and(|next| next.revision == job.revision && next.step == job.step)
+            && self.viewport.overlaps(job.bounds)
+            && self.preview_at <= Instant::now() + Duration::from_secs(1)
+    }
+
+    fn update_target(&mut self, ctx: &egui::Context) {
         let Some(world) = &self.world else {
             return;
         };
@@ -140,26 +205,30 @@ impl Studio {
 
     pub(super) fn kick_terrain(&mut self, ctx: &egui::Context) {
         const WORKERS: usize = 2;
-        if self.world_loading
-            || (self.viewport.detailed() && !self.biome_view)
-            || self.tile_running.len() >= WORKERS
-        {
+        if self.world_loading || self.map_paused {
             return;
         }
         let Some(atlas) = self.atlas.clone() else {
             return;
         };
         let revision = self.revision;
-        for key in self.viewport.terrain_requests() {
+        let wanted = self.viewport.terrain_requests();
+        for ((rev, key), read) in &self.tile_running {
+            if *rev != revision || !wanted.contains(key) {
+                read.cancel();
+            }
+        }
+        for key in wanted {
             if self.tile_running.len() >= WORKERS {
                 break;
             }
-            if self.tile_failed.contains(&key) || !self.tile_running.insert((revision, key)) {
+            if self.tile_failed.contains(&key) || self.tile_running.contains_key(&(revision, key)) {
                 continue;
             }
             let tx = self.tx.clone();
             let repaint = ctx.clone();
-            let atlas = atlas.clone();
+            let atlas = atlas.request();
+            self.tile_running.insert((revision, key), atlas.clone());
             std::thread::spawn(move || {
                 let r = crate::map::Prepared::read(&atlas, key);
                 let _ = tx.send(JobResult::Terrain(revision, key, r));
@@ -168,12 +237,22 @@ impl Studio {
         }
     }
 
-    fn gather_block_ids(&mut self, palette: &[String]) {
+    fn gather_ids(&mut self, palette: &[String], biomes: &[String]) {
+        for name in biomes {
+            if self.map_biomes.len() >= 1024 {
+                break;
+            }
+            if crate::map::valid_block_name(name) {
+                self.map_biomes.insert(name.clone());
+            }
+        }
         for name in palette {
             if self.palette_blocks.len() >= 8192 {
                 break;
             }
-            self.palette_blocks.insert(name.clone());
+            if crate::map::valid_block_name(name) {
+                self.palette_blocks.insert(name.clone());
+            }
         }
     }
 
@@ -184,13 +263,13 @@ impl Studio {
         );
         if self.palette_source != sources {
             self.palette_source = sources;
-            self.palette_revision = self.palette_revision.wrapping_add(1);
-            self.palette_checked.clear();
-            self.palette_colors.clear();
-            self.palette_error = None;
-            self.viewport.set_material_colors(BTreeMap::new());
+            self.refresh_colors();
         }
-        if self.palette_running || self.palette_error.is_some() || self.biome_view {
+        if self.map_paused
+            || self.palette_running
+            || self.palette_error.is_some()
+            || self.biome_view
+        {
             return;
         }
         let (Some(assets), Some(tools)) = (self.palette_source.0.clone(), self.tools.clone())
@@ -203,7 +282,13 @@ impl Studio {
             .take(224)
             .cloned()
             .collect();
-        if names.is_empty() {
+        let biomes: Vec<_> = self
+            .map_biomes
+            .difference(&self.checked_biomes)
+            .take(32)
+            .cloned()
+            .collect();
+        if names.is_empty() && biomes.is_empty() {
             return;
         }
         let now = Instant::now();
@@ -214,12 +299,13 @@ impl Studio {
         self.palette_running = true;
         self.palette_at = now + Duration::from_millis(100);
         self.palette_checked.extend(names.iter().cloned());
+        self.checked_biomes.extend(biomes.iter().cloned());
         let packs = self.palette_source.1.clone();
         let revision = self.palette_revision;
         let tx = self.tx.clone();
         let repaint = ctx.clone();
         std::thread::spawn(move || {
-            let r = tools.map_palette(&assets, &packs, &names);
+            let r = tools.map_palette(&assets, &packs, &names, &biomes);
             let _ = tx.send(JobResult::MapColors(revision, r));
             repaint.request_repaint();
         });
@@ -228,6 +314,7 @@ impl Studio {
     pub(super) fn pump(&mut self, ctx: &egui::Context) {
         while let Ok(message) = self.rx.try_recv() {
             match message {
+                JobResult::CenterHeight(result) => self.finish_center(result),
                 JobResult::World(revision, result) => {
                     if self.revision != revision {
                         continue;
@@ -241,6 +328,7 @@ impl Studio {
                         }
                         Ok(info) => {
                             self.world_version = info.version_name;
+                            self.level_map = info.level_map;
                             if !self.assets_pinned {
                                 self.assets = self
                                     .world_version
@@ -264,12 +352,22 @@ impl Studio {
                     }
                 }
                 JobResult::Preview(job, result) => {
-                    self.preview_running = false;
+                    let Some((_, request)) = self.preview_running.take() else {
+                        continue;
+                    };
+                    if request.cancelled() {
+                        // The user can pan from A to B and back to A before
+                        // the original worker acknowledges cancellation.
+                        if self.desired.as_ref() == Some(&job) {
+                            self.preview_at = Instant::now();
+                        }
+                        continue;
+                    }
                     if Some(&job) == self.desired.as_ref() {
                         match result {
                             Ok(raster) => {
                                 let preview = &raster.preview;
-                                self.gather_block_ids(&preview.block_palette);
+                                self.gather_ids(&preview.block_palette, &preview.biome_palette);
                                 if let Some(smoke) = &mut self.smoke {
                                     smoke.preview = Some(serde_json::json!({
                                         "bounds": job.bounds,
@@ -284,12 +382,7 @@ impl Studio {
                             Err(err) => self.preview_warning = Some(err),
                         }
                     } else {
-                        // An overlapping frame can follow a continuous drag, without
-                        // replacing a newer cache hit or crossing a world revision.
-                        if job.revision == self.revision
-                            && self.desired.is_some()
-                            && self.preview_at <= Instant::now() + Duration::from_secs(1)
-                            && self.viewport.overlaps(job.bounds)
+                        if self.useful_during_pan(&job)
                             && let Ok(raster) = result
                         {
                             self.viewport.display(raster);
@@ -302,13 +395,15 @@ impl Studio {
                     self.preview_at = far_future();
                 }
                 JobResult::Terrain(revision, key, result) => {
-                    self.tile_running.remove(&(revision, key));
-                    if self.revision != revision {
+                    let Some(read) = self.tile_running.remove(&(revision, key)) else {
+                        continue;
+                    };
+                    if self.revision != revision || read.cancelled() {
                         continue;
                     }
                     match result {
                         Ok(tile) => {
-                            self.gather_block_ids(&tile.block_palette);
+                            self.gather_ids(&tile.block_palette, &tile.biome_palette);
                             if tile.unreadable_chunks > 0 || tile.invalid_regions > 0 {
                                 self.tile_issue = Some("Certains chunks n’ont pas pu être décodés : format ancien, compression inconnue ou fichier incomplet.".into());
                             } else if tile.sampling_limited_cells > 0 && self.tile_issue.is_none() {
@@ -333,7 +428,8 @@ impl Studio {
                     match result {
                         Ok(colors) => {
                             let old_len = self.palette_colors.len();
-                            self.palette_colors.extend(colors);
+                            self.palette_colors.blocks.extend(colors.blocks);
+                            self.palette_colors.water.extend(colors.water);
                             if self.palette_colors.len() != old_len {
                                 self.viewport
                                     .set_material_colors(self.palette_colors.clone());
@@ -383,6 +479,13 @@ impl Studio {
                         Err(err) => self.notice = Notice::error(err),
                     }
                 }
+                JobResult::Usd(result) => {
+                    self.exporting = false;
+                    self.notice = match result {
+                        Ok(note) => Notice::new(note),
+                        Err(e) => Notice::error(e),
+                    };
+                }
                 JobResult::Regions(result) => {
                     self.exporting = false;
                     self.compact_progress = None;
@@ -421,6 +524,23 @@ impl Studio {
                             if let Some(n) = stats.resumed {
                                 note.push_str(&format!(" · {n} secteurs de géométrie repris"));
                             }
+                            if let Some(n) = stats.resources.entity_models {
+                                note.push_str(&format!(
+                                    " · {n} entités · {} animées",
+                                    stats.resources.moving_entities.unwrap_or(0)
+                                ));
+                            } else if let Some(n) = stats.resources.entity_anchors {
+                                note.push_str(&format!(" · {n} repères d’entités"));
+                            }
+                            if let Some(n) = stats.resources.moving_blocks {
+                                note.push_str(&format!(" · {n} végétaux animés"));
+                            }
+                            if stats.resources.texture_conflicts > 0 {
+                                note.push_str(&format!(
+                                    " · {} textures en conflit",
+                                    stats.resources.texture_conflicts
+                                ));
+                            }
                             if let Some(reason) = &launch_error {
                                 note.push_str(&format!(" · Ouverture impossible · {reason}"));
                             }
@@ -443,7 +563,7 @@ impl Studio {
             self.notice =
                 Notice::new("Export en cours. Attends sa fin avant de fermer cette fenêtre.");
         }
-        if self.preview_running {
+        if self.map_paused || self.preview_running.is_some() {
             return;
         }
         let now = Instant::now();
@@ -456,7 +576,8 @@ impl Studio {
         let (Some(job), Some(atlas)) = (self.desired.clone(), self.atlas.clone()) else {
             return;
         };
-        self.preview_running = true;
+        let atlas = atlas.request();
+        self.preview_running = Some((job.clone(), atlas.clone()));
         self.preview_at = far_future();
         let tx = self.tx.clone();
         let repaint = ctx.clone();

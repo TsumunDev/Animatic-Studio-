@@ -77,6 +77,7 @@ fn family(name: &str) -> u32 {
 #[derive(Default, Debug, Clone)]
 pub struct Rules {
     groups: u32,
+    exceptions: BTreeSet<String>,
     drop: BTreeSet<String>,
     only: BTreeSet<String>,
     split: BTreeSet<String>,
@@ -123,6 +124,7 @@ impl Rules {
             match key {
                 "drop" if r.drop.is_empty() => r.drop = ids(value)?,
                 "only" if r.only.is_empty() => r.only = ids(value)?,
+                "except" if r.exceptions.is_empty() => r.exceptions = ids(value)?,
                 "split" if r.split.is_empty() => r.split = ids(value)?,
                 "groups" if r.groups == 0 => {
                     for group in value.split(',') {
@@ -181,7 +183,7 @@ impl Rules {
     pub fn keeps(&self, id: &str) -> bool {
         (self.only.is_empty() || self.only.contains(id))
             && !self.drop.contains(id)
-            && (self.groups == 0 || self.groups & family(id) == 0)
+            && (self.groups == 0 || self.groups & family(id) == 0 || self.exceptions.contains(id))
     }
     pub fn excluded(&self, p: [i32; 3]) -> bool {
         self.inside
@@ -230,6 +232,19 @@ mod tests {
         assert!(r.validate_target(false).is_err());
     }
     #[test]
+    fn exceptions_only_override_family_removal() {
+        let r = Rules::parse("except:glass,tinted_glass,oak_leaves;groups:leaves,glass;only:glass,tinted_glass,glass_pane;drop:oak_leaves;split:glass;box:0,1,2,3,4,5").unwrap();
+        assert!(r.keeps("minecraft:glass") && r.separates("minecraft:glass"));
+        assert!(r.keeps("minecraft:tinted_glass") && r.excluded([1, 1, 2]));
+        assert!(!r.keeps("minecraft:glass_pane") && !r.keeps("minecraft:oak_leaves"));
+        assert!(!Rules::parse("groups:glass;except:glass;drop:glass")
+            .unwrap()
+            .keeps("minecraft:glass"));
+        assert!(!Rules::parse("groups:glass;except:glass;only:stone")
+            .unwrap()
+            .keeps("minecraft:glass"));
+    }
+    #[test]
     fn combined_caves() {
         let rules = Rules::parse("fill;hide").unwrap();
         assert!(rules.fill && rules.hide);
@@ -239,6 +254,8 @@ mod tests {
         for raw in [
             "air",
             "drop:",
+            "except:",
+            "except:oak_leaves;except:glass",
             "groups:no",
             "only:stone;drop:stone",
             "box:1,0,0,0,0,0",

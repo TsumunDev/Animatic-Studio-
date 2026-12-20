@@ -7,7 +7,54 @@ use eframe::egui;
 use rfd::FileDialog;
 
 impl Studio {
+    pub(super) fn usd_controls(&mut self, ui: &mut egui::Ui) {
+        ui.collapsing("Échanges USD",|ui|{
+            ui.small("Convertir un .blend compact autonome. Ouvre scene.usdc ou les variantes de composition dans shot.usda. Garde les textures et settings.json pour Préréglages.");
+            ui.add_enabled_ui(!self.exporting,|ui|{
+                ui.checkbox(&mut self.usd_animation,"Exporter l’animation · 600 images maximum");
+                ui.checkbox(&mut self.usd_materialx,"Ajouter les matériaux MaterialX");
+                if ui.button("Convertir un .blend en USD…").clicked()
+                    && let Some(source)=FileDialog::new().add_filter("Blender",&["blend"]).pick_file()
+                    && let Some(parent)=FileDialog::new().set_title("Dossier parent de la nouvelle scène USD").pick_folder(){
+                    self.begin_usd(ui.ctx(),source,parent);
+                }
+            });
+        });
+    }
+    pub(super) fn begin_usd(
+        &mut self,
+        ctx: &egui::Context,
+        source: std::path::PathBuf,
+        parent: std::path::PathBuf,
+    ) {
+        if self.exporting {
+            return;
+        }
+        let Some(tools) = self.tools.clone() else {
+            self.notice = Notice::error("Vérifie les outils.");
+            return;
+        };
+        let world = self.world_root.clone();
+        let (tx, repaint, animated) = (self.tx.clone(), ctx.clone(), self.usd_animation);
+        let materialx = self.usd_materialx;
+        self.exporting = true;
+        self.notice = Notice::new("Conversion USD et contrôle des textures en cours…");
+        std::thread::spawn(move || {
+            let result = tools.export_usd(&source, &parent, world.as_deref(), animated, materialx);
+            let _ = tx.send(JobResult::Usd(result));
+            repaint.request_repaint();
+        });
+    }
+
     pub(super) fn begin_export(&mut self, ctx: &egui::Context) {
+        self.export_with_destination(ctx, |dialog| dialog.save_file());
+    }
+
+    pub(super) fn export_with_destination(
+        &mut self,
+        ctx: &egui::Context,
+        choose: impl FnOnce(FileDialog) -> Option<std::path::PathBuf>,
+    ) {
         if self.exporting {
             return;
         }
@@ -35,6 +82,17 @@ impl Studio {
             return;
         }
         let compact = crate::compact::enabled(self.format, textured, self.compact);
+        if compact && let Err(e) = self.motion.validate(&self.entity_types, &self.appearance) {
+            self.notice = Notice::error(e);
+            return;
+        }
+        let block_bounds = match self.export_crop(bounds, compact) {
+            Ok(crop) => crop,
+            Err(message) => {
+                self.notice = Notice::error(message);
+                return;
+            }
+        };
         let exceptions = if compact {
             match crate::presets::fusion::exceptions(&self.no_fusion) {
                 Ok(list) => list,
@@ -121,7 +179,7 @@ impl Studio {
                 .set_title("Enregistrer un nouvel export")
                 .add_filter(ext, &[ext])
         };
-        let Some(out) = dialog.save_file() else {
+        let Some(out) = choose(dialog) else {
             return;
         };
         let out = if self.format != Format::Tiled && out.extension().is_none() {
@@ -151,9 +209,12 @@ impl Studio {
             },
         };
         let options = crate::compact::Options {
+            block_bounds,
             instances: self.instances,
             dense: self.dense && self.instances,
             focus: self.focus,
+            entity_types: self.entity_types.clone(),
+            motion: self.motion.clone(),
             appearance: self.appearance.clone(),
             ray_partition: self.ray_partition,
             disable_fusion: !self.face_fusion,

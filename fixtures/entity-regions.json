@@ -1,0 +1,31 @@
+{
+  "schema": "geonexis-regions-v1",
+  "regions": [
+    {
+      "format": "blend",
+      "visual": "textured",
+      "compact": true,
+      "tile_side": 1,
+      "bounds": [-1, -1, 0, 0],
+      "block_bounds": [-2, -1, 1, 2],
+      "crop_y": true,
+      "y_bounds": [1, 1],
+      "filters": { "origin": [-1, 9, 0] },
+      "entity_types": ["armor_stand", "item_frame"],
+      "scene_preset": "isometric"
+    },
+    {
+      "format": "blend",
+      "visual": "textured",
+      "compact": true,
+      "tile_side": 2,
+      "bounds": [-1, -1, 0, 0],
+      "block_bounds": [-2, -1, 1, 2],
+      "crop_y": true,
+      "y_bounds": [1, 1],
+      "filters": { "origin": [-1, 9, 0] },
+      "entity_types": ["painting", "block_display", "item"],
+      "scene_preset": "isometric"
+    }
+  ]
+}

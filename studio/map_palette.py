@@ -3,8 +3,8 @@
 Inputs are read-only: a local client JAR or assets root, optional resource
 packs from low to high priority, and a JSON array of block IDs. Output is one
 JSON object with RGB (sRGB bytes). Missing or unsupported entries are omitted.
-The map's altitude shading is separate; grass, leaves and water use neutral
-biome-independent tints rather than pretending to match each biome.
+Surface requests also resolve the water tints for the requested biomes.
+The map adds depth and altitude shading separately.
 """
 
 import argparse
@@ -16,9 +16,9 @@ import zipfile
 import zlib
 
 if __package__:
-    from .assets import AssetError, AssetPack, _INVISIBLE, _rid, _vanilla_defaults, _weighted
+    from .assets import AssetError, AssetPack, _INVISIBLE, _rid, _vanilla_defaults, _weighted, biome_water_color
 else:
-    from assets import AssetError, AssetPack, _INVISIBLE, _rid, _vanilla_defaults, _weighted
+    from assets import AssetError, AssetPack, _INVISIBLE, _rid, _vanilla_defaults, _weighted, biome_water_color
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 MAX_NAMES = 2048
@@ -249,10 +249,21 @@ def _particle_texture(pack, resource):
     return None
 
 
-def palette(paths, names):
+def palette(paths, names, biomes=None):
     output, decoded = {}, {}
     total_pixels = 0
     with AssetPack(paths) as pack:
+        water = {}
+        for biome in biomes or ():
+            try:
+                ns, name = _rid(biome).split(":")
+                data = pack._json_entry(f"data/{ns}/worldgen/biome/{name}.json") or {}
+                tint = biome_water_color(data.get("effects"))
+                if tint is not None:
+                    water[biome] = tint
+            except (AssetError, OSError, ValueError, RecursionError, zipfile.BadZipFile):
+                continue
+
         def color(texture):
             nonlocal total_pixels
             if texture is None:
@@ -260,13 +271,14 @@ def palette(paths, names):
             if texture not in decoded:
                 decoded[texture] = None  # cache corrupt/unsupported textures too
                 try:
-                    blob = pack.texture_bytes(texture)
+                    ranks = []
+                    blob = pack.texture_bytes(texture, ranks=ranks)
                     if blob is not None:
                         width, height, *_ = _header(blob)
                         count = width * height
                         if total_pixels + count <= MAX_TOTAL_PIXELS:
                             total_pixels += count
-                            decoded[texture] = representative_png(blob, pack.texture_metadata(texture))
+                            decoded[texture] = representative_png(blob, pack.texture_metadata(texture, ranks[0]))
                 except (AssetError, OSError, ValueError, RecursionError, zipfile.BadZipFile, zlib.error):
                     pass
             return decoded[texture]
@@ -303,10 +315,10 @@ def palette(paths, names):
             except (AssetError, OSError, ValueError, RecursionError, zipfile.BadZipFile, zlib.error):
                 # The renderer falls back to its generic swatch for this ID.
                 continue
-    return output
+    return output if biomes is None else {"blocks": output, "water": water}
 
 
-def load_names(path):
+def load_names(path, surface=False):
     if not path.is_file():
         raise ValueError("Liste de blocs introuvable.")
     with path.open("rb") as f:
@@ -314,6 +326,13 @@ def load_names(path):
     if len(blob) > MAX_NAMES_BYTES:
         raise ValueError("Liste de blocs trop grande.")
     names = json.loads(blob.decode("utf-8-sig"))
+    if surface:
+        if not isinstance(names, dict) or set(names) != {"blocks", "biomes"}:
+            raise ValueError("Liste de couleurs de surface invalide.")
+        blocks, biomes = names["blocks"], names["biomes"]
+        if not isinstance(blocks, list) or not isinstance(biomes, list) or len(blocks)+len(biomes) > 256:
+            raise ValueError("Lot de couleurs de surface hors limite.")
+        return tuple(list(dict.fromkeys(_rid(v) for v in group)) for group in (blocks, biomes))
     if not isinstance(names, list) or len(names) > MAX_NAMES:
         raise ValueError(f"Un tableau JSON de {MAX_NAMES} identifiants au maximum est requis.")
     return list(dict.fromkeys(_rid(name) for name in names))
@@ -324,9 +343,12 @@ def main(argv=None):
     p.add_argument("assets", type=Path)
     p.add_argument("--pack", type=Path, action="append", default=[])
     p.add_argument("--names-file", type=Path, required=True)
+    p.add_argument("--surface", action="store_true")
     args = p.parse_args(argv)
     try:
-        colors = palette([args.assets, *args.pack], load_names(args.names_file))
+        names = load_names(args.names_file, args.surface)
+        paths = [args.assets, *args.pack]
+        colors = palette(paths, *names) if args.surface else palette(paths, names)
     except (AssetError, OSError, ValueError, RecursionError, zipfile.BadZipFile) as error:
         print(f"Palette Geonexis : {error}", file=sys.stderr)
         return 1

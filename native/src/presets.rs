@@ -8,6 +8,7 @@ use std::io::{ErrorKind, Read, Write};
 use std::path::Path;
 
 const PRESET_ID: &str = "geonexis-preset-v1";
+mod usd;
 const MAX_BYTES: u64 = 256 * 1024;
 const MAX_ENTRIES: usize = 128;
 const CHUNK_MIN: i32 = -1_875_000;
@@ -78,6 +79,10 @@ pub struct Preset {
     pub dense: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub focus: Option<bool>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub entity_types: Vec<String>,
+    #[serde(default, skip_serializing_if = "crate::motion::Motion::is_default")]
+    pub motion: crate::motion::Motion,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ray_partition: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -92,6 +97,8 @@ pub struct Preset {
     pub y_bounds: Option<[i32; 2]>,
     /// Inclusive chunk indices, XZ order: min x/z, max x/z.
     pub bounds: Option<[i32; 4]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub block_bounds: Option<[i32; 4]>,
 }
 
 #[derive(Debug)]
@@ -149,6 +156,13 @@ fn miex_cell(v: &Value) -> Option<(i32, i32)> {
 }
 
 pub(crate) fn validate(preset: &Preset) -> Result<(), String> {
+    preset.motion.validate(
+        &preset.entity_types,
+        preset.appearance.as_ref().unwrap_or(&Default::default()),
+    )?;
+    if !geonexis::world::entities::valid_types(&preset.entity_types) {
+        return Err("Types d’entités invalides ou dupliqués.".into());
+    }
     if let Some(a) = &preset.appearance {
         a.validate()?;
     }
@@ -181,6 +195,12 @@ pub(crate) fn validate(preset: &Preset) -> Result<(), String> {
     }
     if preset.bounds.is_some_and(|r| !valid_xz(r)) {
         return Err("Les bornes X/Z du préréglage sont invalides.".into());
+    }
+    if preset.block_bounds.is_some() {
+        crate::compact::validate_crop(
+            preset.block_bounds,
+            preset.bounds.ok_or("Cadre de chunks manquant.")?,
+        )?;
     }
     Ok(())
 }
@@ -266,6 +286,9 @@ fn parse(bytes: &[u8]) -> Result<Vec<NamedPreset>, String> {
     let root = value
         .as_object()
         .ok_or("Le préréglage doit être un objet JSON, pas un script.")?;
+    if root.get("schema").and_then(Value::as_str) == Some("geonexis-usd-v1") {
+        return usd::restore(root).map(|p| vec![p]);
+    }
     if root.get("schema").and_then(Value::as_str) == Some(REGIONS) {
         let doc: RegionFile = serde_json::from_value(value).map_err(|e| e.to_string())?;
         if !(1..=MAX_ENTRIES).contains(&doc.regions.len()) {
@@ -642,6 +665,8 @@ mod tests {
             instances: Some(false),
             dense: Some(false),
             focus: Some(true),
+            entity_types: vec!["painting".into(), "armor_stand".into()],
+            motion: Default::default(),
             appearance: Some(Default::default()),
             ray_partition: Some(true),
             face_fusion: Some(true),
@@ -651,6 +676,7 @@ mod tests {
             tile_workers: Some(2),
             y_bounds: Some([-64, 319]),
             bounds: Some([-1, -2, 3, 4]),
+            block_bounds: Some([-13, -31, 51, 65]),
         };
         save(&path, &wanted).unwrap();
         assert_eq!(

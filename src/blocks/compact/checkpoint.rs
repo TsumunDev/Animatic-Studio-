@@ -1,12 +1,12 @@
 //! One private journal per request and resolved grid. Old visibility-only
 //! journals use a different namespace and are never opened or deleted.
-use super::{Grid, Result};
+use super::{staged::StagedFile, Grid, Result};
 use std::{
     collections::hash_map::DefaultHasher,
     ffi::OsString,
-    fs::{self, File, OpenOptions},
+    fs::{self, File},
     hash::{Hash, Hasher},
-    io::{Read, Write},
+    io::{self, Read, Write},
     path::{Path, PathBuf},
 };
 
@@ -15,6 +15,11 @@ pub(super) struct Journal {
     key: String,
     pub(super) reused: usize,
     _lock: File,
+}
+
+fn publish_owner(mut staged: StagedFile, path: &Path, key: &str) -> io::Result<()> {
+    staged.write_all(key.as_bytes())?;
+    staged.publish(path)
 }
 
 impl Journal {
@@ -44,6 +49,10 @@ impl Journal {
         }
         let mut h = DefaultHasher::new();
         args.hash(&mut h);
+        "directional-occlusion-v1".hash(&mut h);
+        if grid.appearance.fluids {
+            "stair-water-v1".hash(&mut h);
+        }
         grid.climate.hash(&mut h);
         grid.states.hash(&mut h);
         grid.data.hash(&mut h);
@@ -59,28 +68,31 @@ impl Journal {
             Err(e) => return Err(e.into()),
         }
         let path = root.join("owner");
-        let lock = match OpenOptions::new().create_new(true).write(true).open(&path) {
-            Ok(mut file) => {
-                file.write_all(key.as_bytes())?;
-                file
-            }
-            Err(e)
-                if e.kind() == std::io::ErrorKind::AlreadyExists
-                    && path.canonicalize()? == path
-                    && path.is_file() =>
-            {
-                let mut file = File::open(&path)?;
-                let mut buf = Vec::new();
-                (&mut file).take(100).read_to_end(&mut buf)?;
-                if buf != key.as_bytes() {
-                    return Err("Reprise inconnue".into());
+        // A full disk must never leave a truncated owner blocking a retry.
+        // If a concurrent writer won the hard-link race, validate its marker.
+        match fs::symlink_metadata(&path) {
+            Ok(_) => (),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                let staged = StagedFile::create(&path, 128)?;
+                match publish_owner(staged, &path, &key) {
+                    Ok(()) => (),
+                    Err(e) if e.kind() == io::ErrorKind::AlreadyExists => (),
+                    Err(e) => return Err(e.into()),
                 }
-                file
             }
             Err(e) => return Err(e.into()),
-        };
+        }
+        if path.canonicalize()? != path || !fs::symlink_metadata(&path)?.is_file() {
+            return Err("Reprise inconnue".into());
+        }
+        let mut lock = File::open(&path)?;
         lock.try_lock()
             .map_err(|_| "Un autre export utilise cette reprise.")?;
+        let mut buf = Vec::new();
+        (&mut lock).take(100).read_to_end(&mut buf)?;
+        if buf != key.as_bytes() {
+            return Err("Reprise inconnue".into());
+        }
         Ok(Self {
             root,
             key,
@@ -100,6 +112,36 @@ impl Journal {
 mod tests {
     use super::*;
     use crate::blocks::compact::section::Section;
+    #[test]
+    fn short_owner_write_is_retryable_and_never_replaces_a_marker() {
+        let dir = std::env::temp_dir().join(format!(
+            "gx-owner-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join("owner");
+        let mut staged = StagedFile::create(&path, 128).unwrap();
+        staged.bytes_left = Some(3);
+        assert_eq!(
+            publish_owner(staged, &path, "original").unwrap_err().kind(),
+            io::ErrorKind::StorageFull
+        );
+        assert!(fs::read_dir(&dir).unwrap().next().is_none());
+        let publish = |key| publish_owner(StagedFile::create(&path, 128).unwrap(), &path, key);
+        publish("original").unwrap();
+        assert_eq!(
+            publish("other").unwrap_err().kind(),
+            io::ErrorKind::AlreadyExists
+        );
+        assert_eq!(fs::read(&path).unwrap(), b"original");
+        fs::remove_file(path).unwrap();
+        fs::remove_dir(dir).unwrap();
+    }
+
     #[test]
     fn replay_depends_on_grid_palette_and_request() {
         let temp = std::env::temp_dir().join(format!(

@@ -171,12 +171,19 @@ fn sample_header(
     }
 }
 
-fn choose(tile: Tile, region: &Path, diagnostics: &mut Diagnostics) -> Result<Picks> {
+fn choose(
+    tile: Tile,
+    region: &Path,
+    diagnostics: &mut Diagnostics,
+    check: &dyn Fn() -> Result<()>,
+) -> Result<Picks> {
     let mut picks = [Candidates::default(); CELLS];
+    check()?;
     if tile.step <= 32 {
         // A 16x16 tile at this scale intersects at most 256 MCA rectangles.
         for rz in tile.min_z.div_euclid(32)..=tile.max_z.div_euclid(32) {
             for rx in tile.min_x.div_euclid(32)..=tile.max_x.div_euclid(32) {
+                check()?;
                 sample_header(tile, region, rx, rz, &mut picks, diagnostics);
             }
         }
@@ -186,6 +193,7 @@ fn choose(tile: Tile, region: &Path, diagnostics: &mut Diagnostics) -> Result<Pi
         let mut roots = [[None; HEADER_PROBES_PER_CELL]; CELLS];
         let mut skipped = [false; CELLS];
         for entry in fs::read_dir(region)? {
+            check()?;
             let entry = entry?;
             let Some((rx, rz)) = region_coords(&entry.path()) else {
                 continue;
@@ -210,6 +218,7 @@ fn choose(tile: Tile, region: &Path, diagnostics: &mut Diagnostics) -> Result<Pi
         }
         for i in 0..CELLS {
             for (_, rx, rz) in roots[i].into_iter().flatten() {
+                check()?;
                 sample_header(tile, region, rx, rz, &mut picks, diagnostics);
             }
             picks[i].limited |= skipped[i];
@@ -314,9 +323,15 @@ fn render(
     } else {
         world::read_chunk
     };
-    render_with(tile, region, detail, biomes, blocks, |r, i, cx, cz| {
-        Ok(load(region, cx, cz)?.map(|chunk| r.set_chunk(i, &chunk)))
-    })
+    render_with(
+        tile,
+        region,
+        detail,
+        biomes,
+        blocks,
+        &|| Ok(()),
+        |r, i, cx, cz| Ok(load(region, cx, cz)?.map(|chunk| r.set_chunk(i, &chunk))),
+    )
 }
 
 fn render_with(
@@ -325,14 +340,17 @@ fn render_with(
     detail: Option<u8>,
     biomes: bool,
     blocks: bool,
+    check: &dyn Fn() -> Result<()>,
     mut draw: impl FnMut(&mut Raster, usize, i32, i32) -> Result<Option<bool>>,
 ) -> Result<(Raster, Diagnostics)> {
     let mut diagnostics = Diagnostics::default();
-    let locations = choose(tile, region, &mut diagnostics)?;
+    let locations = choose(tile, region, &mut diagnostics, check)?;
     let mut raster = Raster::new(detail, biomes, blocks);
     for (i, candidates) in locations.into_iter().enumerate() {
         let mut occupied = false;
         for (attempt, (_, cx, cz)) in candidates.ranked.into_iter().flatten().enumerate() {
+            // Cancellation is not a corrupt chunk and must abort the whole tile.
+            check()?;
             diagnostics.chunk_attempts += 1;
             match draw(&mut raster, i, cx, cz) {
                 Ok(Some(drawn)) => {
@@ -495,6 +513,58 @@ mod tests {
     }
 
     #[test]
+    fn cancelled_requests_are_isolated_and_never_look_like_missing_terrain() {
+        let dir = Temp::new();
+        let atlas = Atlas::new(dir.0.clone());
+        let old = atlas.request();
+        let latest = atlas.request();
+        old.cancel();
+        for result in [
+            old.preview([-1, 0, 0, 0], 1),
+            old.tile((-1, 0, 0, 1)),
+            old.tile((0, 0, 8, 16)),
+        ] {
+            let err = result.err().unwrap();
+            assert_eq!(
+                err.downcast_ref::<io::Error>().unwrap().kind(),
+                io::ErrorKind::Interrupted
+            );
+        }
+        assert_eq!(atlas.stats(), (0, 0, 0));
+        assert!(latest.preview([-1, 0, 0, 0], 1).is_ok());
+        assert_eq!(atlas.stats().1, 2);
+        assert!(!latest.cancelled());
+    }
+
+    #[test]
+    fn cancellation_during_draw_skips_remaining_chunks() {
+        let dir = Temp::new();
+        header(&dir.0, 0, 0, Some(0));
+        header(&dir.0, 1, 0, Some(0));
+        let reads = std::cell::Cell::new(0);
+        let result = render_with(
+            Tile::new(0, 0, 2).unwrap(),
+            &dir.0,
+            None,
+            true,
+            true,
+            &|| {
+                if reads.get() == 0 {
+                    Ok(())
+                } else {
+                    Err("stop".into())
+                }
+            },
+            |_, _, _, _| {
+                reads.set(reads.get() + 1);
+                Ok(Some(true))
+            },
+        );
+        assert_eq!(result.err().unwrap().to_string(), "stop");
+        assert_eq!(reads.get(), 1);
+    }
+
+    #[test]
     fn sparse_candidates_fill_only_their_cells_at_both_paths() {
         let dir = Temp::new();
         // Slot (31,31) in region (-1,-1) is the world chunk (-1,-1).
@@ -502,7 +572,7 @@ mod tests {
         for level in [0, 5, 6, 16] {
             let t = Tile::new(-1, -1, level).unwrap();
             let mut diag = Diagnostics::default();
-            let occupied = choose(t, &dir.0, &mut diag).unwrap();
+            let occupied = choose(t, &dir.0, &mut diag, &|| Ok(())).unwrap();
             assert_eq!(occupied.iter().flat_map(|c| c.ranked).flatten().count(), 1);
             assert_eq!(
                 occupied[255].ranked[0].map(|(_, x, z)| (x, z)),
@@ -527,7 +597,7 @@ mod tests {
             header(&dir.0, x, z, slot);
         }
         let mut diag = Diagnostics::default();
-        let occupied = choose(Tile::new(0, 0, 8).unwrap(), &dir.0, &mut diag).unwrap();
+        let occupied = choose(Tile::new(0, 0, 8).unwrap(), &dir.0, &mut diag, &|| Ok(())).unwrap();
         assert!(occupied[0].ranked[0].is_none());
         assert!(occupied[0].limited);
     }

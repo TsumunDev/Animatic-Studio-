@@ -6,10 +6,12 @@ mod climate;
 mod geometry;
 mod grid;
 mod liquid;
+mod occlusion;
 mod rays;
 mod reader;
 mod replay;
 mod section;
+mod staged;
 use super::{record, Result, Selection};
 use geometry::{rectangles, Face, Mesh};
 use grid::{Grid, HIDDEN, SEALED};
@@ -78,6 +80,8 @@ struct Model {
     #[serde(skip)]
     solid: bool,
     #[serde(skip)]
+    covered: u8,
+    #[serde(skip)]
     split: bool,
     #[serde(skip)]
     closed: bool,
@@ -103,6 +107,7 @@ impl Model {
             return Err("Palette de variantes incohérente".into());
         }
         self.solid = !split;
+        self.covered = 63;
         self.split = split;
         self.closed = true;
         for faces in &mut self.variants {
@@ -122,6 +127,7 @@ impl Model {
                 }
             }
             self.solid &= covered == 63;
+            self.covered &= covered;
         }
         Ok(())
     }
@@ -473,26 +479,8 @@ fn produce(
     mut journal: Option<checkpoint::Journal>,
     out: &mut impl Write,
 ) -> Result<()> {
-    let mut solid = vec![false; 32768];
-    for (i, m) in models.iter().enumerate() {
-        solid[i] = m.solid && !b.rules.keep_faces;
-    }
-    solid[SEALED as usize] = true;
-    // The existing fluid resolver emits unit volumes. A shared wall inside the
-    // same fluid is not a surface. Never hide a transition or an individual block.
-    let mut fluid = vec![0u8; 32768];
-    if !b.rules.keep_faces {
-        for (i, s) in g.states.iter().enumerate() {
-            if !models[i + 1].split {
-                fluid[i + 1] = match s.id.as_str() {
-                    "minecraft:water" | "minecraft:bubble_column" => 1,
-                    "minecraft:lava" => 2,
-                    _ => 0,
-                };
-            }
-        }
-    }
-    let water = liquid::Water::new(g, &solid);
+    let boundaries = occlusion::Boundary::table(g, models);
+    let water = liquid::Water::new(g, &boundaries);
     let mut stats = Stats {
         dense: matches!(mode, Mode::Dense),
         ..Default::default()
@@ -573,20 +561,9 @@ fn produce(
                     }
                 }
                 if liquid.present() {
-                    water.faces(p, liquid, table, |f| {
+                    water.faces(p, liquid, table, model.split, |f| {
                         stats.missing += u64::from(f.missing);
-                        if model.scatter == [false; 2] || liquid.present() {
-                            mesh.add(g, table, p, o, f);
-                        } else {
-                            let mut shifted = f.clone();
-                            let delta = climate::plant_offset(p, model.scatter);
-                            for v in &mut shifted.v {
-                                for i in 0..3 {
-                                    v[i] += delta[i];
-                                }
-                            }
-                            mesh.add(g, table, p, o, &shifted);
-                        }
+                        mesh.add(g, table, p, o, f);
                     });
                 }
                 mesh.flush(o, code, stats, out, model.split)?;
@@ -609,7 +586,10 @@ fn produce(
             // In a section made exclusively of closed opaque blocks, only
             // the shell can contribute. Inspect all six boundary planes.
             let shell = packed.all(|id| {
-                id > 0 && id < SEALED && solid[id as usize] && models[id as usize].closed
+                id > 0
+                    && id < SEALED
+                    && boundaries[id as usize].solid()
+                    && models[id as usize].closed
             });
             packed.unpack(&mut decoded);
             let sec = &decoded;
@@ -630,13 +610,11 @@ fn produce(
                 }
                 let model = &models[id as usize];
                 let mut mask = 0u8;
-                if !model.split {
+                if !model.split && model.scatter == [false; 2] {
+                    let source = boundaries[id as usize];
                     for (n, j) in grid::neighbours(sec, &adj, i).into_iter().enumerate() {
                         let neighbour = (j & !HIDDEN) as usize;
-                        let medium = fluid[id as usize];
-                        mask |= u8::from(
-                            solid[neighbour] || (medium != 0 && medium == fluid[neighbour]),
-                        ) << n;
+                        mask |= u8::from(boundaries[neighbour].hides(n, source)) << n;
                     }
                     mask &= model.mask;
                     if mask == model.mask && model.closed && !water.state(id).overlay {

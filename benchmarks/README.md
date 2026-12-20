@@ -2,6 +2,33 @@
 
 See the [0.7.1 protocol](../docs/export-071.md), [recorded results](qa-0.7.1/) and [MiEx comparison](../docs/export-069.md). Worlds, older binaries and benchmark scenes remain local.
 
+## Studio 1.5.1
+
+Run the [installed checks](../docs/HANDOFF.md#studio-151--plateau) with fresh output directories. The [shared MCP contract](mcp_contract.py) pins the expected desktop version and eight studio tools independently of the application. The scene and slab checks open explicit project sessions. The host check exercises the configured app-server. Run each script directly with Python assertions enabled. Keep project fixtures and generated images local.
+
+## Studio 1.4.1
+
+Generate a local textured variation with `python benchmarks/prepare_stage_owl.py CLIENT.jar DESTINATION.bbmodel` from the repository root. Supply your own client and a fresh destination. The [generator](prepare_stage_owl.py) embeds eight PNGs and rotates the ear tufts. Keep resource files, the resulting model, project copies and captures local. Inspect the archived model on a second placement and check both wings in a reopened Blender copy.
+
+The [owl fixture](fixtures/Chouette.bbmodel) is an original, untextured model with 43 cubes, six bones and two looping clips. The [native tests](../native/src/stage/performance/blockbench/tests.rs) check import, scene persistence and both wing chains. The [Vallée procedure](../docs/HANDOFF.md#studio-14--scene) covers the real stage. Run the independent [performance](check_stage_performance.py) and [linked terrain](check_stage_candidate.py) checks in a disposable Blender session.
+
+### FilmCraft still review
+
+Run the [headless check](check_review.py) on your own local inputs. Use an absolute path to the trusted FilmCraft CLI, an existing review folder, a fresh output directory and one small PNG per shot in timeline order. The tested CLI is 0.21.1. The check compares the manifest and EDL, imports the fixed-format EDL, links the images in a separate project, fits them to frame and checks boundaries after reopening. Select the stills yourself. Cache slot names can be reused.
+
+```powershell
+python -B benchmarks/check_review.py create $cli $review $newDirectory @images
+python -B benchmarks/check_review.py verify $newDirectory
+```
+
+The verify command checks for changes since creation. Preserve any manual edits and use a new directory for the next cut. Keep all project media together. This check covers silent timing and framing only.
+
+## Java qualification
+
+[Windows reference runs](../docs/HANDOFF.md#java-qualification) use [qualify-windows.ps1](qualify-windows.ps1) to export and reopen three cuts, compare each pass with the first and record process times, memory and input hashes. Keep logs, input paths and local pack details private. See [the workshop](../docs/HANDOFF.md#equipment-and-motion) for equipment close-ups, loop checks and [USD verification](../docs/HANDOFF.md#usd-exchange).
+
+[Saved creature checks](../docs/HANDOFF.md#saved-creatures) use [the Blender fixture](check_mobs.py), [the USD skin and socket comparison](check_mob_usd.py) and [the closed-save sampler](check_saved_mobs.py). Keep all client textures, binary scenes, save files and rendered evidence local.
+
 ## Blender navigation
 
 Use PowerShell 7 and [viewport-windows.ps1](viewport-windows.ps1) with a trusted local scene and a new report filename. See the [Rivage results](qa-0.7.1/rivage/), [Orbit results](qa-0.7.1/orbit/) and [adaptive results](qa-0.7.1/adaptive/).

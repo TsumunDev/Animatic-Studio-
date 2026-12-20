@@ -123,6 +123,16 @@ def _archive_header(path):
     raise AssetError("invalid_archive_header")
 
 
+def biome_water_color(effects):
+    """Decode a Java water tint for both the map and compact vertex colours."""
+    value = effects.get("water_color") if isinstance(effects, dict) else None
+    if isinstance(value, str) and re.fullmatch(r"#[a-fA-F0-9]{6}", value):
+        value = int(value[1:], 16)
+    if type(value) is int and 0 <= value <= 0xffffff:
+        return [(value >> shift) & 255 for shift in (16, 8, 0)]
+    return None
+
+
 def _dict(value):
     if not isinstance(value, dict):
         raise AssetError("invalid_model_object")
@@ -380,10 +390,29 @@ class AssetPack:
         raw = ",".join(sorted(changed))
         return raw if len(raw) <= 4096 else None
 
-    def _read(self, entry, limit, packs=None):
+    def _shadowed(self, entry, winner):
+        # Inspect the names of lower overlays only. Never read or decompress
+        # the files they contain, and exclude the client at index zero.
+        for rank in range(winner + 1, len(self._packs)):
+            pack = self._packs[-rank]
+            try:
+                if isinstance(pack, Path):
+                    file = (pack / entry).resolve()
+                    if not file.is_relative_to(pack) or not file.is_file():
+                        continue
+                elif pack.getinfo(entry).is_dir():
+                    continue
+                yield rank
+            except KeyError:
+                continue
+            except (OSError, RuntimeError):
+                self.issues.add("incomplete_texture_diagnostics")
+
+    def _read(self, entry, limit, packs=None, ranks=None):
         if self._closed:
             raise RuntimeError("Asset pack already closed")
-        for pack in reversed(self._packs if packs is None else packs):
+        sources = self._packs if packs is None else packs
+        for rank, pack in enumerate(reversed(sources), 1):
             if isinstance(pack, Path):
                 try:
                     file = (pack / entry).resolve()
@@ -414,15 +443,18 @@ class AssetPack:
                     raise AssetError("unreadable_archive_asset") from exc
             if len(data) > limit:
                 raise AssetError("asset_too_large")
+            if ranks is not None:
+                ranks.append(0 if rank == len(sources) else rank)
             return data
         return None
 
-    def _json_entry(self, entry):
-        cached = self._json.get(entry, _ABSENT)
+    def _json_entry(self, entry, rank=0):
+        key = (entry, rank)
+        cached = self._json.get(key, _ABSENT)
         if cached is not _ABSENT:
-            self._json.move_to_end(entry)
+            self._json.move_to_end(key)
             return cached[0]
-        raw = self._read(entry, MAX_JSON)
+        raw = self._read(entry, MAX_JSON, self._packs[-rank:] if rank else None)
         try:
             result = None if raw is None else _dict(json.loads(raw))
         except (ValueError, RecursionError) as exc:
@@ -431,7 +463,7 @@ class AssetPack:
         while self._json and (self._json_bytes + size > JSON_CACHE_BYTES or len(self._json) >= 2048):
             _, (_, removed) = self._json.popitem(last=False)
             self._json_bytes -= removed
-        self._json[entry] = (result, size)
+        self._json[key] = (result, size)
         self._json_bytes += size
         return result
 
@@ -486,9 +518,13 @@ class AssetPack:
             self.issues.add(str(exc))
             return None, False
 
-    def texture_bytes(self, texture: str) -> bytes | None:
+    def texture_bytes(self, texture: str, *, ranks=None, conflicts=False) -> bytes | None:
+        """Optional output ranks use 1 for the top overlay and 0 for the base."""
+        if ranks is not None:
+            ranks.clear()
         try:
-            blob = self._read(_path(texture, "textures", "png"), MAX_TEXTURE)
+            entry = _path(texture, "textures", "png")
+            blob = self._read(entry, MAX_TEXTURE, ranks=ranks)
             if blob is None:
                 self.issues.add("missing_texture_image")
                 return None
@@ -497,15 +533,17 @@ class AssetPack:
             width, height = struct.unpack_from(">II", blob, 16)
             if not (1 <= width <= MAX_TEXTURE_DIM and 1 <= height <= MAX_TEXTURE_DIM):
                 raise AssetError("texture_dimensions_limit")
+            if conflicts and ranks and ranks[0]:
+                ranks.extend(self._shadowed(entry, ranks[0]))
             return blob
         except AssetError as exc:
             self.issues.add(str(exc))
             return None
 
-    def texture_metadata(self, texture: str) -> dict | None:
-        """Return optional PNG metadata by resource-pack priority."""
+    def texture_metadata(self, texture: str, rank=0) -> dict | None:
+        """Only the PNG provider and higher-priority overlays can animate it."""
         try:
-            return self._json_entry(_path(texture, "textures", "png.mcmeta"))
+            return self._json_entry(_path(texture, "textures", "png.mcmeta"), rank)
         except AssetError as exc:
             self.issues.add(str(exc))
             return None
