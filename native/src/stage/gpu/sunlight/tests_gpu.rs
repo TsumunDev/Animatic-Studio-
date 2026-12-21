@@ -107,3 +107,59 @@ fn gpu_capture_tracks_alpha_cutout_and_moving_cast() {
         pixel(&clear, view, moved_opaque)
     );
 }
+
+#[test]
+#[ignore = "requires a wgpu adapter"]
+fn gpu_stained_pane_coverage_is_limited_to_marked_terrain() {
+    use crate::stage::textures::{Atlas, Tile};
+    let mut atlas = Atlas::default();
+    let rect = [0, 0, 1, 1];
+    atlas.images.insert(
+        "block/test".into(),
+        Tile {
+            rank: 0,
+            rect,
+            rgba: vec![255, 0, 0, 128],
+        },
+    );
+    let mut vertices = plane(1., 2., 4., rect).to_vec();
+    for vertex in &mut vertices {
+        vertex.color[3] = crate::stage::terrain::slabs::STAINED_PANE;
+    }
+    vertices.extend(plane(1., -2., 4., rect));
+    let mesh = Mesh {
+        atlas: atlas.into(),
+        vertices,
+        indices: vec![0, 1, 2, 1, 3, 2, 4, 5, 6, 5, 7, 6],
+        min: [-3., 0., -1.],
+        max: [3., 4., 1.],
+        missing: 0,
+    };
+    let mut scene = Scene::upload(test_support::renderer(), &mesh, [0; 3]).unwrap();
+    scene.set_light(Light::Day);
+    let frame = capture(
+        &mut scene,
+        View {
+            eye: [0., 12., 0.],
+            ortho: true,
+            pitch: 90.,
+            scale: 16.,
+            aspect: 1.,
+            ..View::default()
+        },
+    );
+    let count = |center: usize| {
+        (312usize..328)
+            .map(|row| {
+                (center - 8..center + 8)
+                    .filter(|&col| {
+                        let i = (row * 640 + col) * 4;
+                        frame[i] > 100 && frame[i + 1] < 10
+                    })
+                    .count()
+            })
+            .sum::<usize>()
+    };
+    assert_eq!(count(240), 128);
+    assert_eq!(count(400), 256);
+}

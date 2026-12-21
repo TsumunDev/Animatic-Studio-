@@ -146,7 +146,7 @@ impl Target {
 
 pub(super) struct Scene {
     render: TerrainRender,
-    targets: [Option<Target>; 2],
+    targets: [Option<Target>; 6],
     stills: Stills,
 }
 
@@ -391,7 +391,7 @@ impl Scene {
     pub fn upload(s: RenderState, mesh: &Mesh, origin: [i32; 3]) -> R<Self> {
         Ok(Self {
             render: TerrainRender::upload(s, mesh, origin)?,
-            targets: [None, None],
+            targets: std::array::from_fn(|_| None),
             stills: Stills::new(mesh, origin),
         })
     }

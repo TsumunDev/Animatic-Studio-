@@ -32,6 +32,8 @@ pub struct Tools {
 #[derive(Clone, Debug, Deserialize)]
 pub struct WorldInfo {
     #[serde(skip)]
+    pub stamp: Option<String>,
+    #[serde(skip)]
     pub level_map: geonexis::world::LevelMap,
     #[serde(default)]
     pub version_name: Option<String>,

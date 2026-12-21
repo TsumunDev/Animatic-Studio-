@@ -1614,6 +1614,30 @@ impl MapViewport {
         1 << (min_stride.max(1.0).log2().ceil().clamp(0.0, 25.0) as u32)
     }
 
+    pub(crate) fn saved_view(&self) -> [f64; 3] {
+        [
+            self.camera.center[0],
+            self.camera.center[1],
+            self.camera.span,
+        ]
+    }
+    pub(crate) fn recall_view(&mut self, [x, z, span]: [f64; 3]) -> bool {
+        let Some([a, b, c, d]) = self.extent else {
+            return false;
+        };
+        if !(f64::from(a)..=f64::from(c) + 1.).contains(&x)
+            || !(f64::from(b)..=f64::from(d) + 1.).contains(&z)
+            || !(MIN_SPAN..=MAX_SPAN).contains(&span)
+        {
+            return false;
+        }
+        self.camera.move_to([x, z]);
+        self.camera.span = span;
+        self.pan = None;
+        self.selection_editor.cancel();
+        true
+    }
+
     pub fn fit_world(&mut self) -> bool {
         let Some([x, z, ex, ez]) = self.extent else {
             return false;

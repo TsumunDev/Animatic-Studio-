@@ -6,6 +6,14 @@ use crate::{
 use eframe::egui;
 use rfd::FileDialog;
 
+struct DirectExport {
+    bounds: [i32; 4],
+    textured: bool,
+    compact: bool,
+    y_bounds: Option<[i32; 2]>,
+    block_bounds: Option<[i32; 4]>,
+}
+
 impl Studio {
     pub(super) fn usd_controls(&mut self, ui: &mut egui::Ui) {
         ui.collapsing("Échanges USD",|ui|{
@@ -46,6 +54,70 @@ impl Studio {
         });
     }
 
+    pub(super) fn export_blocker(&self) -> Option<String> {
+        self.direct_export_plan().err()
+    }
+
+    fn direct_export_plan(&self) -> Result<DirectExport, String> {
+        if self.exporting {
+            return Err("Export en cours.".into());
+        }
+        if self.world_loading {
+            return Err("Indexation du monde en cours…".into());
+        }
+        let tools = self
+            .tools
+            .as_ref()
+            .ok_or("Vérifie le moteur dans Outils.")?;
+        if self.world.is_none() {
+            return Err("Ouvre un monde Java.".into());
+        }
+        let bounds = self
+            .selected
+            .ok_or("Trace un cadre avec le bouton gauche.")?;
+        let textured = self.format != Format::Obj && self.visual == Visual::Textured;
+        let compact = crate::compact::enabled(self.format, textured, self.compact);
+        let y_bounds = self
+            .crop_y
+            .then(|| parse_y_bounds(&self.min_y, &self.max_y))
+            .transpose()?;
+        if self.filters.origin.is_some() && self.format != Format::Blend {
+            return Err("Choisis .blend ou rétablis l’origine du chunk dans Sélection.".into());
+        }
+        let block_bounds = self.export_crop(bounds, compact)?;
+        if compact && count_chunks(bounds) > geonexis::blocks::compact::MAX_CHUNKS {
+            return Err("Au-delà de 6 144 chunks, réduis le cadre ou choisis Secteurs.".into());
+        }
+        if compact
+            && self.focus
+            && (self.foreground.is_empty()
+                || self.foreground_selection != Some((bounds, self.tile_side)))
+        {
+            return Err("Sélection → Marquer le premier plan, puis clique sur un secteur. Sinon, désactive le premier plan dans Scène Blender.".into());
+        }
+        if textured && self.assets.is_none() {
+            return Err(match &self.world_version {
+                Some(version) => format!("Dans Client et packs, choisis le JAR client {version} ou un dossier d’assets."),
+                None => "Version inconnue. Dans Client et packs, choisis le JAR client du monde ou un dossier d’assets.".into(),
+            });
+        }
+        if self.format != Format::Obj {
+            if tools.blender.is_none() {
+                return Err("Indique Blender dans Outils.".into());
+            }
+            if !compact && tools.python.is_none() {
+                return Err("Indique Python dans Outils pour ce mode Blender.".into());
+            }
+        }
+        Ok(DirectExport {
+            bounds,
+            textured,
+            compact,
+            y_bounds,
+            block_bounds,
+        })
+    }
+
     pub(super) fn begin_export(&mut self, ctx: &egui::Context) {
         self.export_with_destination(ctx, |dialog| dialog.save_file());
     }
@@ -55,44 +127,26 @@ impl Studio {
         ctx: &egui::Context,
         choose: impl FnOnce(FileDialog) -> Option<std::path::PathBuf>,
     ) {
-        if self.exporting {
-            return;
-        }
-        let (Some(world), Some(bounds), Some(tools)) =
-            (self.world.clone(), self.selected, self.tools.clone())
-        else {
-            return;
-        };
-        let y_bounds = if self.crop_y {
-            match parse_y_bounds(&self.min_y, &self.max_y) {
-                Ok(y) => Some(y),
-                Err(err) => {
-                    self.notice = Notice::error(err);
-                    return;
-                }
+        let DirectExport {
+            bounds,
+            textured,
+            compact,
+            y_bounds,
+            block_bounds,
+        } = match self.direct_export_plan() {
+            Ok(plan) => plan,
+            Err(error) => {
+                self.notice = Notice::error(error);
+                return;
             }
-        } else {
-            None
         };
-        let textured = self.format != Format::Obj && self.visual == Visual::Textured;
-        if self.filters.origin.is_some() && self.format != Format::Blend {
-            self.notice = Notice::error(
-                "L’origine personnalisée exige la sortie Blender (.blend). Désactive-la pour les autres formats.",
-            );
+        let (Some(world), Some(tools)) = (self.world.clone(), self.tools.clone()) else {
             return;
-        }
-        let compact = crate::compact::enabled(self.format, textured, self.compact);
+        };
         if compact && let Err(e) = self.motion.validate(&self.entity_types, &self.appearance) {
             self.notice = Notice::error(e);
             return;
         }
-        let block_bounds = match self.export_crop(bounds, compact) {
-            Ok(crop) => crop,
-            Err(message) => {
-                self.notice = Notice::error(message);
-                return;
-            }
-        };
         let exceptions = if compact {
             match crate::presets::fusion::exceptions(&self.no_fusion) {
                 Ok(list) => list,
@@ -104,20 +158,6 @@ impl Studio {
         } else {
             Vec::new()
         };
-        if compact
-            && self.focus
-            && (self.foreground.is_empty()
-                || self.foreground_selection != Some((bounds, self.tile_side)))
-        {
-            self.notice = Notice::error("Marque au moins un secteur avec Éditer FG.");
-            return;
-        }
-        if compact && count_chunks(bounds) > geonexis::blocks::compact::MAX_CHUNKS {
-            self.notice = Notice::error(
-                "Maximum de 6 144 chunks par scène compacte. Choisis Blender par secteurs ou un cadre plus petit.",
-            );
-            return;
-        }
         let format = if !compact
             && self.format == Format::Blend
             && (self.filters.origin.is_some()
@@ -130,29 +170,11 @@ impl Studio {
             self.format
         };
         let auto_tiled = format == Format::Tiled && self.format != Format::Tiled;
-        if textured && self.assets.is_none() {
-            self.notice = Notice::error(
-                "Pour les textures Minecraft, choisis le JAR client de ta version dans Packs de ressources. Geonexis n’exporte pas en proxy à la place.",
-            );
-            return;
-        }
-        if self.format != Format::Obj
-            && (tools.blender.is_none() || (!compact && tools.python.is_none()))
-        {
-            self.notice = Notice::error(if compact {
-                "Pour la scène compacte, indique Blender dans Outils."
-            } else {
-                "Pour le .blend classique, indique Blender et Python dans Outils."
-            });
-            return;
-        }
         let estimate = compact.then(|| self.compact_estimate()).flatten();
         if (count_chunks(bounds) > 1024 || estimate.as_ref().is_some_and(|e| e.warning().is_some()))
             && rfd::MessageDialog::new()
                 .set_title("Export étendu")
-                .set_description(estimate.map_or_else(
-                    || format!("{} chunks sélectionnés. L’export peut durer longtemps et produire un fichier volumineux.", count_chunks(bounds)),
-                    |e| format!("{}\n{}", e.summary(), e.warning().unwrap_or_default())))
+                .set_description(format!("{} chunks sélectionnés. L’export peut durer longtemps et produire un fichier volumineux. Continuer ?", count_chunks(bounds)))
                 .set_level(rfd::MessageLevel::Warning)
                 .set_buttons(rfd::MessageButtons::OkCancel)
                 .show() != rfd::MessageDialogResult::Ok {

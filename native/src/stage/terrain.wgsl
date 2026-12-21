@@ -35,21 +35,33 @@ fn sunlight_uv(p: vec3f, bounds: vec4f, spread: vec2f) -> vec3f {
     let v = p - bounds.xyz;
     return vec3f((v.xz - v.y*lens.sun.zw)/spread, v.y/bounds.w);
 }
+// Surface codes 192 and 193 represent stained panes and water. Ordered coverage keeps
+// the depth buffer and shadows usable without sorting translucent quads.
+fn stained_pane(tint: f32, item: u32) -> bool {
+    return item == 0u && abs(255. * tint - 192.5) < 0.75;
+}
+fn covered(alpha: f32, pixel: vec2f, stained: bool) -> bool {
+    if !stained { return alpha >= 0.1; }
+    let grid = array<u32,16>(0u,8u,2u,10u,12u,4u,14u,6u,3u,11u,1u,9u,15u,7u,13u,5u);
+    let p = vec2u(pixel) % vec2u(4u);
+    return alpha * 16. > f32(grid[p.y * 4u + p.x]) + 0.5;
+}
 struct ShadowPoint {
     @builtin(position) clip: vec4f,
     @location(0) uv: vec2f,
     @location(1) @interpolate(flat) tile: vec4u,
+    @location(2) @interpolate(flat) pane: u32,
 };
-@vertex fn sun_vertex(@location(0) p: vec3f, @location(2) uv: vec2f, @location(3) tile: vec4u, @builtin(instance_index) item: u32) -> ShadowPoint {
+@vertex fn sun_vertex(@location(0) p: vec3f, @location(1) color: vec4f, @location(2) uv: vec2f, @location(3) tile: vec4u, @builtin(instance_index) item: u32) -> ShadowPoint {
     let q = sunlight_uv(p, select(lens.bounds,lens.cast_bounds,item==1u), select(lens.sun.xy,lens.cast_sun.xy,item==1u));
-    return ShadowPoint(vec4f(2.*q.x-1., 1.-2.*q.y, q.z, 1.),uv,tile);
+    return ShadowPoint(vec4f(2.*q.x-1., 1.-2.*q.y, q.z, 1.),uv,tile,select(0u,1u,stained_pane(color.a,item)));
 }
 fn texel_color(tile: vec4u, uv: vec2f) -> vec4f {
     let q = vec2i(tile.xy) + vec2i(floor(fract(uv) * vec2f(tile.zw)));
     return textureLoad(sheet,q,0);
 }
 @fragment fn sun_mask(in: ShadowPoint) {
-    if in.tile.z > 0u && texel_color(in.tile, in.uv).a < 0.1 { discard; }
+    if in.tile.z > 0u && !covered(texel_color(in.tile, in.uv).a, in.clip.xy, in.pane == 1u) { discard; }
 }
 fn grain(p:vec3f) -> f32 {
     var a = fract(p * vec3f(0.1031,0.1030,0.0973));
@@ -129,8 +141,13 @@ fn light(color:vec3f, fog:f32, staged:u32, p:vec3f, n:vec3f) -> vec4f {
     let n = select(-face,face,dot(face,view)>0.);
     if in.tile.z > 0u {
         let rgba = texel_color(in.tile,in.uv);
-        if rgba.a < 0.1 {discard;}
+        if !covered(rgba.a, in.clip.xy, stained_pane(in.tint.a, in.staged)) {discard;}
         let fog = 0.4 * smoothstep(40.,610.,length(in.pos-lens.eye.xyz));
+        // Self-lit texels only. This does not simulate Minecraft block-light propagation.
+        let emissive = in.staged == 0u && abs(255. * in.tint.a - 224.5) < 0.75;
+        if emissive && !(lens.forward.w > 1.5 && lens.forward.w < 2.5) {
+            return vec4f(mix(rgba.rgb, vec3f(0.77,0.86,0.95),fog), 1.);
+        }
         return light(in.tint.rgb * rgba.rgb,fog,in.staged,in.pos,n);
     }
     let normal = abs(face);

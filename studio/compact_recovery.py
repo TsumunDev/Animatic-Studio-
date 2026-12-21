@@ -3,6 +3,8 @@ import hashlib
 import json
 import os
 import stat
+import shutil
+from pathlib import Path
 
 from assets import MAX_ARCHIVE_BYTES, MAX_ARCHIVE_ENTRIES, MAX_PACKS
 
@@ -65,6 +67,24 @@ def _fingerprint(signature, source, check_active):
                 raise ValueError("Ressource modifiée pendant la lecture.")
 
     visit(source, 0)
+
+
+def io_path(path):
+    # Only for validated absolute paths. Never alter source comparisons or journal IDs.
+    if (os.name == "nt" and len(path.drive) == 2 and path.drive.endswith(":")
+            and path.is_absolute() and len(str(path)) >= 190):
+        return Path("\\\\?\\" + str(path))
+    return path
+
+
+def require_free_space(directory):
+    # A minimum scratch reserve, not a prediction of the final Blender file size.
+    try:
+        free = shutil.disk_usage(directory).free
+    except OSError as exc:
+        raise ValueError("Impossible de vérifier l’espace disponible sur le disque.") from exc
+    if free < 8 * 1024**2:
+        raise ValueError("Moins de 8 Mio disponibles. Libère de l’espace puis relance cette prise.")
 
 
 def recovery_context(a, check_active):

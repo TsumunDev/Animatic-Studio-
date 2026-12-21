@@ -13,6 +13,8 @@ impl Editor {
         self.delete = false;
     }
     pub(in crate::stage) fn select(&mut self, id: u64) {
+        self.poses.cancel();
+        self.replacement = None;
         self.selected = Some(id);
         self.delete = false;
         self.place = false;
@@ -20,24 +22,52 @@ impl Editor {
     }
 }
 impl Live {
+    pub(in crate::stage) fn frame_selection(&mut self) -> bool {
+        let cast = &self.board.doc.cut.cast;
+        let Some(item) = cast
+            .items
+            .iter()
+            .find(|item| Some(item.id) == self.editor.selected)
+        else {
+            return false;
+        };
+        if let Some((view, distance)) = cast.framing_view(
+            item,
+            self.board.doc.pos.head,
+            self.pose_preview(),
+            self.scene.atlas(),
+            self.rig.free,
+        ) {
+            self.board.pause();
+            self.rig.free = view;
+            self.distance = distance;
+            self.solo = false;
+            self.last_input = Some(std::time::Instant::now());
+        } else {
+            self.board.error("Cadrage hors limites.".into());
+        }
+        true
+    }
     pub(in crate::stage) fn cast_panel(&mut self, ui: &mut Ui) {
+        if self.review_saved_pose(ui) {
+            return;
+        }
         let t = self.board.doc.pos.head;
         let mut pick = None;
         let mut imported = None;
         theme::strip(ui, "SCÈNE    /    MISE EN PLACE");
         ui.horizontal_wrapped(|ui| {
-            for (name, range) in [("+ Acteur", 0..ACTORS), ("+ Décor", ACTORS..NAMES.len())] {
-                ui.menu_button(name, |ui| {
-                    for n in range {
-                        if ui.button(NAMES[n]).clicked() {
-                            pick = Some(n);
-                            ui.close();
-                        }
+            ui.menu_button("Figurants", |ui| {
+                ui.weak("Modèles de repérage");
+                for (n, name) in NAMES.iter().take(ACTORS).enumerate() {
+                    if ui.button(*name).clicked() {
+                        pick = Some(n);
+                        ui.close();
                     }
-                });
-            }
+                }
+            });
             if ui
-                .button("Blockbench…")
+                .button("+ Blockbench…")
                 .on_hover_text(
                     "Modèle .bbmodel · textures PNG intégrées, cubes, maillages et animations",
                 )
@@ -46,22 +76,67 @@ impl Live {
                     .add_filter("Blockbench", &["bbmodel"])
                     .pick_file()
             {
-                match blockbench::Asset::load(&file) {
-                    Ok(asset) => {
-                        imported = Some(asset);
-                        pick = Some(0);
-                    }
-                    Err(e) => self.board.error(e),
-                }
+                self.begin_model_import(&file, None);
             }
             if ui.button("Annuler").on_hover_text("Ctrl+Z").clicked() {
                 self.board.undo(false)
             }
-            if ui.button("Refaire").on_hover_text("Ctrl+Y").clicked() {
+            if ui.button("Rétablir").on_hover_text("Ctrl+Y").clicked() {
                 self.board.undo(true)
             }
         });
-        let brush = ui.collapsing("Terrain · pinceau", |ui| self.terrain_panel(ui));
+        if let Some(file) = self.editor.model_folder.panel(ui) {
+            self.begin_model_import(&file, None);
+        }
+        if self.editor.pending_model.is_some() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.editor.pending_model = None;
+        }
+        if let Some((catalog, target)) = &mut self.editor.pending_model {
+            if let Some([x, y, z]) = target {
+                ui.label(format!("Point de dépôt · {x:.2} / {y:.2} / {z:.2}"));
+            }
+            if catalog.preview.is_some() {
+                ui.weak("Clique sur le sol pour déplacer l’aperçu. Échap annule.");
+                if ui.button("Viser au centre de la vue libre").clicked() {
+                    *target = self
+                        .floor
+                        .hit(self.rig.free, egui::Vec2::ZERO)
+                        .filter(|p| p[1] <= self.rig.free.eye[1]);
+                    if target.is_none() {
+                        self.board
+                            .error("Aucun appui au centre de la vue libre.".into());
+                    }
+                }
+            }
+            ui.checkbox(&mut self.editor.as_prop, "Importer comme accessoire")
+                .on_hover_text(
+                    "Modèle statique attachable à un acteur. L’animation du modèle est désactivée.",
+                );
+            if let Some(result) = catalog.panel(ui, target.is_some()) {
+                let mut pose = catalog
+                    .preview
+                    .as_ref()
+                    .map(|p| (p.item.keys[0].yaw, p.item.keys[0].clip))
+                    .unwrap_or_default();
+                let position = *target;
+                match result {
+                    Ok(asset) => {
+                        self.editor.pending_model = None;
+                        if let Some(asset) = asset {
+                            let model = if std::mem::take(&mut self.editor.as_prop) {
+                                pose.1 = 0;
+                                ACTORS
+                            } else {
+                                0
+                            };
+                            self.add_stage_model(model, Some(asset), position, pose);
+                        }
+                    }
+                    Err(e) => self.board.error(e),
+                }
+            }
+        }
+        let brush = ui.collapsing("Blocs Minecraft · pinceau", |ui| self.terrain_panel(ui));
         if brush.body_returned.is_none() {
             self.brush.mode = 0;
             self.brush.compare = false;
@@ -71,32 +146,7 @@ impl Live {
             pick = Some(0);
         }
         if let Some(model) = pick {
-            self.brush.mode = 0;
-            self.brush.compare = false;
-            let view = self.rig.free;
-            let position = self.floor.hit(view, egui::Vec2::ZERO).unwrap_or_else(|| {
-                let f = motion::basis(view)[2];
-                std::array::from_fn(|i| view.eye[i] + f[i] as f64 * 5.)
-            });
-            let id = self.board.doc.cut.cast.next;
-            self.board.edit(false, |cut, _| {
-                let mut item = Item::new(id, model, position);
-                if let Some(asset) = imported {
-                    item.name = asset.name().chars().take(32).collect();
-                    item.keys[0].clip = 0;
-                    item.skin = 0;
-                    item.asset = Some(asset);
-                }
-                cut.cast.items.push(item);
-                cut.cast.next += 1;
-                Ok(())
-            });
-            if !self.board.doc.cut.cast.items.iter().any(|s| s.id == id) {
-                return;
-            }
-            self.editor.select(id);
-            self.editor.place = true;
-            self.solo = false;
+            self.add_stage_model(model, imported, None, (0., 0));
         }
         let mut select = None;
         let mut frame_item = false;
@@ -162,7 +212,7 @@ impl Live {
                 .filter(|s| s.actor())
                 .position(|s| s.id == id)
             {
-                self.board.lane = i / 3 * 3;
+                self.board.reveal_lane = Some(i);
             }
         }
         if self.board.doc.cut.cast.items.iter().any(|i| i.actor() && i.asset.is_none() && i.skin==0) && !self.scene.atlas().images.is_empty() && ui.button("Habiller les acteurs avec les skins Java").on_hover_text("Conserve les modèles Blockbench et les acteurs verrouillés. Ctrl+Z pour annuler.").clicked(){
@@ -173,7 +223,16 @@ impl Live {
                 Ok(())
             });
         }
-        ui.collapsing("Décor partagé du lieu", |ui| self.set_library(ui));
+        ui.collapsing("Lieux · états et continuité", |ui| {
+            self.set_library(ui);
+            self.extend_location(ui);
+        });
+        if self.replacement_panel(ui) {
+            return;
+        }
+        if self.pose_library(ui) {
+            return;
+        }
         let cast = &self.board.doc.cut.cast;
         let Some(original) = cast
             .items
@@ -181,6 +240,7 @@ impl Live {
             .find(|i| Some(i.id) == self.editor.selected)
             .cloned()
         else {
+            self.editor.cancel_delete();
             ui.weak("Choisis un élément, puis clique au sol pour le placer. La sauvegarde Java reste intacte.");
             return;
         };
@@ -202,13 +262,7 @@ impl Live {
             ui.horizontal_wrapped(|ui|{
                 ui.toggle_value(&mut item.visible,"Visible");
                 ui.toggle_value(&mut item.locked,"Verrou");
-                if ui.button("Cadrer").clicked() || frame_item{
-                    let root=cast.evaluate(&original,t).1[0].p;
-                    self.rig.free=View{eye:[root[0]+1.4*item.scale as f64,root[1]+1.7*item.scale as f64,root[2]+3.6*item.scale as f64],yaw:159.,pitch:12.,fov:48.,..Default::default()};
-                    self.distance=4.*item.scale;
-                    self.last_input=Some(std::time::Instant::now());
-                    self.solo=false;
-                }
+                frame_item |= ui.button("Cadrer").on_hover_text("Centrer la vue libre sur cet élément").clicked();
                 ui.toggle_value(&mut self.editor.bones,"Os");
             });
             if item.locked{self.editor.place=false;return;}
@@ -240,11 +294,11 @@ impl Live {
                 });
                 if item.visible && !self.editor.place && !self.editor.bones {
                     ui.horizontal_wrapped(|ui| {
-                        ui.label("Axes");
+                        ui.label("Axes").on_hover_text("Carré central · échelle globale. Anneau · lacet. Maj · 1 bloc, 15° ou 0,1×. Ctrl · sol en X/Z.");
                         ui.selectable_value(&mut self.editor.gizmo.local, false, "Monde");
                         ui.selectable_value(&mut self.editor.gizmo.local, true, "Locaux");
                     });
-                    ui.weak("Carré central · échelle globale. Anneau · lacet. Maj · 1 bloc, 15° ou 0,1×. Ctrl · sol en X/Z.");
+
                 }
                 ui.horizontal_wrapped(|ui|{
                     for (n,title) in ["X ","Y ","Z "].iter().enumerate(){
@@ -266,6 +320,17 @@ impl Live {
                     });
                     ui.add(DragValue::new(&mut key.speed).speed(0.01).range(0.1..=4.0).suffix(" ×").fixed_decimals(2));
                 });
+                if let Some(mode) = item.asset.as_mut().and_then(|asset|asset.playback_mut(key.clip)) {
+                    use blockbench::Playback;
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label("Fin du clip");
+                        ui.selectable_value(mode, Playback::Once, "Retour au neutre");
+                        ui.selectable_value(mode, Playback::Hold, "Maintenir");
+                        ui.selectable_value(mode, Playback::Loop, "Boucler");
+                    });
+                    if let Some(asset)=&mut item.asset {asset.clip_controls(ui,key.clip);}
+                    ui.weak("Ces réglages valent pour toutes les clés de ce clip sur cet acteur. Le fichier source reste intact.");
+                }
                 ui.horizontal_wrapped(|ui|{
                     insert=ui.button(if exact{"Relancer ici"}else{"+ Clé ici"}).on_hover_text("Les changements de pose et de position créent une clé à l’image courante").clicked();
                     remove=ui.add_enabled(exact && t!=0,Button::new("Retirer la clé")).clicked();
@@ -284,22 +349,44 @@ impl Live {
                         retime=Some((i,at));
                     }
                 }
-                pose_fields(ui,&mut self.editor,&item,&mut key);
+                pose_fields(ui,&mut self.editor,&item,&mut key,t);
             } else {
                 attachment_fields(ui,&mut self.editor,cast,&original,&mut item,&mut key,t);
             }
-            ui.horizontal_wrapped(|ui|{
-                if self.editor.delete{
-                    let n=cast.items.iter().filter(|i|i.link.as_ref().is_some_and(|l|l.target==item.id)).count();
-                    ui.label(format!("« {} » · {} clés · {n} accessoires liés",item.name,item.keys.len()));
-                }
-                if ui.small_button(if self.editor.delete{"Confirmer le retrait"}else{"Retirer…"}).clicked(){
-                    delete=self.editor.delete;
-                    self.editor.delete = !delete;
-                }
-                if self.editor.delete && ui.small_button("Garder").clicked(){self.editor.delete=false;}
-            });
+            if ui.small_button("Retirer…").clicked() {
+                self.editor.delete = true;
+            }
         });
+        if self.editor.delete {
+            let links = cast
+                .items
+                .iter()
+                .filter(|i| i.link.as_ref().is_some_and(|l| l.target == item.id))
+                .count();
+            let mut keep = false;
+            let modal = egui::Modal::new(egui::Id::unique("remove-stage-item")).show(ui.ctx(), |ui| {
+                ui.set_width((ui.ctx().content_rect().width() - 42.).clamp(160., 390.));
+                ui.heading("Retirer de la scène ?");
+                ui.strong(format!("{} · n° {}", item.name, item.id));
+                ui.label(format!("Le retrait concerne les {} clés de cet élément sur toute la scène. Ctrl+Z permet de l’annuler.", item.keys.len()));
+                if links != 0 {
+                    ui.colored_label(WARN, format!("Détache d’abord les accessoires liés ({links})."));
+                }
+                ui.horizontal_wrapped(|ui| {
+                    keep = ui.button("Garder").clicked();
+                    delete = ui.add_enabled(links == 0 && !item.locked, Button::new("Confirmer le retrait")).clicked();
+                });
+            });
+            if keep || modal.should_close() || item.locked {
+                delete = false;
+                self.editor.cancel_delete();
+            } else if delete {
+                self.editor.cancel_delete();
+            }
+        }
+        if frame_item {
+            self.frame_if_loaded();
+        }
         if let Some(at) = go {
             self.board.seek(at);
         }
@@ -307,7 +394,7 @@ impl Live {
             item.keys.retain(|k| k.at != t);
         } else if key != before || insert {
             if insert || key.clip != before.clip {
-                key.start = t;
+                key.start = t as i32;
             }
             item.insert(key, if actor { t } else { 0 });
         }
@@ -341,7 +428,7 @@ impl Live {
     }
 }
 
-fn pose_fields(ui: &mut Ui, editor: &mut Editor, item: &Item, key: &mut Keyframe) {
+fn pose_fields(ui: &mut Ui, editor: &mut Editor, item: &Item, key: &mut Keyframe, t: u32) {
     let model = item.rig(0, 0.);
     ui.collapsing("Pose par os", |ui| {
         editor.bone = editor.bone.min(model.bones.len() - 1);
@@ -354,6 +441,12 @@ fn pose_fields(ui: &mut Ui, editor: &mut Editor, item: &Item, key: &mut Keyframe
             });
         let n = editor.bone;
         let old = key.angle(n);
+        let time = (i64::from(t) - i64::from(key.start)) as f32 * key.speed / 24.;
+        let [x, y, z] = item.rig(key.clip, time).bones[n].rotation;
+        ui.weak(format!(
+            "Image {t} · repos + clip {x:.1}° / {y:.1}° / {z:.1}°"
+        ));
+        ui.label("Correction locale");
         let mut angles = old;
         ui.horizontal_wrapped(|ui| {
             for (d, v) in angles.iter_mut().enumerate() {
@@ -440,6 +533,10 @@ fn attachment_fields(
                     );
                 }
             });
+            let [x, y, z] = cast.evaluate(parent, t).1[link.bone].point(link.offset);
+            ui.weak(format!(
+                "Ancrage XYZ · image {t} · {x:.3} / {y:.3} / {z:.3}"
+            ));
         }
     });
 }

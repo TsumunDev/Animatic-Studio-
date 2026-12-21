@@ -4,9 +4,31 @@ use super::{
     *,
 };
 use std::collections::BTreeMap;
+#[path = "matter.rs"]
+mod matter;
+#[path = "reconcile.rs"]
+mod reconcile;
 
-pub(super) const NAMES: [&str; 9] = [
-    "Air", "Herbe", "Terre", "Pierre", "Sable", "Planches", "Bûche", "Pierres", "Mousse",
+pub(super) const NAMES: [&str; terrain::BLOCKS.len()] = [
+    "Air",
+    "Herbe",
+    "Terre",
+    "Pierre",
+    "Sable",
+    "Planches",
+    "Bûche",
+    "Pierres",
+    "Mousse",
+    "Dalle chêne · bas",
+    "Dalle chêne · haut",
+    "Eau · source",
+    "Porte chêne · fermée",
+    "Porte fermée · haut",
+    "Porte chêne · ouverte",
+    "Porte ouverte · haut",
+    "Verre",
+    "Lampe · allumée",
+    "Lampe · éteinte",
 ];
 type Rebuild = JoinHandle<R<(terrain::Mesh, performance::Floor)>>;
 pub struct Brush {
@@ -18,7 +40,13 @@ pub struct Brush {
     radius: i32,
     pub compare: bool,
     reset: bool,
-    sample: Option<[i32; 3]>,
+    sample: Option<terrain::Hit>,
+    target: u8,
+    slice: bool,
+    ceiling: i32,
+    failed: Option<Vec<Change>>,
+    conflict: Option<reconcile::Conflict>,
+    matter: matter::Comparison,
 }
 impl Brush {
     pub(super) fn pivot(&self, view: View, uv: egui::Vec2) -> Option<[f64; 3]> {
@@ -32,7 +60,8 @@ impl Brush {
     }
     pub(super) fn inspected(&self) -> Option<([i32; 3], String)> {
         let p = self.sample?;
-        (self.mode == 5 && !self.busy()).then(|| (p, self.source.inspect(p, &self.applied)))
+        (self.mode == 5 && !self.busy())
+            .then(|| (p.cell, self.source.inspect_hit(p, &self.applied)))
     }
     pub(super) fn busy(&self) -> bool {
         self.job.is_some()
@@ -48,6 +77,12 @@ impl Brush {
             compare: false,
             reset: false,
             sample: None,
+            target: 1,
+            slice: false,
+            ceiling: 64,
+            failed: None,
+            conflict: None,
+            matter: Default::default(),
         }
     }
 }
@@ -63,9 +98,27 @@ pub fn validate(changes: &[Change]) -> bool {
 }
 impl Live {
     pub(super) fn refresh_ground(&mut self, ui: &egui::Ui, state: Option<&RenderState>) {
+        let shot = self
+            .board
+            .doc
+            .cut
+            .locate(self.board.doc.pos.head)
+            .map(|(i, _)| self.board.doc.cut.shots[i].id);
         let brush = &mut self.brush;
+        let next = if brush.compare {
+            std::borrow::Cow::Borrowed(&[][..])
+        } else {
+            self.board.doc.cut.cast.patch(shot)
+        };
+        if brush.failed.as_deref() != Some(next.as_ref()) {
+            brush.failed = None;
+        }
         if brush.job.as_ref().is_some_and(|(_, h)| h.is_finished()) {
             let (patch, task) = brush.job.take().unwrap();
+            if patch != next.as_ref() {
+                ui.ctx().request_repaint();
+                return;
+            }
             let result = task
                 .join()
                 .unwrap_or_else(|_| Err("Reconstruction interrompue.".into()))
@@ -80,24 +133,17 @@ impl Live {
                     Ok(())
                 });
             if let Err(message) = result {
-                if self.board.doc.cut.cast.changes == patch {
-                    self.board.edit(false, |cut, _| {
-                        cut.cast.changes = brush.applied.clone();
-                        Ok(())
-                    });
-                }
+                brush.failed = Some(patch);
                 brush.compare = false;
                 self.board.error(message);
+                return;
             } else {
+                brush.sample = None;
+                brush.matter = Default::default();
                 brush.applied = patch;
             }
         }
-        let next = if brush.compare {
-            &[][..]
-        } else {
-            &self.board.doc.cut.cast.changes
-        };
-        if brush.job.is_none() && brush.applied != next {
+        if brush.job.is_none() && brush.failed.is_none() && brush.applied != next.as_ref() {
             let patch = next.to_vec();
             let src = brush.source.clone();
             let origin = self.floor.origin;
@@ -113,6 +159,9 @@ impl Live {
         }
     }
     pub(super) fn terrain_panel(&mut self, ui: &mut egui::Ui) {
+        self.comparison(ui);
+        self.terrain_layers(ui);
+        self.reconcile_layer(ui);
         let count = self.board.doc.cut.cast.changes.len();
         let b = &mut self.brush;
         ui.horizontal_wrapped(|ui| {
@@ -129,9 +178,9 @@ impl Live {
             }
         });
         if b.mode == 5 {
-            ui.weak("Vise une face · plantes ignorées · Échap pour quitter");
+            ui.weak("Vise une face · plantes croisées ignorées · Échap pour quitter");
             if let Some(pos) = b.sample {
-                ui.label(b.source.inspect(pos, &b.applied));
+                ui.label(b.source.inspect_hit(pos, &b.applied));
             }
             return;
         }
@@ -141,7 +190,16 @@ impl Live {
                 .selected_text(NAMES[b.material as usize])
                 .show_ui(ui, |ui| {
                     for (i, n) in NAMES.iter().enumerate().skip(1) {
-                        ui.selectable_value(&mut b.material, i as u8, *n);
+                        if matches!(i, 13 | 15) {
+                            continue;
+                        }
+                        let available = b.source.material_ready(i as u8)
+                            && (!matches!(i, 12 | 14) || b.source.material_ready((i + 1) as u8));
+                        ui.add_enabled_ui(available, |ui| {
+                            ui.selectable_value(&mut b.material, i as u8, *n);
+                        })
+                        .response
+                        .on_disabled_hover_text("Modèle Java absent de cette sélection.");
                     }
                 });
             ui.add(
@@ -151,25 +209,35 @@ impl Live {
                     .suffix(" bl."),
             );
         });
+        if matches!(b.material, 12 | 14) && matches!(b.mode, 1 | 3) {
+            ui.weak("Porte vers le nord · charnière gauche · remplace deux blocs en hauteur.");
+        }
         ui.horizontal_wrapped(|ui| {
             if ui.toggle_value(&mut b.compare, "Voir l’original").changed() {
                 b.mode = 0;
             }
             if ui
                 .add_enabled(
-                    count > 0,
+                    !b.busy(),
                     egui::Button::new(if b.reset {
                         "Confirmer"
                     } else {
-                        "Tout restaurer…"
+                        "Effacer ce calque…"
                     }),
                 )
                 .clicked()
             {
                 if b.reset {
-                    self.board.edit(false, |cut, _| {
-                        cut.cast.changes.clear();
-                        Ok(())
+                    self.board.edit(false, |cut, pos| {
+                        let shot = cut.locate(pos.head).map(|(i, _)| cut.shots[i].id);
+                        cut.cast.change_layer(b.target, shot, |l| {
+                            if l.locked || l.muted {
+                                return Err("Calque verrouillé ou masqué.".into());
+                            }
+                            l.cells.clear();
+                            l.source.clear();
+                            Ok(())
+                        })
                     });
                 }
                 b.reset = !b.reset;
@@ -182,10 +250,10 @@ impl Live {
             ui.spinner();
         }
         ui.weak(format!(
-            "{count} / 4096 blocs · surface supérieure · Échap pour quitter"
+            "{count} blocs dans la scène · face visée · Échap pour quitter"
         ));
         ui.weak(
-            "Les retouches restent dans le projet. Restaurer rétablit toute la colonne de blocs.",
+            "Creuser impose de l’air. Restaurer efface la retouche du calque. Peindre remplace la forme par le matériau choisi.",
         );
     }
     pub(super) fn brush_overlay(
@@ -207,13 +275,14 @@ impl Live {
         }
         let view = self.rig.free;
         if b.mode == 5 {
-            let hit = b.source.pick(
+            let hit = b.source.pick_slice(
                 view,
                 (mouse - rect.center()) * (2. / rect.height()),
                 &b.applied,
+                b.slice.then_some(b.ceiling),
             );
             if response.clicked() {
-                b.sample = hit.as_ref().map(|h| h.cell);
+                b.sample = hit;
             }
             if let Some(h) = hit {
                 let pts = h.corners.map(|p| motion::project(view, p, rect));
@@ -226,54 +295,217 @@ impl Live {
             }
             return;
         }
-        let Some([x, _, z]) = self
-            .floor
-            .hit(view, (mouse - rect.center()) * (2. / rect.height()))
-        else {
+        if b.failed.is_some() || !rect.contains(mouse) {
+            return;
+        }
+        let Some(hit) = b.source.pick_slice(
+            view,
+            (mouse - rect.center()) * (2. / rect.height()),
+            &b.applied,
+            b.slice.then_some(b.ceiling),
+        ) else {
             return;
         };
-        let painter = ui.painter_at(rect);
+        let mut center = hit.cell;
+        if b.mode == 1 {
+            center[hit.side / 2] += if hit.side.is_multiple_of(2) { -1 } else { 1 };
+        }
+        let door = matches!(b.material, 12 | 14) && matches!(b.mode, 1 | 3);
         let mut cells = Vec::new();
-        let radius = b.radius;
-        for dx in -radius..=radius {
-            for dz in -radius..=radius {
+        let mut valid = true;
+        let painter = ui.painter_at(rect);
+        for dx in -b.radius..=b.radius {
+            for dz in -b.radius..=b.radius {
                 if dx * dx + dz * dz > b.radius * b.radius {
                     continue;
                 }
-                let (x, z) = (x.floor() as i32 + dx, z.floor() as i32 + dz);
-                let Some(y) = self.floor.ground(x as f64, z as f64) else {
-                    continue;
-                };
-                let pos = [x, y.ceil() as i32 - i32::from(b.mode != 1), z];
-                if !b.source.contains(pos) {
-                    continue;
+                let [x, y, z] = center;
+                let cell = [x + dx, y, z + dz];
+                valid &= b.source.writable(cell);
+                cells.push((cell, b.material));
+                if door {
+                    let upper = [cell[0], cell[1] + 1, cell[2]];
+                    valid &= b.source.writable(upper);
+                    cells.push((upper, b.material + 1));
                 }
-                cells.push(pos);
-                let points = [[0., 0.], [1., 0.], [1., 1.], [0., 1.], [0., 0.]]
-                    .map(|[a, c]| motion::project(view, [x as f64 + a, y, z as f64 + c], rect));
-                for pair in points.windows(2) {
-                    if let [Some(a), Some(c)] = pair {
-                        painter.line_segment([*a, *c], egui::Stroke::new(1.5, crate::WARN));
+                let mut corners = hit.corners;
+                for p in &mut corners {
+                    p[0] += f64::from(dx);
+                    p[2] += f64::from(dz);
+                }
+                let pts = corners.map(|p| motion::project(view, p, rect));
+                for j in 0..4 {
+                    if let (Some(a), Some(c)) = (pts[j], pts[(j + 1) % 4]) {
+                        painter.line_segment([a, c], egui::Stroke::new(1.7, crate::WARN));
                     }
                 }
             }
         }
-        if response.clicked() && !cells.is_empty() {
-            self.board.edit(false, |cut, _| {
-                let mut edits: BTreeMap<_, _> = cut.cast.changes.iter().copied().collect();
-                for cell in cells {
-                    if b.mode == 4 {
-                        edits.retain(|p, _| p[0] != cell[0] || p[2] != cell[2]);
-                    } else {
-                        edits.insert(cell, if b.mode == 2 { 0 } else { b.material });
+        let text = if valid {
+            format!("Y {} · {} blocs", center[1], cells.len())
+        } else {
+            "Hors cadre ou chunk absent".into()
+        };
+        painter.text(
+            mouse + egui::vec2(12., 10.),
+            egui::Align2::LEFT_TOP,
+            text,
+            egui::FontId::proportional(13.),
+            crate::WARN,
+        );
+        if response.clicked() {
+            self.board.edit(false, |cut, pos| {
+                if !valid {
+                    return Err("Zone incomplète. Aucun bloc modifié.".into());
+                }
+                let shot = cut.locate(pos.head).map(|(i, _)| cut.shots[i].id);
+                cut.cast.change_layer(b.target, shot, |l| {
+                    if l.locked || l.muted {
+                        return Err("Calque verrouillé ou masqué.".into());
                     }
-                }
-                if edits.len() > 4096 {
-                    return Err("Le décor accepte 4096 blocs retouchés.".into());
-                }
-                cut.cast.changes = edits.into_iter().collect();
-                Ok(())
+                    let mut edits: BTreeMap<_, _> = l.cells.iter().copied().collect();
+                    let mut source: BTreeMap<_, _> = l.source.iter().cloned().collect();
+                    for (cell, material) in cells {
+                        if b.mode == 4 {
+                            edits.remove(&cell);
+                            source.remove(&cell);
+                        } else {
+                            let stamp = b.source.original_cell(cell).ok_or("Chunk absent.")?.0;
+                            if source.get(&cell).is_some_and(|s| *s != stamp) {
+                                return Err(
+                                    "Source modifiée. Compare le calque au terrain Java.".into()
+                                );
+                            }
+                            source.insert(cell, stamp);
+                            edits.insert(cell, if b.mode == 2 { 0 } else { material });
+                        }
+                    }
+                    l.cells = edits.into_iter().collect();
+                    l.source = source.into_iter().collect();
+                    Ok(())
+                })
             });
         }
+    }
+
+    fn terrain_layers(&mut self, ui: &mut egui::Ui) {
+        let cut = &self.board.doc.cut;
+        let shot = cut
+            .locate(self.board.doc.pos.head)
+            .map(|(i, _)| cut.shots[i].id);
+        let b = &mut self.brush;
+        if b.failed.is_some() {
+            ui.colored_label(
+                crate::WARN,
+                "Dernier terrain valide affiché. Annule ou réduis les retouches.",
+            );
+            if ui.button("Réessayer").clicked() {
+                b.failed = None;
+            }
+        }
+        let layers = cut.cast.layers.as_ref();
+        ui.weak("Calque cible · source Java en lecture seule");
+        let mut action = None;
+        let mut erase = None;
+        for i in 0..3 {
+            let layer = layers.and_then(|l| match i {
+                0 => Some(&l.base),
+                1 => Some(&l.event),
+                _ => shot.and_then(|id| l.shots.get(&id)),
+            });
+            let count = layer.map_or_else(
+                || {
+                    if i == 1 && layers.is_none() {
+                        cut.cast.changes.len()
+                    } else {
+                        0
+                    }
+                },
+                |l| l.cells.len(),
+            );
+            if b.target == i
+                && let Some(l) = layer
+                && !l.cells.is_empty()
+            {
+                ui.collapsing("Retouches du calque…", |ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt("layer-cell-list")
+                        .max_height(115.)
+                        .show_rows(ui, 20., l.cells.len(), |ui, range| {
+                            for row in range {
+                                let (pos, id) = l.cells[row];
+                                ui.horizontal(|ui| {
+                                    if ui
+                                        .add_enabled(
+                                            !l.locked && !l.muted,
+                                            egui::Button::new("Retirer"),
+                                        )
+                                        .clicked()
+                                    {
+                                        erase = Some(pos);
+                                    }
+                                    ui.label(format!("{pos:?} · {}", NAMES[usize::from(id)]));
+                                });
+                            }
+                        });
+                });
+            }
+            let name = match i {
+                0 => "Lieu".to_owned(),
+                1 => "État".to_owned(),
+                _ => shot.map_or("Plan".into(), |id| format!("P{id:02}")),
+            };
+            let mut mute = layer.is_some_and(|l| l.muted);
+            let mut lock = layer.is_some_and(|l| l.locked);
+            ui.add_enabled_ui(i != 2 || shot.is_some(), |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .selectable_value(&mut b.target, i, format!("{name} · {count}"))
+                        .changed()
+                    {
+                        b.reset = false;
+                    }
+                    if ui.checkbox(&mut mute, "Masquer").changed()
+                        || ui.checkbox(&mut lock, "Verrou").changed()
+                    {
+                        action = Some((i, mute, lock));
+                    }
+                });
+            });
+        }
+        if let Some(p) = erase {
+            self.board.edit(false, |cut, _| {
+                cut.cast.change_layer(b.target, shot, |l| {
+                    if l.locked || l.muted {
+                        return Err("Calque verrouillé ou masqué.".into());
+                    }
+                    l.cells.retain(|v| v.0 != p);
+                    l.source.retain(|v| v.0 != p);
+                    Ok(())
+                })
+            });
+        }
+        if b.target == 2 {
+            ui.weak(
+                "Plan courant uniquement. Les plans différents demandent des transferts séparés.",
+            );
+        }
+        if let Some((index, mute, lock)) = action {
+            self.board.edit(false, |cut, _| {
+                cut.cast.change_layer(index, shot, |l| {
+                    l.muted = mute;
+                    l.locked = lock;
+                    Ok(())
+                })
+            });
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.checkbox(&mut b.slice, "Viser sous Y").on_hover_text(
+                "Ignore les blocs plus hauts pour la visée, sans modifier le décor.",
+            );
+            if b.slice {
+                ui.add(egui::DragValue::new(&mut b.ceiling).range(-2048..=2047));
+            }
+        });
     }
 }

@@ -1,8 +1,12 @@
 //! Compact, square immediate-mode controls shared by every desktop window.
 mod chrome;
-pub(crate) use chrome::top;
+mod font;
+mod shortcuts;
+pub(crate) use chrome::{settings_open, stage_top, tool_status, top};
 use eframe::egui::{self, Color32 as C, Stroke, vec2};
+pub(crate) use shortcuts::{key, key_label};
 pub(crate) fn init(ctx: &egui::Context) {
+    font::install(ctx);
     chrome::restore(ctx);
 }
 
@@ -109,9 +113,10 @@ fn install(ctx: &egui::Context, preferences: chrome::Preferences) {
     }
     ctx.set_visuals(v);
     ctx.global_style_mut(|s| {
-        s.spacing.item_spacing = vec2(5., 4.);
-        s.spacing.button_padding = vec2(6., 3.);
-        s.spacing.interact_size = vec2(38., 20.);
+        let extra = f32::from(preferences.roomy) * 2.;
+        s.spacing.item_spacing = vec2(5. + extra, 4. + extra);
+        s.spacing.button_padding = vec2(6. + extra, 3. + extra);
+        s.spacing.interact_size = vec2(38., 20. + extra * 2.);
         s.spacing.window_margin = 7.into();
         s.spacing.indent = 13.;
         s.animation_time = 0.07;

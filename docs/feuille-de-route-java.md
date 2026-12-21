@@ -1,30 +1,72 @@
 # Geonexis · feuille de route Minecraft Java
 
-[Current handoff](HANDOFF.md) · [Mesures Windows](export-071.md) · [Matrice de parité MiEx](parite-miex.md)
+[Current handoff](HANDOFF/README.md) · [Mesures Windows](export-071.md) · [Matrice de parité MiEx](parite-miex.md)
 
 ## Current studio order
 
 **Director decision • 20 December 2026.** Geonexis connects the director's creative tools around a Minecraft animatic. Codex is the conversational workspace. The native studio owns the visible project, staging, camera and timing decisions. Blockbench remains the model and rig editor. Blender remains the production and final rendering application. Keep detailed editing and finishing external. No fixed 30 fps target. Measure responsiveness at a stated quality.
 
-[Complete implementation sprint](SPRINT-STUDIO.md) · [Current evidence and next action](HANDOFF.md#studio-151--plateau) · [Fresh conversation prompt](RESTART-STUDIO.md)
+[Complete implementation sprint](SPRINTS/SPRINT-STUDIO.md) · [Poursuite audit and tests](HANDOFF/1.8.0.md) · [Next discussion](SPRINTS/BRAINSTORM-2.0.md) · [Fresh conversation prompt](RESTART-STUDIO.md)
 
-**Read this table first.** It supersedes the older delivery sequence as a priority list. The A–I labels refer to sections of one sprint. They are not promised release numbers. Preserve verified work, including the optional FilmCraft proof. Resume with the first unresolved result. An external dependency only blocks the work that needs it.
+**21 December 2026 · Director decision.** Geonexis is also the visual planning space for a whole episode before any map, actor model or camera exists. Offer **Commencer un storyboard** and **Ouvrir le plateau 3D** directly from home. Both lead to the same editable project. Direct staging stays fast for an improvised cinematic. A place, one real actor, a camera and a held picture remain a useful first 3D test. The [creative handoff](HANDOFF/VISION-STUDIO.md) records the approved direction, examples, trade-offs and next discussion.
+
+### Versions through 2.0
+
+[Detailed sprint index](SPRINTS/README.md#version-plan) · [Shared delivery rules](SPRINTS/SPRINT-STUDIO.md#version-delivery) · [Director exercise](SPRINTS/2.0/2.0.0-beta.md)
+
+| Target | Director outcome | Dependency to exercise |
+|---|---|---|
+| [1.8.1 · Poursuite](SPRINTS/2.0/1.8.1.md) | Move a shot with or without its acting | Local baseline. Preserve both reorder modes and standalone world history |
+| [1.8.2 · Confort](SPRINTS/2.0/1.8.2.md) | Resume a world and an entire workspace | Two real displays, a moved project and an offline source |
+| [1.8.3 · Matière](SPRINTS/2.0/1.8.3.md) | Judge a doorway, waterline and lit interior | Matched Java camera and the selected resource packs |
+| [1.8.4 · Interprétation](SPRINTS/2.0/1.8.4.md) | Direct a performance through a model revision | A real rig, a revised wrist and a held item |
+| [1.8.5 · Cinématographie](SPRINTS/2.0/1.8.5.md) | Compose a moving two-shot under a bridge | Surface picks, actor targets and both camera formats |
+| [1.9.0 · Découpage](SPRINTS/2.0/1.9.0.md) | Edit six shots, a line and a contact | Shot, scene and clip clocks with a locked line |
+| [1.9.1 · Continuité](SPRINTS/2.0/1.9.1.md) | Revisit a place in two story states | Stable origin, independent set snapshots and an adjacent crop |
+| [1.9.2 · Production](SPRINTS/2.0/1.9.2.md) | Revise a Blender shot without losing artwork | Revised take, artist-owned edits and a returned sequence |
+| [1.9.3 · Orchestration](SPRINTS/2.0/1.9.3.md) | Review alternatives with Codex and ArtCraft | Explicit sharing, local approval and optional file exchanges |
+| [1.9.4 · Robustesse](SPRINTS/2.0/1.9.4.md) | Recover safely on a large Windows project | Recovery tests, previous reader and packaged Windows build |
+| [2.0.0-beta · Répétition générale](SPRINTS/2.0/2.0.0-beta.md) | Direct a complete practice sequence | One continuous 432-frame rehearsal and human review |
+| [2.0.0 · Geonexis Studio](SPRINTS/2.0/2.0.0.md) | Qualify the release candidate and stable package | Candidate retest, migration, rollback and director acceptance |
+
+**Scheduling.** 1.8.0 and 1.8.1 share the [Poursuite report](HANDOFF/1.8.0.md). The four 1.8 candidates have separate test records. Physical and visual acceptance remains open. See [1.8.2 Confort](HANDOFF/1.8.2.md) · [1.8.3 Matière](HANDOFF/1.8.3.md) · [1.8.4 Interprétation](HANDOFF/1.8.4.md) · [1.8.5 Cinématographie](HANDOFF/1.8.5.md). The next five candidates are in local review. See [1.9.0 Découpage](HANDOFF/1.9.0.md) · [1.9.1 Continuité](HANDOFF/1.9.1.md) · [1.9.2 Production](HANDOFF/1.9.2.md) · [1.9.3 Orchestration](HANDOFF/1.9.3.md) · [1.9.4 Robustesse](HANDOFF/1.9.4.md). The [beta exercise](HANDOFF/2.0.0-beta.md) records the first six-shot run and remaining checks. Keep those checks open for qualification. Reconcile actual installed releases and active source changes first. Keep director checks open while moving independent work forward. Do not equate packaging with approval.
+
+### Product coverage
+
+The following A–I areas identify responsibilities across versions. Use the version plan for sequencing and this table for the latest evidence and outstanding cross-checks. The Java history below remains available for targeted defects.
 
 | Order | Result for the director | Baseline and next gate |
 |---|---|---|
-| [A · Library](SPRINT-STUDIO.md#a-project-library-and-daily-interaction) | Manage a project without hunting through folders | 1.4.6 separates pack names and controls and identifies the winner in conflict results. Physical mixed-display acceptance remains open. |
-| [B · Codex and MCP](SPRINT-STUDIO.md#b-shared-context-and-mcp) | Ask for a camera proposal, edit manually and keep control | 1.5.1 adds the selected skeleton and reviewed root and joint edits in a single key. Check in a new chat and on an imported actor. Next verify source compatibility and reviewed shot changes. |
-| [C · Java fidelity](SPRINT-STUDIO.md#c-minecraft-fidelity-from-the-same-scene-data) | Judge the real Minecraft opening, pose and silhouette | 1.5.1 adds adjustable cast shadows to the pilot previews. Compare dry openings against Java, then tackle multipart models, block lighting and waterlogged shapes. |
-| [D · Stage](SPRINT-STUDIO.md#d-direct-manipulation-and-cameras) | Manipulate actors and cameras directly in the viewport | 1.5.1 adds local axes, yaw, uniform scale and optional ground following. Check physical input and DPI changes. Next work on camera paths and independent aspect variants. |
-| [E · Blockbench](SPRINT-STUDIO.md#e-blockbench-actors-and-motion) | Replace one authored model while preserving approved shots | Test a versioned external edit, pivot and clip comparison, attachment remapping, equipment fit, poses and contact |
-| [F · Animatic](SPRINT-STUDIO.md#f-animatic-timing-and-sound) | Reorder a shot knowing exactly what moves | Explicit action ownership, contact cues, annotations and overlapping temporary audio. Verify one-frame edits and long playback |
-| [G · Terrain](SPRINT-STUDIO.md#g-terrain-continuity-and-welt) | Revisit a set at different story moments | Retain accepted versions and compare patches. J40 remains an external two-tile trial. Confirm that “Wild” means Welt before expanding the bridge |
-| [H · Blender](SPRINT-STUDIO.md#h-production-handoff-and-return) | Open the matching production shot and bring back a preview | Fresh and continuity copies exist. Prove camera parity, manual edit preservation, per-shot return and stale detection |
-| [I · Optional exchanges](SPRINT-STUDIO.md#i-other-tools-and-outputs) | Connect verified audio, effects, edit and image tools | Preserve the still review. Test animated handoff and independent outputs only after the native animatic and Blender loop |
+| [A · Library](SPRINTS/SPRINT-STUDIO.md#a-project-library-and-daily-interaction) | Manage a project without hunting through folders | 1.5.3 adds a responsive project toolbar, safer scale changes and reversible off-crop inspection. 1.8.1 shows the latest world before the demos and shares bookmarks with the world browser. Exports remain optional. Physical mixed-display acceptance remains open. |
+| [B · Codex and MCP](SPRINTS/SPRINT-STUDIO.md#b-shared-context-and-mcp) | Ask for a camera proposal, edit manually and keep control | 1.7.0 compares a multi-camera move and a cut on two imported actors. 1.8.0 adds a proposed follow target. Check the actual conversation host and extend the same safeguards to set edits. |
+| [C · Java fidelity](SPRINTS/SPRINT-STUDIO.md#c-minecraft-fidelity-from-the-same-scene-data) | Judge the real Minecraft opening, pose and silhouette | 1.7.0 covers dry Java fences, walls and clear panes. 1.8.0 adds dry stained panes and iron bars. Compare the same camera in Java. Block light and waterlogged shapes remain open. |
+| [D · Stage](SPRINTS/SPRINT-STUDIO.md#d-direct-manipulation-and-cameras) | Manipulate actors and cameras directly in the viewport | 1.5.3 adds temporary camera cycling, per-scene assignments and a reviewable starting situation. Check physical input and DPI changes. 1.6.0 adds independent portrait and landscape cameras. 1.7.0 adds intermediate camera snapshots and easing. 1.8.0 adds aim, travel and X/Z coverage. Check subject occlusion and competing targets. |
+| [E · Blockbench](SPRINTS/SPRINT-STUDIO.md#e-blockbench-actors-and-motion) | Replace one authored model while preserving approved shots | 1.5.3 adds ground placement from a local folder and per-clip endings. 1.6.0 compares an external edit including pivots and clips. 1.7.0 saves compatible local poses. Continue with attachment remapping, equipment fit and contact |
+| [F · Animatic](SPRINTS/SPRINT-STUDIO.md#f-animatic-timing-and-sound) | Reorder a shot knowing exactly what moves | 1.6.0 previews integer-frame rolls, preserves total length and distinguishes locked from relative cues. Check long playback, action ownership and device sync. 1.8.0 mixes overlapping live cues in a bounded window. 1.8.1 optionally moves actors with reordered shots. Test retiming across duration changes |
+| [G · Terrain](SPRINTS/SPRINT-STUDIO.md#g-terrain-continuity-and-welt) | Revisit a set at different story moments | 1.6.0 retains six previous set versions and compares one to the local scene. J40 remains an external two-tile trial. Confirm that “Wild” means Welt before expanding the bridge |
+| [H · Blender](SPRINTS/SPRINT-STUDIO.md#h-production-handoff-and-return) | Open the matching production shot and bring back a preview | Fresh and continuity copies exist. A controlled light survived a continuation. 1.6.0 can pin a returned still and detect changed inputs. 1.7.0 opens the corresponding frame of a verified delivery. 1.8.0 checks every returned PNG against a local reference. Prove hand-edited camera continuity |
+| [I · Optional exchanges](SPRINTS/SPRINT-STUDIO.md#i-other-tools-and-outputs) | Connect verified audio, effects, edit and image tools | 1.6.0 exports fresh stage stills and 48 kHz reference positions. External checks reopen moving proxies with a 32-frame lead, a cue session and a plate composition. A saved 32-frame native trim also passed. 1.7.0 exposes video, edit, scratch stems and shot transfers in Revue. Test returned audio and an edited composition |
+
+### Before stable 2.0
+
+The [rehearsal beta](HANDOFF/2.0.0-beta.md) is delivered. Use it for regression evidence. The director's next priority is the daily path from opening a project or a Java world to directing, reviewing and handing off a shot. The sequence below is a proposed breakdown. The [creative handoff](HANDOFF/VISION-STUDIO.md#after-the-rehearsal-beta) records the approved direction and open product choices.
+
+| Proposed sprint | Director outcome | Exit scenario |
+|---|---|---|
+| Identity | Apply the chosen independent studio name to the relevant source, window, package and documentation | Build the renamed package, reopen a pre-existing project, check command-line and connector compatibility and verify rollback. Use a dedicated commit and push on explicit request after director testing. The GitHub repository rename is a separate director action. |
+| Home and stage entry | Distinguish project covers from world icons or map previews. Resume either directly and create a stage from a selected zone. | From home, reopen a project at its last workspace and a world at its last map view. Open an unfamiliar world, select an area and create a stage without a Blender export. Explain any missing requirement at the entry point. |
+| Workspace and resources | Make panels, layout, navigation, shortcuts, preview quality and button feedback configurable. Reveal real sources and use a shared contextual clipboard. | Dock the resource shelf or move it to a second display. Drag a real model, a compatible clip and a reference to their targets. Copy a shot or keys, paste in a compatible view and explain an incompatible destination. Reopen with the intended layout. |
+| Java fidelity and Coquelicot look | Verify Minecraft content in the shots where it drives a decision. Reproduce the Coquelicot lighting reference with a saved, adjustable look. | Compare the same camera and instant in Java and the stage at a doorway, waterline and shaded foliage. Inspect winning packs and visible approximations. Compare sun, shadow, sand, foliage and the two skins against Coquelicot in both frames. A visible mismatch affecting the shot stays open. |
+| Storyboard and animatic | Keep the existing board, add a focused shot inspector and join offline planning to a live stage. Make playback and review dependable. | Reopen a board without Minecraft resources, then bind a real place and model. Keep several panels in one shot. From direct staging, capture a card and return to the same camera and frame. Compare continuous playback, direct seek, looping, reopening and export at a contact and a cut. Check both aspect ratios, sound and missing resources. |
+| Stage direction and Blender | Compare shot and actor-eye views, preserve performance and approved decisions, and make the export destination and status apparent. | Return from an actor-eye inspection to the previous view. Compare two cuts of one performance, undo a trim and recover a named decision on a copy. Open the intended camera and frame in Blender, adjust one camera in a candidate and verify the artist's light and the other aspect. |
+| Codex review | Make one real edit proposal legible with task progress, affected shots and review in the studio. Broader orchestration follows after 2.0. | Share explicitly, prepare a timing alternative, compare it in the studio, reject a stale revision and undo one accepted proposal. Display participating agents if the host supplies activity. Confirm saved operation and withdrawal with a fresh session. |
+| Release candidate | Qualify the daily workflow, migrations, offline startup, lost resources, two displays, interruptions and measured responsiveness. | Follow the [candidate checks](SPRINTS/2.0/2.0.0.md) on copies and use a real New World scene for the final review. Reproduce the failing route after each fix. Verify time to the first useful view, camera responsiveness and export cancellation. Record director feedback and the exact installed build before accepting stable. |
+
+**Cross-cutting essentials.** Keep proposals reversible and independently reviewable. Preserve a minimal project memory from the first decision. Require real Minecraft assets or an explicit missing-resource state. Keep manual ownership across software boundaries. Prioritize a verified camera round trip. Broader automation follows the [capability sequence](HANDOFF/VISION-STUDIO.md#production-ownership).
 
 ### Proposed 2.0 acceptance for New World
 
-Use one closed Java snapshot, one authored Blockbench actor, a prop and six shots at 24 fps. Pick the terrain after writing. A previous pilot can guide lighting without fixing the geography. Keep the same editable project throughout the [sprint exercise](SPRINT-STUDIO.md#end-to-end-exercise). Record each source revision, the approved frames and the result after reopening. These are proposed release criteria, pending a director run.
+Use one closed Java snapshot, one authored Blockbench actor, a prop and six shots at 24 fps. Pick the terrain after writing. A previous pilot can guide lighting without fixing the geography. Keep the same editable project throughout the [sprint exercise](SPRINTS/SPRINT-STUDIO.md#end-to-end-exercise). Record each source revision, the approved frames and the result after reopening. These are proposed release criteria, pending a director run.
 
 | In sprint order | Evidence required for the first production sequence |
 |---|---|
@@ -40,7 +82,37 @@ Use one closed Java snapshot, one authored Blockbench actor, a prop and six shot
 
 Keep automatic rig solving, comprehensive coverage of unseen blocks, a full editing suite and additional connectors outside the first acceptance run. Record failures against A–I here and in the handoff. A tool advertised by a host still needs a successful operation on the chosen project.
 
-**Validation scene.** Revisit a river, direct an actor and a fox, move a cut around a fixed sound, change a Blockbench model, preserve a hand-edited Blender light and return a preview. Restart both the desktop and Codex. The project must explain what changed and which shot is active. See the [full exercise](SPRINT-STUDIO.md#end-to-end-exercise) and [design decisions](SPRINT-STUDIO.md#decisions-for-a-real-design-session).
+**Validation scene.** Revisit a river, direct an actor and a fox, move a cut around a fixed sound, change a Blockbench model, preserve a hand-edited Blender light and return a preview. Restart both the desktop and Codex. The project must explain what changed and which shot is active. See the [full exercise](SPRINTS/SPRINT-STUDIO.md#end-to-end-exercise) and [design decisions](SPRINTS/SPRINT-STUDIO.md#decisions-for-a-real-design-session).
+
+### After 2.0
+
+The director approved this direction on 21 December 2026. Treat numbers as a proposed order and adjust it using production feedback. The [brainstorm handoff](HANDOFF/VISION-STUDIO.md) keeps the detailed interactions and questions. Check the implemented subset before planning a sprint.
+
+| Horizon | Focus | First useful result |
+|---|---|---|
+| 2.1 · Réalisation | Camera grammar, coverage, multicam, live recording, plan view and composition checks | Cut a conversation by switching feeds during playback, then edit the cuts without changing the acting |
+| 2.2 · Jeu | Directed actions, ground paths, gaze, pose library, handoffs and motion trails | Pass an item between two real rigs without a visible jump and revise a delayed reaction |
+| 2.3 · Décor | Location search, set continuity, block inspection and fidelity by camera | Compare candidate banks, match a Java view and identify every substitution near the subject |
+| 2.4 · Planches | Extend the early storyboard into multi-panel shots, mixed sources and professional layouts | Print three beats of one shot without introducing extra cuts or losing notes |
+| 2.5 · Passerelles | Selective asset updates, optional Blender and Blockbench companions | Review a conflict by property, retain artist changes and return an identified preview |
+| 2.6 · Orchestre | Broader Codex proposals, specialist analysis and persistent direction | Combine compatible actor, prop and camera choices with a visible impact preview and one undo |
+| 2.7 · Projection | Full-screen reviews, annotations, approval by domain and alternative cuts | Resolve a timecoded note and reopen only the affected approvals |
+| 2.8 · Continuité | Shared character and location bibles, source revisions and story time | Carry the final situation into a later scene with explicit continuity exceptions |
+| 2.9 · Production | Portable resources, large projects, cache management and regression rehearsals | Move a large project, repair missing links and regenerate disposable data |
+| 3.0 · Série | Season-level production coordination while retaining standalone projects | Trace a character, prop and approved shot across episodes, then start a standalone cinematic in one action |
+
+### Research triggered by production needs
+
+The following broader capabilities remain unassigned. Revisit them when the narrower workflows above show a recurring cost.
+
+| Later possibility | Revisit when |
+|---|---|
+| Full-body IK, automatic lip sync, procedural gait and physics | Repeated contact or dialogue corrections remain expensive after manual targets and clip controls |
+| Live Minecraft, Blockbench or Blender synchronization | Verified snapshot exchanges and conflict handling are insufficient for a measured repeated task |
+| Multi-user editing and season-wide production tracking | Project-local versions and explicit location reuse fail a real multi-episode workflow |
+| Advanced real-time rendering and exhaustive rare block coverage | A documented shot needs more than the supported visual subset and a Blender comparison |
+
+Finishing remains with the chosen external tools. A missing visible hero prop or broken transfer in the acceptance sequence is a current defect even if the general solution belongs later.
 
 ## Historical qualification and Java backlog
 
@@ -76,27 +148,27 @@ Java 1.0 is the local baseline after user acceptance of the Faune workflow. The 
 | **0.9.2 · USD et échanges** | Exporter une scène USD structurée et retrouver les réglages nécessaires à une reprise. | Réouvrir les références, instances, matériaux et transformations dans les logiciels cibles. Comparer les axes et l’échelle au fichier Blender. | J27 à J29 |
 | **1.0 · qualification Java** | Utiliser un parcours documenté et reproductible sur des cartes de tailles et de styles différents. | Rejouer la matrice fonctionnelle et publier les écarts restants. Comparer 512², 1 024² et une carte avec packs sur plusieurs passages comparables. Signaler toute configuration hors budget. | J06, J34, J35 et écarts de la matrice |
 
-**0.7.3 local candidate.** [Map and selection](utilisation.md#map-and-selection) covers launcher folders, saved map points, interrupted reads, palette refresh, exact compact crops and fixed surface anchors. [Reproduction and remaining checks](HANDOFF.md#map-and-selection) include tall dimensions and the Java 26.3 map. Legacy Anvil conversion, arbitrary POI records and a ceiling cutaway remain open.
+**0.7.3 local candidate.** [Map and selection](utilisation.md#map-and-selection) covers launcher folders, saved map points, interrupted reads, palette refresh, exact compact crops and fixed surface anchors. [Reproduction and remaining checks](HANDOFF/JAVA.md#map-and-selection) include tall dimensions and the Java 26.3 map. Legacy Anvil conversion, arbitrary POI records and a ceiling cutaway remain open.
 
-**0.8.0 local candidate.** [Water and biomes](HANDOFF.md#water-and-biomes) covers Java stair voids and a river crossing two chunks with different biome colours. The map and compact scene read the same water colour field. The [MiEx probe](HANDOFF.md#rivage-shoreline-comparison) compares 479 shared water columns. Minecraft and MiEx visual comparisons, pack-specific stair models and other complex submerged shapes remain open.
+**0.8.0 local candidate.** [Water and biomes](HANDOFF/JAVA.md#water-and-biomes) covers Java stair voids and a river crossing two chunks with different biome colours. The map and compact scene read the same water colour field. The [MiEx probe](HANDOFF/JAVA.md#rivage-shoreline-comparison) compares 479 shared water columns. Minecraft and MiEx visual comparisons, pack-specific stair models and other complex submerged shapes remain open.
 
-**0.8.1 local candidate.** [Filters and occlusion](HANDOFF.md#filters-and-occlusion) covers family exceptions, individual objects, partial opaque boundaries, glass and two tunnels across a sector seam. General tag rules, arbitrary block entities and long cave networks still need work.
+**0.8.1 local candidate.** [Filters and occlusion](HANDOFF/JAVA.md#filters-and-occlusion) covers family exceptions, individual objects, partial opaque boundaries, glass and two tunnels across a sector seam. General tag rules, arbitrary block entities and long cave networks still need work.
 
-**0.8.2 local candidate.** [Texture priority](HANDOFF.md#texture-priority) records overlapping PNGs and checks which bytes and animation settings survive a pack reorder. Wider model, overlay, emission and PBR coverage remains open.
+**0.8.2 local candidate.** [Texture priority](HANDOFF/JAVA.md#texture-priority) records overlapping PNGs and checks which bytes and animation settings survive a pack reorder. Wider model, overlay, emission and PBR coverage remains open.
 
-**0.9.0 development.** [Regions and viewport relief](HANDOFF.md#regions-and-viewport-relief) covers independent settings, optional aligned origins and a temporary coarse background in Blender Solid view. Small render controls cover Workbench, Cycles and warmed EEVEE. Variable LOD by distance, block-specific priorities, UV preservation and cold EEVEE reproducibility remain open.
+**0.9.0 development.** [Regions and viewport relief](HANDOFF/JAVA.md#regions-and-viewport-relief) covers independent settings, optional aligned origins and a temporary coarse background in Blender Solid view. Small render controls cover Workbench, Cycles and warmed EEVEE. Variable LOD by distance, block-specific priorities, UV preservation and cold EEVEE reproducibility remain open.
 
-**0.9.1 local candidate.** [Equipment and motion](HANDOFF.md#equipment-and-motion) extends [saved anchors](HANDOFF.md#saved-entity-anchors) with wearable shells, dyes, trims, frames, paintings, transformed displays, held items and optional keyframes. The stand has six pivots. Wind affects individually exported plants. [Saved creatures](HANDOFF.md#saved-creatures) covers nine species, native Blender bones, rigid skinning, held gear and optional idle and walk cycles. Additional species, real equipped stands, arbitrary pack controllers and simulation remain open.
+**0.9.1 local candidate.** [Equipment and motion](HANDOFF/JAVA.md#equipment-and-motion) extends [saved anchors](HANDOFF/JAVA.md#saved-entity-anchors) with wearable shells, dyes, trims, frames, paintings, transformed displays, held items and optional keyframes. The stand has six pivots. Wind affects individually exported plants. [Saved creatures](HANDOFF/JAVA.md#saved-creatures) covers nine species, native Blender bones, rigid skinning, held gear and optional idle and walk cycles. Additional species, real equipped stands, arbitrary pack controllers and simulation remain open.
 
-**0.9.2 local candidate.** [USD exchange](HANDOFF.md#usd-exchange) covers portable textures, foreground and background, optional animation and MaterialX, Blender reimport and desktop selection replay. The companion shot layer uses one relative payload with content variants. The [skin probe](../benchmarks/check_mob_usd.py) checks pose and equipment trajectories. Per-region streaming, efficient terrain instancers and additional target applications still need work.
+**0.9.2 local candidate.** [USD exchange](HANDOFF/JAVA.md#usd-exchange) covers portable textures, foreground and background, optional animation and MaterialX, Blender reimport and desktop selection replay. The companion shot layer uses one relative payload with content variants. The [skin probe](../benchmarks/check_mob_usd.py) checks pose and equipment trajectories. Per-region streaming, efficient terrain instancers and additional target applications still need work.
 
-**1.0 local baseline.** [Windows reference cuts](HANDOFF.md#java-qualification) compare three full export and reopen passes per case and report the remaining Java fidelity gaps. Four closed 26.3 saves also cover the [creature sample](HANDOFF.md#saved-creatures). Resource tests used a 26.4 client. A genuine 26.4 save is still required for that qualification.
+**1.0 local baseline.** [Windows reference cuts](HANDOFF/JAVA.md#java-qualification) compare three full export and reopen passes per case and report the remaining Java fidelity gaps. Four closed 26.3 saves also cover the [creature sample](HANDOFF/JAVA.md#saved-creatures). Resource tests used a 26.4 client. A genuine 26.4 save is still required for that qualification.
 
 ## Recette 0.7.1
 
 [Résultats et limites](export-071.md).
 
-1. **Mesurer avant de modifier.** Partir de la [recette de reprise](HANDOFF.md). Fixer le témoin 512² en vue entière et le témoin 1 024² à 64 secteurs. Relever au moins trois passages par mode avec la même vue. Séparer lecture Rust, construction Blender, sauvegarde, premier dessin et navigation.
+1. **Mesurer avant de modifier.** Partir de la [recette de reprise](HANDOFF/README.md). Fixer le témoin 512² en vue entière et le témoin 1 024² à 64 secteurs. Relever au moins trois passages par mode avec la même vue. Séparer lecture Rust, construction Blender, sauvegarde, premier dessin et navigation.
 2. **Tester les seuils.** Comparer les modèles seuls, les faces répétées et les maillages directs par famille de blocs. Évaluer le coût du nœud de réalisation, les appels de dessin et la mémoire rendue après masquage. Garder la version actuelle tant qu’un gain reproductible à géométrie identique n’est pas établi.
 3. **Afficher une estimation honnête.** Présenter les hypothèses, les limites et l’incertitude avant export. Proposer le premier plan quand le coût estimé devient élevé. Ne retirer aucun secteur et ne changer ni hauteur ni qualité sans choix explicite.
 4. **Livrer avec la preuve.** Conserver les mesures même en cas d’arrêt. Un changement de réglage par défaut exige des contrôles de surface, de ressources, de mémoire et de fluidité. Publier séparément l’écart à MiEx et le gain par rapport à Geonexis 0.7.0.
@@ -176,7 +248,7 @@ La liste a été ouverte en 0.6.8 sur la référence MiEx `631e9fc2fde8c749bf59d
 
 ## Codex, scene memory and Welt
 
-**1.1 development status.** [The installed build and reproduction commands](HANDOFF.md#studio-11) cover J36–J39 locally. Two stdio sessions and a native project window can share a draft. The compact immediate-mode UI uses squared controls, blue selection highlights and adjustable side panels. The [Welt bridge](../integrations/welt/README.md) implements the manual J40 route. Keep its external editor trial open until adjoining tiles and seam appearance are compared. No global connector configuration is required for Java exports.
+**1.1 development status.** [The installed build and reproduction commands](HANDOFF/1.1-1.3.md#studio-11) cover J36–J39 locally. Two stdio sessions and a native project window can share a draft. The compact immediate-mode UI uses squared controls, blue selection highlights and adjustable side panels. The [Welt bridge](../integrations/welt/README.md) implements the manual J40 route. Keep its external editor trial open until adjoining tiles and seam appearance are compared. No global connector configuration is required for Java exports.
 
 **Workflow.** Open a series project in Geonexis, connect Codex over a local Model Context Protocol (MCP) server and ask it to find a filming location. In a later conversation, ask for the next stretch of the same river east of the previous shot. Both the desktop map and Codex should show the previous footprint, candidate extensions, their overlap and estimated cost. Export the chosen area to a new Blender file with the same coordinate system and resources.
 
@@ -215,17 +287,17 @@ La liste a été ouverte en 0.6.8 sur la référence MiEx `631e9fc2fde8c749bf59d
 
 ### Studio 1.2 · Plateau
 
-The [native project library, interactive terrain and camera workflow](utilisation.md#project-library-and-3d-stage) now run in the Windows development build. Keep the compact ImGui-style controls across the library, map, stage and camera tools. The desktop uses egui and wgpu. The stage opens the selected Java blocks in 3D, displays a separate movable monitor and stores named, lockable camera revisions. A new Blender copy carries cameras from the scene. See the [local checks](HANDOFF.md#studio-12--plateau).
+The [native project library, interactive terrain and camera workflow](utilisation.md#project-library-and-3d-stage) now run in the Windows development build. Keep the compact ImGui-style controls across the library, map, stage and camera tools. The desktop uses egui and wgpu. The stage opens the selected Java blocks in 3D, displays a separate movable monitor and stores named, lockable camera revisions. A new Blender copy carries cameras from the scene. See the [local checks](HANDOFF/1.1-1.3.md#studio-12--plateau).
 
 ### Studio 1.3 · Storyboard
 
-The Windows development build now shares one 24 fps sequence between **Planche**, **Animatique** and the 3D camera monitor. See the [editing guide](utilisation.md#storyboard-and-animatic) and [verification notes](HANDOFF.md#studio-13--storyboard). Shot cameras are revision snapshots. Refresh a shot explicitly after reframing. A cue can follow its shot or stay pinned to an absolute frame. Preview renders can replace camera images while preserving the edit.
+The Windows development build now shares one 24 fps sequence between **Planche**, **Animatique** and the 3D camera monitor. See the [editing guide](utilisation.md#storyboard-and-animatic) and [verification notes](HANDOFF/1.1-1.3.md#studio-13--storyboard). Shot cameras are revision snapshots. Refresh a shot explicitly after reframing. A cue can follow its shot or stay pinned to an absolute frame. Preview renders can replace camera images while preserving the edit.
 
 ### Studio 1.4 · Scene
 
 The [set and actor inspector](utilisation.md#sets-and-actors) adds a scene layer to the same 24 fps edit. The two live views share animated geometry. Each storyboard thumbnail and cut preview samples its own frame. Imported rendered previews continue to take precedence in the player. Directors can key translation, yaw, bone offsets and clips, inspect pivots, attach props, publish a location set revision and load it into another scene.
 
-[Studio 1.4.1 · Atelier](HANDOFF.md#studio-141--atelier) adds client and pack textures, Java skins, a versioned Blockbench shelf, numeric animation curves, a surface brush and a Blender continuity copy with a hidden candidate. The map and stage share an adjustable bar and palette. Open areas include full block-state geometry in the preview, arbitrary material graphs and controllers, independent output framing, per-control pins, camera and timeline operations over MCP and automatic source relocation.
+[Studio 1.4.1 · Atelier](HANDOFF/1.4.md#studio-141--atelier) adds client and pack textures, Java skins, a versioned Blockbench shelf, numeric animation curves, a surface brush and a Blender continuity copy with a hidden candidate. The map and stage share an adjustable bar and palette. Open areas include full block-state geometry in the preview, arbitrary material graphs and controllers, independent output framing, per-control pins, camera and timeline operations over MCP and automatic source relocation.
 
 ### Cut and review
 
@@ -261,7 +333,7 @@ The first review package pairs a video EDL with a shot manifest at 24 fps. The [
 
 ### Start with a reliable export
 
-**0.7.2 development · recovery.** The [compact worker](../tests/cli/compact_recovery.rs) handles forced stops and broken pipes. The [native recovery test](../native/src/compact.rs) now checks an in-place pack edit, a missing chunk on a private copy, a shifted origin and disabled fusion. Each produced zero reused sectors. Restoring the original inputs allowed reuse and the reopened scene matched a clean export. The [footer test](../native/src/studio/ui/recovery_test.rs) exercises cancellation with pointer events. Injected storage failures cover the journal marker, mesh payload, footer and [final publication](../studio/tests/test_compact_recovery.py). Director validation, real volume pressure and full-detail navigation remain open. See the [current handoff](HANDOFF.md#rivage-recovery).
+**0.7.2 development · recovery.** The [compact worker](../tests/cli/compact_recovery.rs) handles forced stops and broken pipes. The [native recovery test](../native/src/compact.rs) now checks an in-place pack edit, a missing chunk on a private copy, a shifted origin and disabled fusion. Each produced zero reused sectors. Restoring the original inputs allowed reuse and the reopened scene matched a clean export. The [footer test](../native/src/studio/ui/recovery_test.rs) exercises cancellation with pointer events. Injected storage failures cover the journal marker, mesh payload, footer and [final publication](../studio/tests/test_compact_recovery.py). Director validation, real volume pressure and full-detail navigation remain open. See the [current handoff](HANDOFF/RIVAGE.md#rivage-recovery).
 
 Keep the Java milestones above. Prioritise recovery, selection, fidelity and repeatable costs before widening the product. Demonstrate a closed save → selection → estimate → interrupted export → verified resumed scene on Windows and Blender 5.3.1. Change a pack, origin or source between attempts and reject stale reuse. Compare the reopened result with a clean export, including a shoreline, foliage and a sector seam. Keep the MiEx gaps visible in the [parity matrix](parite-miex.md). Qualify a newer Java save and matching client separately from the 26.3 benchmark.
 
@@ -313,7 +385,7 @@ At [the reviewed Welt revision](https://github.com/Ruralpainter857/Welt/tree/a99
 
 ### From storyboard to delivery
 
-These are milestone goals. See the [Studio 1.4.1 verification notes](HANDOFF.md#studio-141--atelier) for the delivered scope. The first short production test can run on an existing save independently of J40.
+These are milestone goals. See the [Studio 1.4.1 verification notes](HANDOFF/1.4.md#studio-141--atelier) for the delivered scope. The first short production test can run on an existing save independently of J40.
 
 1. **Storyboard and animatic.** Follow the [scene-first workflow](#direct-a-scene-on-two-screens). Start with a held frame and duration per shot. Add key poses or a motion preview where timing depends on movement. Play the entire cut with temporary audio, including shots still represented by one image. Keep the same shot IDs, notes and timing when refreshing previews or substituting Blender frames. Read an existing studio timeline where compatible. Preview landscape and portrait independently.
 2. **Editable set and cast · Studio 1.4.1 development.** Link versioned terrain collections into one working Blender set per location. Keep manual cameras, lighting, actors and props separate. A new export updates a candidate terrain collection only. Reuse Blockbench models, rigs and clips by version. Verify pivots, scale, contact frames and attachments after reopening. [VoxelVision](https://www.voxel-vision.com/) could supply schematic assets from Blender models after compatibility and usage checks.

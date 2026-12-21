@@ -19,7 +19,7 @@ import pipeline
 from assets import AssetPack
 from blender_scene_preset import apply_scene_preset
 from compact_palette import Palette
-from compact_recovery import recovery_context
+from compact_recovery import io_path, recovery_context, require_free_space
 
 
 def check_active(watch):
@@ -488,9 +488,13 @@ def main():
                        for p in [a.work, *a.work.parents])):
             raise ValueError("Travail hors du monde et des ressources uniquement.")
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    with tempfile.TemporaryDirectory(prefix=".gx-", dir=a.out.parent) as temp:
+    parent = io_path(a.out.parent)
+    require_free_space(parent)
+    if a.work:
+        require_free_space(io_path(a.work))
+    with tempfile.TemporaryDirectory(prefix=".gx-", dir=parent) as temp:
         path = Path(temp)/"scene.blend"
-        with tempfile.TemporaryDirectory(prefix=".gx-assets-", dir=a.work or temp) as scratch:
+        with tempfile.TemporaryDirectory(prefix=".gx-assets-", dir=io_path(a.work) if a.work else temp) as scratch:
             anchors = None
             if a.entity_types is not None:
                 from compact_entities import read_anchors
@@ -533,6 +537,7 @@ def main():
             scene["geonexis_"+key] = result[key]
         start = time.perf_counter()
         check_active(a.watch)
+        require_free_space(parent)
         status = bpy.ops.wm.save_as_mainfile(filepath=str(path), copy=True, compress=True,
                                               check_existing=False, relative_remap=False)
         if "FINISHED" not in status:
@@ -541,11 +546,11 @@ def main():
             if scene.name not in available.scenes or len(available.meshes) < result["meshes"]:
                 raise RuntimeError("Vérification de la scène impossible.")
         check_active(a.watch)
-        pipeline.publish(path, a.out)
+        pipeline.publish(path, io_path(a.out))
         if a.work and hasattr(a, "journal"):
             # Never recursively remove a user-selected directory or a stale job.
             key, tiles = a.journal
-            root = a.work/key
+            root = io_path(a.work/key)
             owner = root/"owner"
             try:
                 if root.resolve(strict=True) != root or owner.resolve(strict=True) != owner:

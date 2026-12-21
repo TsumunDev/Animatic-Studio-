@@ -66,6 +66,21 @@ pub(crate) struct Camera {
     pub view: View,
 }
 
+impl Camera {
+    pub(super) fn matches_snapshot(&self, other: &Self) -> bool {
+        // Decimal JSON can round eye coordinates by one ulp between processes.
+        let mut copy = self.clone();
+        copy.view.eye = other.view.eye;
+        copy == *other
+            && self
+                .view
+                .eye
+                .iter()
+                .zip(other.view.eye)
+                .all(|(a, b)| (*a - b).abs() < 1e-8)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Scope {
@@ -156,11 +171,38 @@ pub(crate) struct Rig {
     pub cameras: Vec<Camera>,
     pub selected: Option<u64>,
     pub free: View,
+    pub(super) draft_view: Option<(View, f32)>,
     storage: Storage,
     saved: Stored,
 }
 
 impl Rig {
+    // The board already owns the project lock when accepting a shot edit.
+    pub(super) fn check_saved_camera(&self, camera: &Camera) -> R<()> {
+        self.check_saved_cameras(std::iter::once(camera))
+    }
+    pub(super) fn check_saved_cameras<'a>(
+        &self,
+        mut cameras: impl Iterator<Item = &'a Camera>,
+    ) -> R<()> {
+        let changed = "Caméra modifiée ailleurs. Recharge le registre.";
+        let disk = self.storage.read()?.ok_or(changed)?;
+        disk.validate(&self.saved.scope)?;
+        if disk.revision != self.saved.revision
+            || cameras.any(|camera| {
+                !self.cameras.contains(camera)
+                    || !self.saved.cameras.contains(camera)
+                    || !disk
+                        .cameras
+                        .iter()
+                        .any(|entry| entry.matches_snapshot(camera))
+            })
+        {
+            return Err(changed.into());
+        }
+        Ok(())
+    }
+
     pub(crate) fn open(project: &Project, frame: &Frame, initial: View) -> R<Self> {
         frame.clone().normalize()?;
         project.region(&frame.dimension)?;
@@ -178,6 +220,7 @@ impl Rig {
             cameras: saved.cameras.clone(),
             selected: saved.selected,
             free: saved.free,
+            draft_view: None,
             storage,
             saved,
         })
@@ -214,7 +257,9 @@ impl Rig {
                 .map_or(Ok(1), |id| id.checked_add(1).ok_or("Trop de caméras."))?
                 .max(self.saved.next_id),
             selected: self.selected,
-            free: self.free,
+            // A temporary terrain has its own orbit. Saving a new camera there must
+            // not strand the director outside the map draft on the next launch.
+            free: self.draft_view.map_or(self.free, |(view, _)| view),
             cameras: self.cameras.clone(),
         };
         updated.validate(&self.saved.scope)?;

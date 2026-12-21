@@ -3,7 +3,7 @@ use super::*;
 use crate::project::Project;
 use std::path::PathBuf;
 
-pub(super) fn valley() -> Cast {
+pub(in crate::stage) fn valley() -> Cast {
     let mut cast = Cast::default();
     let mut add = |model, name: &str, x, z, yaw, scale| {
         let mut item = Item::new(cast.next, model, [x, 120., z]);
@@ -37,7 +37,7 @@ pub(super) fn valley() -> Cast {
     ] {
         let s = &mut cast.items[i];
         let mut k = s.sample(at);
-        k.start = at;
+        k.start = at as i32;
         k.clip = clip;
         k.pos = [x, 120., z];
         k.yaw = yaw;
@@ -197,7 +197,7 @@ fn create_valley() {
         ][i]
             .into();
         s.notes.clear();
-        s.end = None;
+        s.clear_motion();
     }
     b.doc.cut.shots[1].end = Some(rig.cameras[11].clone());
     b.doc.cut.shots[2].cues[0].label = "Salut".into();
@@ -211,6 +211,53 @@ fn create_valley() {
     assert_eq!(saved.doc.cut.cast, b.doc.cut.cast);
     assert_eq!(saved.doc.pos.head, 184);
 }
+#[test]
+#[ignore = "Fresh GX_CAST_DEMO with a Vallée take and no storyboard, GEONEXIS_BBMODEL_DIR, Blender"]
+fn bake_director_rehearsal() {
+    let (p, f) = project();
+    let rig = Rig::open(&p, &f, View::default()).unwrap();
+    let mut board = Board::open(&p, &rig, None).unwrap();
+    assert_eq!(
+        board.doc.revision, 0,
+        "use a fresh copy without a storyboard"
+    );
+    let models = PathBuf::from(std::env::var_os("GEONEXIS_BBMODEL_DIR").unwrap());
+    let mut cast = Cast::default();
+    for (name, clip, x, yaw) in [
+        ("Tsumun", "P09_chercher", 2958.95, -14.),
+        ("Lye", "P06_quiche", 2957.65, 18.),
+    ] {
+        let catalog = blockbench::Catalog::open(&models.join(format!("{name}.bbmodel"))).unwrap();
+        let asset = catalog.import(Some(catalog.find(clip).unwrap())).unwrap();
+        let mut item = Item::new(cast.next, 0, [x, 120., -984.35]);
+        item.name = name.to_string();
+        item.asset = Some(asset);
+        item.keys[0].clip = 1;
+        item.keys[0].yaw = yaw;
+        item.skin = 0;
+        cast.next += 1;
+        cast.items.push(item);
+    }
+    let camera = rig.cameras.iter().find(|c| c.id == 9).unwrap();
+    board
+        .edit_saved(&p, |cut, pos| {
+            cut.cast = cast;
+            cut.push(camera.clone());
+            cut.shots[0].action = "Essai de jeu".into();
+            pos.head = 12;
+            pos.follow = true;
+            Ok(())
+        })
+        .unwrap();
+    let reopened = Board::open(&p, &rig, None).unwrap();
+    assert_eq!(board.doc.cut.cast, reopened.doc.cut.cast);
+    assert_eq!(reopened.doc.pos.head, 12);
+    let origin = f.preset.filters.as_ref().unwrap().origin.unwrap();
+    let bake = Bake::snapshot(&reopened, origin);
+    let path = transfer::export(p, f, rig, bake).unwrap();
+    println!("Verified {}", path.display());
+}
+
 #[test]
 #[ignore = "GX_CAST_DEMO with a staged Vallée take and local Blender"]
 fn bake_valley() {

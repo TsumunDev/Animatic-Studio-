@@ -1,14 +1,23 @@
 //! Validated, self-contained Blockbench previews for the Java Y-up stage.
+mod catalog;
+mod folder;
 mod images;
 mod mesh;
 mod motion;
+mod replacement;
 mod source;
 mod surfaces;
+mod turntable;
+pub(super) use turntable::Turntable;
 #[cfg(test)]
 mod tests;
 
+pub(super) use catalog::Catalog;
+pub(super) use folder::{Folder, LocalModel};
 use images::Image;
+pub(super) use motion::Playback;
 use motion::{Channel, Clip};
+pub(super) use replacement::Replacement;
 use surfaces::Quad;
 
 use super::models::{Bone, Cube, Model};
@@ -18,7 +27,7 @@ use std::{collections::BTreeSet, path::Path};
 const MAX_BONES: usize = 24;
 const MAX_CUBES: usize = 140;
 const MAX_CLIPS: usize = 16;
-const MAX_KEYS: usize = 512;
+const MAX_KEYS: usize = 2048;
 const MAX_POSITION: f32 = 1_024.;
 const MAX_ROTATION: f32 = 36_000.;
 const MAX_SECONDS: f32 = 600.;
@@ -43,6 +52,8 @@ pub(super) struct Asset {
 #[serde(deny_unknown_fields)]
 struct Joint {
     name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    uuid: Option<String>,
     parent: Option<usize>,
     pivot: [f32; 3],
     rotation: [f32; 3],
@@ -74,8 +85,64 @@ impl Default for Resolution {
 type BoneOffsets = ([f32; 3], [f32; 3]);
 
 impl Asset {
+    pub(super) fn clip_controls(&mut self, ui: &mut eframe::egui::Ui, index: usize) {
+        let Some(clip) = index
+            .checked_sub(1)
+            .and_then(|i| self.animations.get_mut(i))
+        else {
+            return;
+        };
+        ui.checkbox(&mut clip.reverse, "Lecture inversée");
+        if clip.length < 0.001 {
+            return;
+        }
+        let [mut a, mut b] = clip.window.unwrap_or([0., clip.length]);
+        ui.horizontal_wrapped(|ui| {
+            use eframe::egui::DragValue;
+            let first = ui
+                .add(
+                    DragValue::new(&mut a)
+                        .range(0.0..=(b - 0.001).max(0.))
+                        .speed(1. / 24.)
+                        .fixed_decimals(3)
+                        .prefix("De ")
+                        .suffix(" s"),
+                )
+                .changed();
+            let last = ui
+                .add(
+                    DragValue::new(&mut b)
+                        .range((a + 0.001).min(clip.length)..=clip.length)
+                        .speed(1. / 24.)
+                        .fixed_decimals(3)
+                        .prefix("à ")
+                        .suffix(" s"),
+                )
+                .changed();
+            if (first || last) && a < b {
+                clip.window = (a != 0. || b != clip.length).then_some([a, b]);
+            }
+            if ui.small_button("Clip entier").clicked() {
+                clip.window = None;
+            }
+        });
+    }
+
+    pub(super) fn playback_mut(&mut self, clip: usize) -> Option<&mut Playback> {
+        Some(
+            self.animations
+                .get_mut(clip.checked_sub(1)?)?
+                .playback_mut(),
+        )
+    }
+
+    pub(super) fn once_length(&self, clip: usize) -> Option<f32> {
+        self.animations.get(clip.checked_sub(1)?)?.once_length()
+    }
+
+    #[cfg(test)]
     pub(super) fn load(path: &Path) -> Result<Self, String> {
-        source::load(path)
+        Catalog::open(path)?.import(None)
     }
 
     pub(super) fn name(&self) -> &str {
@@ -132,8 +199,13 @@ impl Asset {
             return Err(INVALID.into());
         }
         let mut names = BTreeSet::new();
+        let mut ids = BTreeSet::new();
         for (index, bone) in self.bones.iter().enumerate() {
             if !valid_name(&bone.name)
+                || bone
+                    .uuid
+                    .as_ref()
+                    .is_some_and(|id| !valid_name(id) || !ids.insert(id))
                 || !names.insert(&bone.name)
                 || bone.parent.is_some_and(|parent| parent >= index)
                 || !bounded(bone.pivot, MAX_POSITION)

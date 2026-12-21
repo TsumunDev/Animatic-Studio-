@@ -23,3 +23,10 @@
   For documentation-only changes, check links and review the diff.
 - Never push worlds, licensed assets or private data. Rattle remains an
   independent proof of concept and must not become a dependency.
+
+## Studio delivery
+
+- Read the current handoff and working sprint before starting. Keep one owner per file. For parallel work assign independent, bounded questions or modules to the New World technical roles. The lead integrates and checks the package. Consult visual or editing roles only for the relevant review. Use the New World workflow when working on series material.
+- Stage director rehearsals with real Java terrain, blocks, items and authorized models. No invented block or display entity substitutes. Historical parser fixtures are compatibility checks only. Preserve old projects.
+- Use disposable profiles and copies for QA. Keep one root launcher, an intact rollback and the full package for every active host. Archive only verified idle packages outside releases. Do not silently change a running connector.
+- Record evidence in the version handoff and update the current sprint. Keep comments about non-obvious intent, invariants and failure handling. Do not repeat the code in prose. No branch, commit or push without an explicit request.

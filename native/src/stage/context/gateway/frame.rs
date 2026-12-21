@@ -38,15 +38,7 @@ pub(super) struct Pending {
 }
 
 fn encode([w, h]: [u32; 2], pixels: Vec<u8>) -> Option<Vec<u8>> {
-    let mut bytes = Vec::new();
-    let mut encoder = png::Encoder::new(&mut bytes, w, h);
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_compression(png::Compression::Fast);
-    encoder.set_source_srgb(png::SrgbRenderingIntent::Perceptual);
-    let mut writer = encoder.write_header().ok()?;
-    writer.write_image_data(&pixels).ok()?;
-    writer.finish().ok()?;
-    (bytes.len() <= LIMIT_PNG).then_some(bytes)
+    gpu::Capture::encode([w, h], pixels).filter(|bytes| bytes.len() <= LIMIT_PNG)
 }
 
 impl Share {
@@ -107,12 +99,7 @@ impl Share {
 }
 impl Live {
     pub(in crate::stage) fn frame_bar(&mut self, ui: &mut egui::Ui) {
-        let monitored = self
-            .review
-            .preview
-            .clone()
-            .or_else(|| self.board.monitor())
-            .or_else(|| self.edit.clone());
+        let monitored = self.active_camera();
         let Some(share) = self.stream.as_mut().and_then(|s| s.share.as_mut()) else {
             return;
         };

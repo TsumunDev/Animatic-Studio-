@@ -109,18 +109,15 @@ impl Studio {
             ui.selectable_value(&mut mode, false, "Chunks")
                 .on_hover_text("Étendre aux chunks entiers");
             ui.selectable_value(&mut mode, true, "Blocs")
-                .on_hover_text("Ajuster le contour au bloc près");
+                .on_hover_text("Coupe précise en .blend compact texturé. Alt + glisser pour aligner sur les chunks.");
         });
         if mode != self.block_mode {
             self.block_mode = mode;
             self.set_selection(self.selected, None);
         }
-        if mode {
-            ui.small("Alt + glisser pour aligner sur les chunks. Coupe précise en .blend compact texturé.");
-        }
+
         let (Some(bounds), Some(blocks @ [x, z, ex, ez])) = (self.selected, self.selected_blocks())
         else {
-            ui.small("Glisse sur la carte ou ouvre Bornes…");
             return;
         };
         ui.label(
@@ -133,13 +130,13 @@ impl Studio {
             .color(super::theme::accent(ui)),
         );
         ui.monospace(format!("Blocs X {x} … {ex}\nBlocs Z {z} … {ez}"));
-        if self.format == Format::Blend {
+        if self.format == Format::Blend || self.filters.origin.is_some() {
             let [ox, oy, oz] = self
                 .filters
                 .origin
                 .unwrap_or([bounds[0] * 16, 0, bounds[1] * 16]);
             ui.small(format!("Origine XYZ · {ox}, {oy}, {oz}"));
-            if ui.add_enabled(!self.map_paused && self.pending_center.is_none() && !self.exporting,
+            if self.format == Format::Blend && ui.add_enabled(!self.map_paused && self.pending_center.is_none() && !self.exporting,
                 egui::Button::new("Centrer l’origine en surface"))
                 .on_hover_text("Fixe le repère au bloc central sur la surface enregistrée, eau ou feuillage compris. Il reste fixe pour les exports suivants.")
                 .clicked() {

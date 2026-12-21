@@ -2,7 +2,14 @@
 use super::{Camera, R, View, renders::Source};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
+#[path = "camera_path.rs"]
+mod camera_path;
+#[path = "tracking.rs"]
+mod tracking;
+pub(in crate::stage) use camera_path::{CameraKey, Interpolation, MAX_KEYS};
+pub(in crate::stage) use tracking::{Composition, Follow, Tracking};
 
+pub(super) const REHEARSAL_FRAMES: u32 = 240;
 pub(in crate::stage) const FPS: u32 = 24;
 pub(in crate::stage) const MAX_LEN: u32 = 24 * 60 * 10;
 pub(in crate::stage) const MAX_SHOTS: usize = 160;
@@ -33,6 +40,18 @@ pub(in crate::stage) struct Shot {
     pub frames: u32,
     pub camera: Camera,
     pub end: Option<Camera>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub path: Vec<CameraKey>,
+    #[serde(default, skip_serializing_if = "Interpolation::is_default")]
+    pub interpolation: Interpolation,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tracking: Option<Tracking>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub composition: Option<Composition>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub occlusion: Option<([u8; 32], [u32; 2])>,
+    #[serde(default, skip_serializing_if = "super::cards::Card::empty")]
+    pub card: super::cards::Card,
     pub action: String,
     pub framing: String,
     pub notes: String,
@@ -48,6 +67,12 @@ impl Shot {
             frames: 72,
             camera,
             end: None,
+            path: Vec::new(),
+            interpolation: Interpolation::default(),
+            tracking: None,
+            composition: None,
+            occlusion: None,
+            card: Default::default(),
             action: format!("Plan {id:02}"),
             framing: "Ensemble".into(),
             notes: String::new(),
@@ -57,31 +82,12 @@ impl Shot {
             trim: 0,
         }
     }
-    pub fn view(&self, local: u32) -> View {
-        let a = self.camera.view;
-        let Some(end) = &self.end else { return a };
-        let b = end.view;
-        if local == 0 || self.frames <= 1 {
-            return a;
-        }
-        if local >= self.frames - 1 {
-            return b;
-        }
-        let t = local as f32 / (self.frames - 1) as f32;
-        let t = t * t * (3. - 2. * t);
-        let blend = |a: f32, b: f32| a + (b - a) * t;
-        let angle = (b.yaw - a.yaw + 180.).rem_euclid(360.) - 180.;
-        View {
-            eye: std::array::from_fn(|i| a.eye[i] + (b.eye[i] - a.eye[i]) * f64::from(t)),
-            yaw: (a.yaw + angle * t + 180.).rem_euclid(360.) - 180.,
-            pitch: blend(a.pitch, b.pitch),
-            fov: blend(a.fov, b.fov),
-            scale: blend(a.scale, b.scale),
-            ..a
-        }
+    pub(in crate::stage) fn has_source(&self) -> bool {
+        self.source.is_some()
     }
     pub fn validate(&self) -> R<()> {
         if !(1..=MAX_LEN).contains(&self.frames)
+            || !self.card.valid()
             || self.arrow > 8
             || self.action.len() > 480
             || self.notes.len() > 4096
@@ -90,7 +96,17 @@ impl Shot {
         {
             return Err("Durée ou annotations hors limites.".into());
         }
-        for c in std::iter::once(&self.camera).chain(&self.end) {
+        self.validate_motion()?;
+        if let Some(c) = self.composition {
+            c.validate(self)?;
+        }
+        if self
+            .occlusion
+            .is_some_and(|(_, [a, b])| a > b || b >= MAX_LEN)
+        {
+            return Err("Intervalle d’occultation invalide.".into());
+        }
+        for c in self.cameras() {
             c.view.validate()?;
             if c.id == 0
                 || c.revision == 0
@@ -105,9 +121,6 @@ impl Shot {
             {
                 return Err("Le mouvement exige la même projection et le même format.".into());
             }
-        }
-        if self.end.is_some() && self.frames < 2 {
-            return Err("Un mouvement nécessite deux images.".into());
         }
         if let Some(src) = &self.source {
             src.validate()?;
@@ -169,7 +182,7 @@ impl Default for Cut {
 impl Cut {
     pub fn duration(&self) -> u32 {
         if self.shots.is_empty() && !self.cast.items.is_empty() {
-            240
+            REHEARSAL_FRAMES
         } else {
             self.total()
         }
@@ -200,11 +213,33 @@ impl Cut {
         {
             return Err("Limite de la séquence atteinte.".into());
         }
+        let mut start = 0;
+        let mut tracked = 0;
         for s in &self.shots {
             if s.id == 0 || s.id >= self.next || !ids.insert(s.id) {
                 return Err("Identifiant de plan invalide.".into());
             }
             s.validate()?;
+            if let Some(tracking) = s.tracking {
+                tracking.validate(self)?;
+                if let Some(id) = s.composition.and_then(|c| c.second) {
+                    Tracking {
+                        actor: id,
+                        ..tracking
+                    }
+                    .validate(self)?;
+                }
+                tracked += s.frames;
+                if tracked > MAX_LEN {
+                    return Err("Limite de 14 400 images avec suivi atteinte.".into());
+                }
+                if tracking.mode == Follow::Travel {
+                    for local in 0..s.frames {
+                        s.directed(&self.cast, start, local).validate()?;
+                    }
+                }
+            }
+            start += s.frames;
         }
         let total = self.duration();
         if self
@@ -226,7 +261,13 @@ impl Cut {
         self.next += 1;
     }
     pub fn roll(&mut self, i: usize, step: i32) -> R<()> {
-        if i == 0 || i >= self.shots.len() || !matches!(step, -5 | -1 | 1 | 5) {
+        let (left, right) = self.rolled_pair(i, step)?;
+        self.shots[i - 1] = left;
+        self.shots[i] = right;
+        Ok(())
+    }
+    pub(super) fn rolled_pair(&self, i: usize, step: i32) -> R<(Shot, Shot)> {
+        if i == 0 || i >= self.shots.len() || step == 0 || step.unsigned_abs() >= MAX_LEN {
             return Err("Raccord invalide.".into());
         }
         let mut left = self.shots[i - 1].clone();
@@ -247,14 +288,14 @@ impl Cut {
         }
         left.validate()?;
         right.validate()?;
-        self.shots[i - 1] = left;
-        self.shots[i] = right;
-        Ok(())
+        Ok((left, right))
     }
 }
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(in crate::stage) struct Position {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus: Option<u64>,
     pub head: u32,
     pub mode: Mode,
     pub repeat: bool,

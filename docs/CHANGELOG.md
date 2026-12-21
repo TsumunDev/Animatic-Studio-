@@ -2,6 +2,93 @@
 
 [Documentation](README.md) · [English translations of historical commits](#historical-commit-messages)
 
+## 2.0.0-beta Répétition générale · Local review
+
+- Navigate the rehearsal by shot, cut, marker or cue. Save the active selection and playhead.
+- Preview a timing change with selected actors. Preserve locked sound cues through a roll and undo.
+- Import Blockbench props, handle zero-scale animation keys, extend a location in chunks and preserve the original terrain data during selective Blender camera revisions.
+- Inspect the format and effective image range of a returned PNG sequence. See the [rehearsal evidence and limits](HANDOFF/2.0.0-beta.md).
+
+## 1.9.4 Robustesse · Local review
+
+- Recover a verified storyboard revision in a new project. Check free space during a compact export. See the [test record](HANDOFF/1.9.4.md).
+
+## 1.9.3 Orchestration · Local review
+
+- Review up to three camera treatments across adjacent shots in one reversible edit. Invalidate outdated sharing requests.
+
+## 1.9.2 Production · Local review
+
+- Inspect a delivered two-shot production and test a selective camera revision in a separate Blender file.
+
+## 1.9.1 Continuité · Local review
+
+- Save named dressing states, isolate shot edits, constrain picking by height and review overlapping source changes.
+
+## 1.9.0 Découpage · Local review
+
+- Choose a poster frame, draw on a shot, edit actor keys, mix guide tracks and publish a local contact sheet.
+
+## 1.8.5 Cinématographie · Local review
+
+Compare framing, sketch moves, transfer aim between two performers and check visibility. [Evidence](HANDOFF/1.8.5.md).
+
+## 1.8.4 Interprétation · Local review
+
+Preview a model before placement, adjust selected bones and review a revised rig. [Evidence](HANDOFF/1.8.4.md).
+
+## 1.8.3 Matière · Local review
+
+Compare a Java frame and inspect water, gate, crop and light approximations. [Evidence](HANDOFF/1.8.3.md).
+
+## 1.8.2 Confort · Local review
+
+Return to a provisional world selection, relink a moved save and recall a stage layout. [Evidence](HANDOFF/1.8.2.md).
+
+## 1.8.1 Poursuite · Local review
+
+- Returning from an open map with **Projets** saves its link again and reveals a full card above the demos. **Bibliothèque de mondes** also includes the saved links, including worlds outside launcher folders.
+- Reorder shots together with actor performances from the storyboard inspector. Preserve the phase of a gesture already in progress, camera tracking and attached props. Preview the affected range and keep locked cues and markers fixed.
+
+See the [combined rehearsal](HANDOFF/1.8.0.md).
+
+## 1.8.0 Poursuite · Local review
+
+- Reopen indexed Java saves and added folders from the library before creating a project or exporting.
+- Aim at an actor or travel with one, audition a shared change, check X/Z coverage and transfer the evaluated movement to Blender.
+- Mix overlapping reference cues during playback and check entire returned PNG sequences.
+- Preview dry stained panes and iron bars using the selected Java resources.
+
+See the [checks and limits](HANDOFF/1.8.0.md).
+
+## 1.7.0 Mouvement · Local review
+
+- Direct a shot through saved cameras and compare a proposed path before accepting it.
+- Reuse an actor pose, keeping the source clip and placement intact.
+- Resolve more Java walls, panes and vegetation in the stage preview.
+- Open the current frame in a newly verified Blender delivery.
+- Create a silent or scratch animatic, a separate edit, a 48 kHz session with markers or stems, or an effects project from Revue.
+
+See the [local checks and remaining limits](HANDOFF/1.7.0.md).
+
+## 1.6.0 Contrechamp · Local review
+
+- Compare a new framing and a shifted cut at the same instant, locally or through a shared studio proposal. Apply both together and undo once.
+- Create an independent aspect variant. Review a replacement Blockbench actor, previous set versions and returned PNG stills. Resolve dry Java fence states.
+- Export per-shot stage stills with 48 kHz cue positions and verify still and moving reviews in FilmCraft. Prepare separate shot ranges for SoundCraft and per-shot PNG compositions for EffectCraft. See [evidence and limitations](HANDOFF/1.6.0.md).
+
+## 1.5.3 Repères · Local review
+
+- Reflow the toolbar, consolidate project actions, use locally installed Cascadia Code across the workspace and adjust scaling on release.
+- Audition cameras, return to a previous orbit and recover missing actors from a saved starting situation.
+- Drop a local Blockbench model, choose the end of a gesture and edit shots directly in the timeline and storyboard. See [checks and remaining trials](HANDOFF/1.5.3.md).
+
+## 1.5.2 Atelier · Local review
+
+- Use one Windows launcher and a settings window for interface, shortcuts and connector status.
+- Frame a performer, switch to the shot camera, resize the timeline and hand a checked copy to Blender from the stage.
+- Select animation clips from large Blockbench libraries and explain export failures before choosing a destination. See [local checks and remaining gaps](HANDOFF/1.5.2.md).
+
 ## 0.7.1 Rivage
 
 - Test mesh bounds within sectors during close navigation. Limit temporary prototype lookups to 32,768 points at a time.

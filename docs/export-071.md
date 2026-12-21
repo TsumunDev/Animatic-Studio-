@@ -1,6 +1,6 @@
 # Geonexis 0.7.1 · scènes compactes Java
 
-[Reprise](HANDOFF.md) · [Référence 0.7.0](export-070.md) · [Feuille de route](feuille-de-route-java.md)
+[Reprise](HANDOFF/README.md) · [Référence 0.7.0](export-070.md) · [Feuille de route](feuille-de-route-java.md)
 
 ## 0.7.1 Rivage · navigation and compact scene appearance
 

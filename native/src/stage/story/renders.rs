@@ -1,5 +1,7 @@
 //! Project-local Blender PNG sources for the animatic monitor.
+mod reference;
 use eframe::egui;
+use sha2::{Digest, Sha256};
 use std::{
     collections::VecDeque,
     fs::{self, File, Metadata},
@@ -197,6 +199,7 @@ type Texture = (egui::TextureHandle, egui::Vec2);
 struct Key {
     root: PathBuf,
     relative: PathBuf,
+    proof: Option<reference::Proof>,
 }
 
 struct Decode {
@@ -207,6 +210,8 @@ struct Decode {
 
 #[derive(Default)]
 pub(super) struct Renders {
+    checks: reference::Checks,
+    sequences: reference::Scans,
     cache: VecDeque<(Key, Result<Texture, String>)>,
     worker: Option<Decode>,
 }
@@ -227,29 +232,37 @@ impl Renders {
             return Ok(None);
         };
         let source = discover(root, &path, sequence)?;
-        self.cache.clear();
-        if let Some(worker) = &mut self.worker {
-            worker.discard = true;
-        }
+        self.clear();
         Ok(Some(source))
     }
 
-    pub(super) fn paint(
+    fn clear(&mut self) {
+        self.cache.clear();
+        self.checks = Default::default();
+        self.sequences.cancel();
+        if let Some(worker) = &mut self.worker {
+            worker.discard = true;
+        }
+    }
+
+    fn paint(
         &mut self,
         ui: &egui::Ui,
         rect: egui::Rect,
         root: &Path,
         source: &Source,
         offset: u32,
+        proofs: [Option<reference::Proof>; 2],
     ) -> Result<bool, String> {
         source.validate()?;
+        let [proof, next_proof] = proofs;
         let ctx = ui.ctx();
         self.collect(ctx);
         let relative = source.frame_path(offset)?;
         if let Some(index) = self
             .cache
             .iter()
-            .position(|(key, _)| key.root == root && key.relative == relative)
+            .position(|(key, _)| key.root == root && key.relative == relative && key.proof == proof)
         {
             let hit = self.cache.remove(index).expect("index from this cache");
             self.cache.push_front(hit);
@@ -265,11 +278,11 @@ impl Renders {
                 && source.frames().is_some_and(|frames| next < frames)
                 && let Ok(relative) = source.frame_path(next)
             {
-                let _ = self.request(ctx, root, relative);
+                let _ = self.request(ctx, root, relative, next_proof);
             }
             return Ok(true);
         }
-        self.request(ctx, root, relative)?;
+        self.request(ctx, root, relative, proof)?;
         ctx.request_repaint_after(Duration::from_millis(16));
         Ok(false)
     }
@@ -300,25 +313,27 @@ impl Renders {
         ctx: &egui::Context,
         root: &Path,
         relative: PathBuf,
+        proof: Option<reference::Proof>,
     ) -> Result<(), String> {
         if self.worker.is_some()
             || self
                 .cache
                 .iter()
-                .any(|(key, _)| key.root == root && key.relative == relative)
+                .any(|(key, _)| key.root == root && key.relative == relative && key.proof == proof)
         {
             return Ok(());
         }
         let key = Key {
             root: root.to_owned(),
             relative,
+            proof,
         };
         let (root, relative) = (key.root.clone(), key.relative.clone());
         let wake = ctx.clone();
         let pending = thread::Builder::new()
             .name("geonexis-blender-preview".into())
             .spawn(move || {
-                let image = decode(&root, &relative);
+                let image = decode(&root, &relative, proof);
                 wake.request_repaint();
                 image
             })
@@ -332,7 +347,7 @@ impl Renders {
     }
 }
 
-fn decode(root: &Path, relative: &Path) -> Result<Pixels, String> {
+fn read_png(root: &Path, relative: &Path) -> Result<Vec<u8>, String> {
     let path = local_path(root, relative)?;
     let meta = fs::symlink_metadata(&path).map_err(|_| UNREADABLE)?;
     if !ordinary_file(&meta) || meta.len() > MAX_FILE_BYTES {
@@ -359,10 +374,20 @@ fn decode(root: &Path, relative: &Path) -> Result<Pixels, String> {
     if bytes.len() as u64 > MAX_FILE_BYTES {
         return Err(INVALID_PNG.into());
     }
+    Ok(bytes)
+}
+
+fn decode(root: &Path, relative: &Path, proof: Option<reference::Proof>) -> Result<Pixels, String> {
+    let bytes = read_png(root, relative)?;
+    if let Some(proof) = proof
+        && proof.digest != <[u8; 32]>::from(Sha256::digest(&bytes))
+    {
+        return Err("Retour périmé · le fichier PNG a changé.".into());
+    }
     decode_png(&bytes)
 }
 
-fn decode_png(bytes: &[u8]) -> Result<Pixels, String> {
+fn png_pixels(bytes: &[u8]) -> Result<(png::OutputInfo, Vec<u8>), String> {
     let mut decoder = png::Decoder::new_with_limits(
         Cursor::new(bytes),
         png::Limits {
@@ -390,6 +415,13 @@ fn decode_png(bytes: &[u8]) -> Result<Pixels, String> {
         .ok_or(INVALID_PNG)?;
     let mut pixels = vec![0; size];
     let frame = reader.next_frame(&mut pixels).map_err(|_| INVALID_PNG)?;
+    reader.finish().map_err(|_| INVALID_PNG)?;
+    Ok((frame, pixels))
+}
+
+fn decode_png(bytes: &[u8]) -> Result<Pixels, String> {
+    let (frame, pixels) = png_pixels(bytes)?;
+    let (width, height) = (frame.width as usize, frame.height as usize);
     let channels = frame.color_type.samples();
     let stride = width.max(height).div_ceil(PREVIEW_EDGE);
     let resolution = [width.div_ceil(stride), height.div_ceil(stride)];
@@ -493,23 +525,28 @@ mod tests {
         let seq = discover(&project, &project.join(files[0]), true).unwrap();
         assert_eq!(seq.frames(), Some(2));
         for (offset, expected) in [(0, 50), (1, 100)] {
-            let (image, size) = decode(&project, &seq.frame_path(offset).unwrap()).unwrap();
+            let (image, size) = decode(&project, &seq.frame_path(offset).unwrap(), None).unwrap();
             assert_eq!(size, egui::vec2(2.0, 1.0));
             assert_eq!(image.pixels()[0], egui::Color32::from_rgb(expected, 0, 0));
         }
         let ctx = egui::Context::default();
         let mut renders = Renders::default();
         let relative = seq.frame_path(0).unwrap();
-        let (image, size) = decode(&project, &relative).unwrap();
+        let (image, size) = decode(&project, &relative, None).unwrap();
         let image = ctx.load_texture("first-frame", image, egui::TextureOptions::LINEAR);
         let key = Key {
             root: project.clone(),
             relative,
+            proof: None,
         };
         renders.cache.push_front((key, Ok((image, size))));
         let _ = ctx.run_ui(Default::default(), |ui| {
             let rect = ui.available_rect_before_wrap();
-            assert!(!renders.paint(ui, rect, &project, &seq, 1).unwrap());
+            assert!(
+                !renders
+                    .paint(ui, rect, &project, &seq, 1, [None; 2])
+                    .unwrap()
+            );
         });
         let pending = renders.worker.take().unwrap();
         assert_eq!(pending.key.relative, seq.frame_path(1).unwrap());
@@ -520,7 +557,7 @@ mod tests {
             let alias = project.join("alias.png");
             std::os::unix::fs::symlink(project.join(files[0]), &alias).unwrap();
             assert!(discover(&project, &alias, false).is_err());
-            assert!(decode(&project, Path::new("alias.png")).is_err());
+            assert!(decode(&project, Path::new("alias.png"), None).is_err());
             fs::remove_file(alias).unwrap();
         }
         for name in files {

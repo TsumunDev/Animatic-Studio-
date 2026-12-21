@@ -2,10 +2,10 @@
 import json
 import subprocess
 
-EXPECTED_VERSION = "1.5.1-dev"
+EXPECTED_VERSION = "2.0.0-beta"
 STUDIO_TOOLS = [
     "list_actors", "list_cameras", "list_shots", "preview_frame",
-    "propose_camera", "propose_pose", "scene_context", "scene_dependencies",
+    "propose_camera", "propose_pose", "propose_shot", "propose_shot_group", "scene_context", "scene_dependencies",
 ]
 
 
@@ -43,6 +43,6 @@ def start_project(stack, exe, project, env, edit):
     assert info["result"]["serverInfo"]["version"] == EXPECTED_VERSION
     names = {t["name"] for t in send("tools/list", {})["result"]["tools"]}
     assert "scene_context" in names and ("propose_camera" in names) == edit
-    assert not names & {"list_actors", "propose_pose"}
+    assert not names & {"list_actors", "propose_pose", "propose_shot", "propose_shot_group"}
     assert len(names) == (11 if edit else 7)
     return call

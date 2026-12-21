@@ -13,14 +13,18 @@ const UNSUPPORTED: &str = "Animation Blockbench non prise en charge. Utilise des
 #[serde(deny_unknown_fields)]
 pub(super) struct Clip {
     pub(super) name: String,
-    length: f32,
-    playback: Playback,
+    pub(super) length: f32,
+    pub(super) playback: Playback,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) reverse: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) window: Option<[f32; 2]>,
     pub(super) tracks: Vec<Track>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-enum Playback {
+pub(in crate::stage::performance) enum Playback {
     Once,
     Hold,
     Loop,
@@ -42,7 +46,8 @@ impl Channel {
         match self {
             Self::Rotation => bounded(values, MAX_ROTATION),
             Self::Position => bounded(values, MAX_POSITION),
-            Self::Scale => values.iter().all(|n| (0.01..=8.).contains(n)),
+            // A blink can collapse a bone to zero. Sampling keeps the existing non-singular floor.
+            Self::Scale => values.iter().all(|n| (0.0..=8.).contains(n)),
         }
     }
 }
@@ -131,6 +136,9 @@ pub(super) fn validate(clips: &[Clip], bones: usize) -> bool {
             || clip.name == NEUTRAL
             || !names.insert(&clip.name)
             || !(0. ..=MAX_SECONDS).contains(&clip.length)
+            || clip
+                .window
+                .is_some_and(|[a, b]| !(0. <= a && a < b && b <= clip.length))
             || clip.tracks.len() > bones * 3
         {
             return false;
@@ -160,13 +168,25 @@ pub(super) fn validate(clips: &[Clip], bones: usize) -> bool {
 }
 
 impl Clip {
+    pub(super) fn playback_mut(&mut self) -> &mut Playback {
+        &mut self.playback
+    }
+
+    pub(super) fn once_length(&self) -> Option<f32> {
+        let [a, b] = self.window.unwrap_or([0., self.length]);
+        (self.playback == Playback::Once).then_some(b - a)
+    }
+
     pub(super) fn local_time(&self, time: f32) -> Option<f32> {
         let t = if time.is_finite() { time.max(0.) } else { 0. };
-        match self.playback {
-            Playback::Loop if self.length > 0. => Some(t % self.length),
-            Playback::Once if t > self.length => None,
-            _ => Some(t.min(self.length)),
-        }
+        let [a, b] = self.window.unwrap_or([0., self.length]);
+        let span = b - a;
+        let offset = match self.playback {
+            Playback::Loop if span > 0. => t % span,
+            Playback::Once if t > span => return None,
+            _ => t.min(span),
+        };
+        Some(if self.reverse { b - offset } else { a + offset })
     }
 
     pub(super) fn parse(
@@ -209,14 +229,23 @@ impl Clip {
                 }
                 let values = animator["keyframes"].as_array().ok_or(UNSUPPORTED)?;
                 if values.len() > *remaining {
-                    return Err(INVALID.into());
+                    return Err(format!(
+                        "La sélection dépasse {MAX_KEYS} clés d’animation. Aucune clé importée."
+                    ));
                 }
                 *remaining -= values.len();
                 let mut channels: BTreeMap<Channel, Vec<Key>> = BTreeMap::new();
                 for data in values {
-                    let channel =
-                        Channel::deserialize(&data["channel"]).map_err(|_| UNSUPPORTED)?;
-                    let key = Key::parse(data, legacy, channel)?;
+                    let channel = Channel::deserialize(&data["channel"])
+                        .map_err(|_| format!("Os {} · canal non pris en charge.", bone + 1))?;
+                    let key = Key::parse(data, legacy, channel).map_err(|e| {
+                        format!(
+                            "Os {} · canal {:?} · clé à {:.3} s · {e}",
+                            bone + 1,
+                            channel,
+                            data["time"].as_f64().unwrap_or_default()
+                        )
+                    })?;
                     last_time = last_time.max(key.time);
                     channels.entry(channel).or_default().push(key);
                 }
@@ -237,6 +266,8 @@ impl Clip {
             name,
             length: if length == 0. { last_time } else { length },
             playback,
+            reverse: false,
+            window: None,
             tracks,
         })
     }

@@ -4,29 +4,45 @@
 
 [Documentation](docs/README.md) · [Release history](docs/CHANGELOG.md) · [Benchmarks](benchmarks/README.md) · [Java roadmap](docs/feuille-de-route-java.md) · [MiEx comparison](docs/parite-miex.md)
 
-## Studio 1.5.1 · Plateau
+## Studio 2.0.0-beta · Répétition générale
+
+Open the local **La rive - Répétition générale** shortcut under `examples/Studio-2.0.0-beta`. The rehearsal uses six shots over 18 seconds. In **Storyboard → Revue → Répétition générale**, go to the line at 168, the chest contact at 240 or the last image at 431. Use **Mémoriser cette reprise** to save the playhead and selection. See the [rehearsal record](docs/HANDOFF/2.0.0-beta.md) for what was verified and what needs director review.
+
+## Studio 1.9.4 · Robustesse
+
+Use shot cards and a contact sheet to direct a cut. Compare location states, try one revised camera in a Blender copy and review grouped camera alternatives. Recover an earlier cut from its project card. See the [five local handoffs](docs/HANDOFF/1.9.4.md) for limits and acceptance checks.
+
+Resume a saved crop, compare the stage with a Java screenshot, audition a Blockbench performance and hand the camera from one subject to another. See the [release checks](docs/HANDOFF/1.9.4.md).
+
+Reopen a world before your first export, follow an actor across a camera move, check the edge of the loaded terrain, reuse an actor's pose and open the current frame in a checked Blender copy. Use **Revue** to export a silent or sound-reference MP4 or a working copy for FilmCraft, SoundCraft or EffectCraft. Try the two-target example in `examples/Studio-1.9.4`. The original travel test remains in `examples/Studio-1.8.0`.
+
+Compare two framings at the same instant in **Scène → Essayer un raccord…**. Test a new cut, discard it or publish both decisions together. A shared proposal can open the same viewer. In **Storyboard → Revue**, generate fresh stills for an editorial review.
+
+Open **Geonexis Studio.exe** at the repository root. Start in **Plateau 3D**. Drag a local Blockbench file to the ground, choose a clip and save a starting point with **Scène → Définir la situation initiale…**. Use **F** to find the actor, **0** to cycle cameras and **V** to return to the free view. Right-click a shot in the storyboard or timeline to edit it. Use **Blender** for a checked scene copy. See the [director’s test](docs/HANDOFF/2.0.0-beta.md) and [remaining 2.0 work](docs/SPRINTS/SPRINT-STUDIO.md).
+
+## Stage controls
 
 Select an actor in **Décor et acteurs**. Drag the gold **Lacet** ring to turn, drag its centre vertically to resize the entire instance, choose **Monde** or **Locaux** to move, or hold **Ctrl** while dragging X or Z to follow the ground. **Shift** snaps, **Esc** cancels and **Ctrl+Z** undoes a gesture. Compare a [proposed pose](docs/utilisation.md#share-the-current-stage) in the free view and monitor before applying it. Inspect the opening through a door or trapdoor with a compatible Java client. Switch **Jour** to **New World** or **Aube** for directional terrain shadows and adjustable shadows from moving actors and props.
 
-Point at a step and press **G** to orbit around it. Toggle the monitor margins in **Disposition**. Check the framing in **Jour**, **Nuit** or **Silhouettes**. Dry stairs now use compatible Java models, including inner and outer corners. Share a clean 3D still from **Vue libre** or **Moniteur** with the local Codex host. The director controls each capture. See [sharing and withdrawal](docs/utilisation.md#share-the-current-stage).
+Point at a step and press **G** to orbit around it. Toggle the monitor margins in **Vue → Disposition**. Check the framing in **Jour**, **Nuit** or **Silhouettes**. Dry stairs now use compatible Java models, including inner and outer corners. Share a clean 3D still from **Vue libre** or **Moniteur** with the local Codex host. The director controls each capture. See [sharing and withdrawal](docs/utilisation.md#share-the-current-stage).
 
-Open a Java world directly. **F6** shows places and takes. **F7** opens export, resource packs and the PNG conflict check. **Interface** provides seven accents and RGB controls. On a shared stage, ask for the camera list and resource health. **Inspecter** follows the pointed face through dry slab openings.
+Open a Java world directly. **F6** shows places and takes. **F7** opens export, resource packs and the PNG conflict check. **Paramètres → Interface** provides seven accents and RGB controls. On a shared stage, ask for the camera list and resource health. **Inspecter** follows the pointed face through dry slab openings.
 
 Use **Ctrl+F**, the arrow keys and **F4** to find a project and inspect its sources. In **Plateau 3D**, **Partager avec Codex** exposes the live stage to the configured local host until stopped. Dry Java slabs can now use their client models and pack textures, with fractional foot placement.
 
-Compare shared sets, locate a moved production by identity and try a different terrain frame without losing the map draft. **Inspecter** identifies the loaded surface and its pack. The optional [local connector](docs/utilisation.md#local-connector) reports saved and live cameras separately. Review a proposed camera on the stage before applying it. [Evidence and remaining checks](docs/HANDOFF.md#studio-151--plateau).
+Compare shared sets, locate a moved production by identity and try a different terrain frame without losing the map draft. **Inspecter** identifies the loaded surface and its pack. The optional [local connector](docs/utilisation.md#local-connector) reports saved and live cameras separately. Review a proposed camera on the stage before applying it. [Evidence and remaining checks](docs/HANDOFF/1.5.1.md#studio-151--plateau).
 
-[Current studio priorities](docs/feuille-de-route-java.md#current-studio-order) · [Full sprint](docs/SPRINT-STUDIO.md) · [Restart prompt](docs/RESTART-STUDIO.md)
+[Current studio priorities](docs/feuille-de-route-java.md#current-studio-order) · [Full sprint](docs/SPRINTS/SPRINT-STUDIO.md) · [Next chat](docs/RESTART-STUDIO.md) · [2.0 brainstorm](docs/SPRINTS/BRAINSTORM-2.0.md) · [Resume here](docs/HANDOFF/README.md)
 
-Right-click a project card or use **…** for library actions. Start `releases/1.5.1-plateau/bin/geonexis-native.exe` to browse local projects. Open a project, frame an area on the map and choose **Plateau 3D**. Fly through the Java terrain, press **C** and keep the shot visible in its own monitor. The [stage guide](docs/utilisation.md#project-library-and-3d-stage) covers camera controls and checked Blender copies. The native preview uses simplified block geometry for framing.
+Right-click a project card or use **…** for library actions. Start `releases/2.0.0-beta-repetition/bin/geonexis-native.exe` to browse local projects. Open a project, frame an area on the map and choose **Plateau 3D**. Fly through the Java terrain, press **C** and keep the shot visible in its own monitor. The [stage guide](docs/utilisation.md#project-library-and-3d-stage) covers camera controls and checked Blender copies. The native preview uses simplified block geometry for framing.
 
 Switch to **Décor et acteurs** to [stage a performance](docs/utilisation.md#sets-and-actors). Place props and actors on the terrain, pose bones, attach props, play clips and follow the same frame through the stage monitor and the edit. The preview samples the registered client and packs. Choose a Java skin, archive a textured Blockbench model, brush the surface or reopen a matching Blender set in a fresh copy. The map groups tools by task. Use **Interface** to resize the bar or change the accent colour.
 
-Choose **+ Plan** or open **Planche** to build a [storyboard and animatic](docs/utilisation.md#storyboard-and-animatic). Scrub the same 24 fps sequence on the stage, inspect a cut, roll it one frame and replay the movement in the camera monitor. **Revue** writes a versioned shot list and a 24 fps video EDL.
+Choose **+ Plan** or open **Storyboard** to build a [storyboard and animatic](docs/utilisation.md#storyboard-and-animatic). Scrub the same 24 fps sequence on the stage, inspect a cut, roll it one frame and replay the movement in the camera monitor. **Revue** writes a versioned shot list and a 24 fps video EDL.
 
 ## Java 1.0 and Studio 1.1
 
-The local Java 1.0 distribution keeps the tested Faune exporter, including the native application, matching engine and Blender bridge. Start `releases/1.0.0-java/bin/geonexis-native.exe` where installed. See the [Java validation record](docs/HANDOFF.md#java-qualification) for the tested cases and gaps.
+The local Java 1.0 distribution keeps the tested Faune exporter, including the native application, matching engine and Blender bridge. Start `_archive/1.0.0-java/bin/geonexis-native.exe` where installed. See the [Java validation record](docs/HANDOFF/JAVA.md#java-qualification) for the tested cases and gaps.
 
 The [Studio development build](docs/utilisation.md#studio-projects) adds a compact immediate-mode desktop, scouting, saved locations and checked Blender takes. [Local MCP](docs/utilisation.md#local-connector) and [Welt](integrations/welt/README.md) are optional. The ordinary Java explorer still runs on its own.
 
@@ -40,9 +56,9 @@ From the repository root, run the following command once.
 .\build-windows.ps1
 ```
 
-The [build script](build-windows.ps1) uses both Cargo lockfiles and puts the engine, native app and Blender bridge in `releases/1.5.1-plateau/`. It refuses to overwrite an existing installation. See the [build guide](docs/architecture-pratique.md) for manual builds.
+The [build script](build-windows.ps1) uses both Cargo lockfiles and puts the engine, native app and Blender bridge in `releases/2.0.0-beta-repetition/`. It refuses to overwrite an existing installation. See the [build guide](docs/architecture-pratique.md) for manual builds.
 
-Run `releases/1.5.1-plateau/bin/geonexis-native.exe` for [saved creatures and Blender skeletons](docs/utilisation.md#saved-creatures), [visible equipment and motion](docs/utilisation.md#equipment-and-motion), [USD exchange](docs/utilisation.md#usd-exchange), [saved entity anchors](docs/utilisation.md#saved-entity-anchors), [aligned regions and viewport relief](docs/utilisation.md#regions-and-viewport-relief), [texture conflicts](docs/utilisation.md#texture-priority), [filters](docs/utilisation.md#filters-and-occlusion), [water and biomes](docs/utilisation.md#water-and-biomes), [precise selection](docs/utilisation.md#map-and-selection) and [interrupted exports](docs/HANDOFF.md#rivage-recovery).
+Run `Geonexis Studio.exe` for [saved creatures and Blender skeletons](docs/utilisation.md#saved-creatures), [visible equipment and motion](docs/utilisation.md#equipment-and-motion), [USD exchange](docs/utilisation.md#usd-exchange), [saved entity anchors](docs/utilisation.md#saved-entity-anchors), [aligned regions and viewport relief](docs/utilisation.md#regions-and-viewport-relief), [texture conflicts](docs/utilisation.md#texture-priority), [filters](docs/utilisation.md#filters-and-occlusion), [water and biomes](docs/utilisation.md#water-and-biomes), [precise selection](docs/utilisation.md#map-and-selection) and [interrupted exports](docs/HANDOFF/RIVAGE.md#rivage-recovery).
 
 ## Export your first textured scene
 
@@ -51,7 +67,7 @@ The current interface is in French. The labels below match what you will see in 
 1. Close the world in Minecraft. In **Monde…** (World), open a copy of the save and select a Java dimension. Drag on the map or enter inclusive chunk coordinates in **Bornes…** (Bounds).
 2. Select the matching client JAR and any resource packs. The first pack wins. Set the Blender executable under **Outils** (Tools) if needed. Compact export uses Blender’s bundled Python. Other workflows may require a separate Python interpreter.
 3. Choose **Blender (.blend)** and **Textures Minecraft**. Keep compact mode enabled. Start with a small area. For a large map, select **Navigation 8 × 8** and **Préparer l’ouverture progressive** (Prepare progressive loading). Geonexis uses your marked foreground or defaults to the center.
-4. Check **Estimation avant export** (Export estimate), especially the memory estimate for the full view. Click **Exporter…** and choose a new file outside the save directory.
+4. Click **Exporter…**, review any **Export étendu** warning and choose a new file outside the save directory. If unavailable, check the selection and required tools in the export inspector.
 
 ## Customize a compact export
 
@@ -77,7 +93,7 @@ Compact mode accepts up to **6,144 chunks**. Face, section and instance budgets 
 
 ## Further reading
 
-- [Development handoff](docs/HANDOFF.md)
+- [Development handoff](docs/HANDOFF/README.md)
 - [0.7.0 baseline and test protocol](docs/export-070.md)
 - [512 × 512 comparison with MiEx](docs/export-069.md)
 - [Filters, exclusions and individual objects](docs/export-068.md)

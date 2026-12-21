@@ -48,6 +48,7 @@ impl Live {
     pub(in crate::stage) fn stage_gizmo_frame(&mut self) {
         let reviewed = self
             .pose_preview()
+            .or_else(|| self.saved_pose_preview())
             .map(|root| (root.id, root.pos, root.yaw, root.rotations.to_vec()));
         let preview = self
             .editor
@@ -84,6 +85,7 @@ impl Live {
 impl super::Editor {
     fn movable<'a>(&self, board: &'a Board) -> Option<&'a Item> {
         if !self.open
+            || self.poses.comparing()
             || self.place
             || self.bones
             || board.mode() != Mode::Stage

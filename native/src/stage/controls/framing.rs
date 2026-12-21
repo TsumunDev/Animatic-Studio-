@@ -11,7 +11,8 @@ pub(super) fn properties(ui: &mut Ui, v: &mut View) {
             ("2.39", 2.39),
             ("1:1", 1.),
         ] {
-            ui.selectable_value(&mut v.aspect, aspect, label);
+            ui.selectable_value(&mut v.aspect, aspect, label)
+                .on_hover_text("Modifie le format de cette vue en gardant la hauteur du cadre. La largeur varie autour du centre.");
         }
         ui.add(
             egui::DragValue::new(&mut v.aspect)

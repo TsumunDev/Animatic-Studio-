@@ -61,6 +61,7 @@ impl Atlas {
             "polished_deepslate",
             "gold_block",
             "water_still",
+            "water_flow",
             "sand",
             "cobblestone",
             "moss_block",
@@ -77,7 +78,14 @@ impl Atlas {
             }
             for n in [
                 Some(name.to_string()),
-                name.ends_with("_log").then(|| format!("{name}_top")),
+                (name.ends_with("_log") || matches!(name, "tall_grass" | "large_fern"))
+                    .then(|| format!("{name}_top")),
+                match name {
+                    "grass" => Some("short_grass".into()),
+                    "tall_grass" | "large_fern" => Some(format!("{name}_bottom")),
+                    "lava" | "flowing_lava" => Some("lava_still".into()),
+                    _ => None,
+                },
             ]
             .into_iter()
             .flatten()

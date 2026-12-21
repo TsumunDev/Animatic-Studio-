@@ -31,6 +31,156 @@ fn asset(value: &Value) -> Result<Asset, String> {
 }
 
 #[test]
+fn clip_range_reverse_and_end_modes_do_not_retime_the_source() {
+    let mut model = asset(&fixture()).unwrap();
+    let source = model.clone();
+    model.animations[0].window = Some([0.25, 0.75]);
+    model.animations[0].reverse = true;
+    assert_eq!(model.sample(1, 0.), source.sample(1, 0.75));
+    assert_eq!(model.sample(1, 0.625), source.sample(1, 0.625));
+    model.animations[0].playback = Playback::Hold;
+    assert_eq!(model.sample(1, 5.), source.sample(1, 0.25));
+    model.animations[0].playback = Playback::Once;
+    assert_eq!(model.once_length(1), Some(0.5));
+    assert_eq!(model.sample(1, 0.51), source.sample(0, 0.));
+    let reopened: Asset = serde_json::from_slice(&serde_json::to_vec(&model).unwrap()).unwrap();
+    assert_eq!(reopened, model);
+    model.animations[0].window = Some([0.75, 0.25]);
+    assert!(model.validate().is_err());
+}
+
+#[test]
+fn playback_changes_only_the_selected_instance_and_preserves_the_source() {
+    use super::super::Item;
+    let original = asset(&fixture()).unwrap();
+    let mut item = Item::new(1, 0, [0.; 3]);
+    item.asset = Some(original.clone());
+    let mut key = item.keys[0].clone();
+    key.clip = 1;
+    key.start = 7;
+    key.speed = 1.7;
+    assert_eq!(item.once_span(&key), None);
+    *item.asset.as_mut().unwrap().playback_mut(1).unwrap() = Playback::Once;
+    assert_eq!(item.once_span(&key), Some([7, 36]));
+    assert_eq!(item.rig(1, 2.5), item.rig(0, 0.));
+    *item.asset.as_mut().unwrap().playback_mut(1).unwrap() = Playback::Hold;
+    assert_eq!(item.once_span(&key), None);
+    assert_eq!(item.rig(1, 2.5), item.rig(1, 2.));
+    assert_ne!(item.rig(1, 2.5), original.sample(1, 2.5));
+    let saved = serde_json::to_vec(&item).unwrap();
+    let restored: Item = serde_json::from_slice(&saved).unwrap();
+    assert_eq!(restored.rig(1, 2.5), item.rig(1, 2.5));
+    assert_eq!(restored.asset.unwrap().digest(), original.digest());
+}
+
+#[test]
+fn selected_clip_is_complete_and_other_expressions_are_inert() {
+    let mut value = fixture();
+    let mut bad = value["animations"][0].clone();
+    bad["name"] = json!("Expression");
+    bad["animators"]["arm"]["keyframes"][0]["data_points"][0]["x"] = json!("query.anim_time");
+    value["animations"].as_array_mut().unwrap().insert(0, bad);
+    let bytes = serde_json::to_vec(&value).unwrap();
+    let digest: [u8; 32] = Sha256::digest(&bytes).into();
+    let catalog = Catalog::from_bytes("Test", bytes).unwrap();
+    assert!(catalog.import(None).is_err());
+    assert!(catalog.import(Some(0)).is_err());
+    assert_eq!(catalog.neutral().unwrap().clips(), [NEUTRAL]);
+    assert!(catalog.import(Some(2)).is_err());
+    let selected = catalog.import(Some(1)).unwrap();
+    assert_eq!(selected.digest(), digest);
+    assert_eq!(selected.clips(), [NEUTRAL, "Salut"]);
+    assert_eq!(selected.animations[0].tracks[0].keys.len(), 2);
+    value["animations"][0]["name"] = json!("Salut");
+    assert!(Catalog::from_bytes("Test", serde_json::to_vec(&value).unwrap()).is_err());
+}
+
+#[test]
+fn catalog_limits_refuse_excess_rows_and_keys_without_truncating() {
+    let mut value = fixture();
+    let first = value["animations"][0].clone();
+    value["animations"] = Value::Array(
+        (0..257)
+            .map(|i| json!({"name":format!("clip-{i}")}))
+            .collect(),
+    );
+    assert!(Catalog::from_bytes("Test", serde_json::to_vec(&value).unwrap()).is_err());
+    value["animations"].as_array_mut().unwrap().pop();
+    value["animations"][0] = first;
+    let catalog = Catalog::from_bytes("Test", serde_json::to_vec(&value).unwrap()).unwrap();
+    assert!(catalog.import(None).is_err());
+    assert_eq!(catalog.import(Some(0)).unwrap().clips(), [NEUTRAL, "Salut"]);
+    assert_eq!(catalog.neutral().unwrap().clips(), [NEUTRAL]);
+    let keys = value["animations"][0]["animators"]["arm"]["keyframes"]
+        .as_array_mut()
+        .unwrap();
+    keys.resize(MAX_KEYS + 1, keys[0].clone());
+    let catalog = Catalog::from_bytes("Test", serde_json::to_vec(&value).unwrap()).unwrap();
+    assert!(
+        catalog
+            .import(Some(0))
+            .unwrap_err()
+            .contains(&MAX_KEYS.to_string())
+    );
+}
+
+#[test]
+#[ignore = "set GEONEXIS_BBMODEL_DIR to the local player model directory"]
+fn studio_selected_clips() {
+    use super::super::{Cast, Item};
+    let root = std::path::PathBuf::from(
+        std::env::var_os("GEONEXIS_BBMODEL_DIR").expect("GEONEXIS_BBMODEL_DIR"),
+    );
+    for (actor, name, count, bones, cubes) in [
+        ("Tsumun", "P09_chercher", 1095, 15, 16),
+        ("Lye", "P06_quiche", 611, 13, 12),
+    ] {
+        let catalog = Catalog::open(&root.join(format!("{actor}.bbmodel"))).unwrap();
+        let neutral = catalog.neutral().unwrap();
+        assert_eq!(neutral.clips(), [NEUTRAL]);
+        assert_eq!(neutral.images.len(), 1);
+        assert_eq!(neutral.bones.len(), bones);
+        assert!(catalog.import(None).is_err());
+        let selected = catalog
+            .import(Some(catalog.find(name).expect("missing clip")))
+            .unwrap();
+        assert_eq!(selected.clips(), [NEUTRAL, name]);
+        assert_eq!(selected.bones.len(), bones);
+        assert_eq!(selected.cubes.len(), cubes);
+        assert_eq!(selected.images.len(), 1);
+        assert_eq!(
+            selected.animations[0]
+                .tracks
+                .iter()
+                .map(|t| t.keys.len())
+                .sum::<usize>(),
+            count
+        );
+        let saved = serde_json::to_vec(&selected).unwrap();
+        drop(catalog);
+        let restored: Asset = serde_json::from_slice(&saved).unwrap();
+        restored.validate().unwrap();
+        assert_eq!(selected, restored);
+        let mut item = Item::new(1, 0, [0.; 3]);
+        item.keys[0].clip = 1;
+        item.asset = Some(restored.clone());
+        let mut cast = Cast::default();
+        cast.items.push(item);
+        cast.next = 2;
+        cast.validate().unwrap();
+        let sampled = cast.evaluate(&cast.items[0], 12).0;
+        let head = sampled
+            .bones
+            .iter()
+            .find(|bone| bone.name == "head")
+            .unwrap();
+        let expected = if actor == "Tsumun" { 2.2963 } else { 16.77843 };
+        assert!((head.rotation[0] - expected).abs() < 0.0001);
+        assert_ne!(restored.sample(1, 0.), restored.sample(1, 0.5));
+    }
+}
+
+#[test]
 fn loads_a_regular_local_file_and_hashes_the_selected_bytes() {
     let now = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
@@ -144,7 +294,7 @@ fn owl_wing_tips_inherit_their_parent_and_loop_on_the_timeline() {
     assert_ne!(pose(96)[5].p, pose(108)[5].p);
 }
 
-fn texture_png(rgba: &[u8]) -> String {
+pub(super) fn texture_png(rgba: &[u8]) -> String {
     use base64::{Engine as _, engine::general_purpose::STANDARD};
     let mut buffer = Vec::new();
     let mut encoder = png::Encoder::new(&mut buffer, 2, 2);
@@ -189,7 +339,8 @@ fn rotates_cube_and_face_uv_while_preserving_embedded_alpha() {
     bad.images[0].width = u32::MAX;
     assert!(bad.validate().is_err());
     value["textures"] = json!([{"path": "outside.png"}]);
-    assert_eq!(asset(&value).unwrap_err(), images::EMBED_PNG);
+    let diagnostic = asset(&value).unwrap_err();
+    assert!(diagnostic.contains(images::EMBED_PNG) && diagnostic.contains("box"));
 }
 
 #[test]

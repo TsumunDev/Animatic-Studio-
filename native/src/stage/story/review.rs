@@ -5,17 +5,34 @@ use std::fmt::Write as _;
 use std::fs;
 use std::io::Read;
 use std::io::Write;
+mod board;
+mod exchange;
+mod plates;
+mod rehearsal;
+pub(super) use exchange::Exchange;
+pub(super) use plates::Batch;
+use plates::Plate;
+
+const SAMPLE_RATE: u32 = 48_000;
+const fn sample(frame: u32) -> u64 {
+    frame as u64 * SAMPLE_RATE as u64 / FPS as u64
+}
 
 struct Report {
     decisions: Vec<u8>,
     edl: String,
+    plates: Vec<Plate>,
 }
-fn report(doc: &Document) -> R<Report> {
+fn report(doc: &Document, plates: Vec<Plate>) -> R<Report> {
     let cut = &doc.cut;
     cut.validate()?;
     if cut.shots.is_empty() {
         return Err("Ajoute un plan pour préparer la revue.".into());
     }
+    if !plates.is_empty() && plates.len() != cut.shots.len() {
+        return Err("Revue incomplète.".into());
+    }
+    let total = cut.total();
     let mut list = Vec::new();
     let mut edl = String::from("TITLE: GEONEXIS\nFCM: NON-DROP FRAME\n\n");
     let mut cursor = 0;
@@ -25,7 +42,8 @@ fn report(doc: &Document) -> R<Report> {
         let cues=s.cues.iter().map(|c|{
             let frame=c.absolute(cursor);
             json!({"track":TRACKS[c.track as usize],"label":c.label,"wav":c.file,"locked":c.locked,
-                "frame":frame,"tc":tc(frame),"inside_shot":(cursor..end).contains(&frame)})
+                "frame":frame,"sample":sample(frame),"tc":tc(frame),"inside_shot":(cursor..end).contains(&frame),
+                "inside_edit":frame<total})
         }).collect::<Vec<_>>();
         let keyframes = cut
             .cast
@@ -43,8 +61,18 @@ fn report(doc: &Document) -> R<Report> {
             })
             .collect::<Vec<_>>();
         list.push(json!({"reel":reel,"id":s.id,"action":s.action,"notes":s.notes,"camera":s.camera,
-            "to_camera":s.end,"source":s.source,"trim":s.trim,"frames":s.frames,"in":cursor,"out_exclusive":end,
+            "to_camera":s.end,"camera_path":s.path,"tracking":s.tracking,"interpolation":s.interpolation,"source":s.source,"trim":s.trim,"frames":s.frames,"in":cursor,"out_exclusive":end,
+            "sample_in":sample(cursor),"sample_out_exclusive":sample(end),
             "blender_first":cursor+1,"blender_last":end,"cues":cues,"actors":keyframes}));
+        if let Some(c) = s.composition {
+            list[i]["composition"] = json!(c);
+        }
+        if let Some(p) = plates.get(i) {
+            list[i]["stage_still"] = json!({"file":p.file,"shot_id":s.id,"frame":cursor,
+                "camera_id":s.camera.id,"camera_revision":s.camera.revision,"size":p.size,
+                "light":p.light,"cast_shadow":p.shadow,"missing_chunks":p.missing,
+                "texture_fallbacks":p.fallbacks,"sha256":format!("{:x}",Sha256::digest(&p.png))});
+        }
         // Reel IDs map to the manifest. Never inject free-form project text into an EDL.
         writeln!(
             &mut edl,
@@ -61,9 +89,14 @@ fn report(doc: &Document) -> R<Report> {
     let bytes = serde_json::to_vec(cut).map_err(|_| "Séquence invalide.")?;
     let decisions = serde_json::to_vec_pretty(&json!({"version":1,"fps":FPS,"scope":doc.scope,
         "revision":doc.revision,"edit_sha256":format!("{:x}",Sha256::digest(bytes)),
-        "frames":cursor,"shots":list,"markers":cut.marks}))
+        "audio_timeline":{"sample_rate":SAMPLE_RATE,"samples_per_frame":SAMPLE_RATE/FPS,
+            "samples":sample(cursor)},"frames":cursor,"shots":list,"markers":cut.marks}))
     .map_err(|_| "Liste des plans invalide.")?;
-    Ok(Report { decisions, edl })
+    Ok(Report {
+        decisions,
+        edl,
+        plates,
+    })
 }
 fn write_copy(folder: &Path, report: &Report) -> R<()> {
     let existing = match fs::create_dir(folder) {
@@ -77,10 +110,15 @@ fn write_copy(folder: &Path, report: &Report) -> R<()> {
         }
         Err(_) => return Err("Dossier de revue indisponible.".into()),
     };
-    for (name, data) in [
-        ("plans.json", &report.decisions[..]),
-        ("montage.edl", report.edl.as_bytes()),
-    ] {
+    for (name, data) in report
+        .plates
+        .iter()
+        .map(|p| (p.file.as_str(), &p.png[..]))
+        .chain([
+            ("montage.edl", report.edl.as_bytes()),
+            ("plans.json", &report.decisions[..]),
+        ])
+    {
         let path = folder.join(name);
         if existing {
             let error = "Revue modifiée ou incomplète. Les fichiers existants sont conservés.";
@@ -109,14 +147,14 @@ fn write_copy(folder: &Path, report: &Report) -> R<()> {
     }
     Ok(())
 }
-pub(super) fn publish(project: &Project, doc: &Document) -> R<PathBuf> {
+fn publish(project: &Project, doc: &Document, plates: Vec<Plate>) -> R<PathBuf> {
     let _guard = project.lock_for_edit()?;
     project.state()?;
     let saved = Document::load(&project.root, &doc.scope)?;
     if saved.revision != doc.revision || saved.cut != doc.cut {
         return Err("Le montage a changé. Recharge avant la revue.".into());
     }
-    let output = report(doc)?;
+    let output = report(doc, plates)?;
     let hash = format!("{:x}", Sha256::digest(&output.decisions));
     let folder = project
         .root
@@ -127,6 +165,7 @@ pub(super) fn publish(project: &Project, doc: &Document) -> R<PathBuf> {
 impl Live {
     pub(super) fn review_menu(&mut self, ui: &mut Ui) {
         ui.menu_button("Revue", |ui| {
+            self.rehearsal_menu(ui);
             let cut = &self.board.doc.cut;
             let length = cut.total();
             ui.label(format!(
@@ -149,19 +188,38 @@ impl Live {
             if warning > 0 {
                 ui.colored_label(WARN, format!("{warning} sons hors de leur plan"));
             }
-            ui.weak("EDL vidéo et relevé JSON · médias à relier séparément");
+            ui.weak("EDL vidéo et relevé JSON · repères son à 48 kHz · médias séparés");
             if ui
                 .add_enabled(length > 0, Button::new("Créer la revue dans le projet"))
                 .clicked()
             {
                 self.board.pause();
                 if self.board.flush(&self.project) {
-                    match publish(&self.project, &self.board.doc) {
+                    match publish(&self.project, &self.board.doc,vec![]) {
                         Ok(dir) => self.board.review = Some(dir),
                         Err(message) => self.board.error(message),
                     }
                 }
             }
+            if ui.add_enabled(length>0 && !self.brush.busy() && !self.brush.compare,Button::new("Créer avec les images du plateau"))
+                .on_hover_text("Une image 3D au début de chaque plan, avec ses acteurs et sa caméra. Les rendus liés restent séparés.")
+                .clicked(){
+                self.board.pause();
+                if self.board.flush(&self.project){
+                    self.board.batch=Some(Batch::new(self.board.doc.revision));
+                    ui.close();
+                }
+            }
+            for (label,notes) in [("Planche contact · propre",false),("Planche contact · dessins et dialogue",true)]{
+                if ui.add_enabled(length>0&&!self.brush.busy()&&!self.brush.compare,Button::new(label)).on_hover_text("Page HTML locale avec les images choisies du plateau. Les rendus liés restent séparés.").clicked(){
+                    self.board.pause();
+                    if self.board.flush(&self.project){
+                        let mut job=Batch::new(self.board.doc.revision);
+                        job.sheet=Some(notes);self.board.batch=Some(job);ui.close();
+                    }
+                }
+            }
+            self.exchange_menu(ui);
             if let Some(dir) = &self.board.review {
                 ui.label(
                     dir.file_name()
@@ -200,12 +258,14 @@ mod tests {
             file: String::new(),
         });
         doc.cut.shots[0].action = "hello\n999  malicious".into();
-        let out = report(&doc).unwrap();
+        let out = report(&doc, vec![]).unwrap();
         let v: serde_json::Value = serde_json::from_slice(&out.decisions).unwrap();
         assert_eq!(v["shots"][0]["out_exclusive"], 72);
         assert_eq!(v["shots"][1]["blender_first"], 73);
         assert_eq!(v["shots"][1]["cues"][0]["frame"], 77);
         assert!(!out.edl.contains("malicious"));
+        assert_eq!(v["audio_timeline"]["samples_per_frame"], 2000);
+        assert_eq!(v["shots"][1]["cues"][0]["sample"], 154_000);
         let root = std::env::temp_dir().join(format!(
             "gx-review-{}-{}",
             std::process::id(),
@@ -226,13 +286,56 @@ mod tests {
         fs::remove_dir(root).unwrap();
     }
     #[test]
+    fn sample_map_preserves_locked_contact_when_a_cut_moves_by_one_frame() {
+        let mut doc = Document::default();
+        for id in 1..=2 {
+            doc.cut.push(Camera {
+                id,
+                name: format!("Caméra {id}"),
+                revision: 1,
+                view: View::default(),
+                locked: false,
+            });
+        }
+        doc.cut.shots[0].frames = 167;
+        for locked in [true, false] {
+            doc.cut.shots[1].cues.push(Cue {
+                track: 0,
+                label: "Contact".into(),
+                at: if locked { 167 } else { 0 },
+                locked,
+                file: String::new(),
+            });
+        }
+        for step in [0, 1, -1] {
+            if step != 0 {
+                doc.cut.roll(1, step).unwrap();
+            }
+            let out = report(&doc, vec![]).unwrap();
+            let v: serde_json::Value = serde_json::from_slice(&out.decisions).unwrap();
+            let next = &v["shots"][1];
+            let contact = &next["cues"][0];
+            assert_eq!(contact["sample"], 334_000);
+            assert_eq!(contact["inside_shot"], step != 1);
+            assert_eq!(contact["inside_edit"], true);
+            assert_eq!(next["sample_in"], v["shots"][0]["sample_out_exclusive"]);
+            assert_eq!(
+                next["cues"][1]["sample"],
+                if step == 1 { 336_000 } else { 334_000 }
+            );
+            assert_eq!(next["cues"][1]["sample"], next["sample_in"]);
+            assert_eq!(v["audio_timeline"]["samples"], 478_000);
+        }
+    }
+
+    #[test]
     #[ignore = "GX_CAST_DEMO for an existing disposable montage"]
     fn review_valley() {
         let (p, f) = crate::stage::performance::tests::project();
         let rig = Rig::open(&p, &f, View::default()).unwrap();
         let board = Board::open(&p, &rig, None).unwrap();
-        let folder = publish(&p, &board.doc).unwrap();
-        assert_eq!(publish(&p, &board.doc).unwrap(), folder);
+        let folder = publish(&p, &board.doc, vec![]).unwrap();
+        assert_eq!(publish(&p, &board.doc, vec![]).unwrap(), folder);
         println!("Verified {}", folder.display());
     }
 }

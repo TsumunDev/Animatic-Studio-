@@ -1,19 +1,24 @@
 //! Read-only Java Anvil terrain with one voxel per stored block.
+mod detail;
+mod fences;
 mod inspect;
 mod material;
 mod panels;
 mod picker;
+pub(super) use picker::Hit;
 pub(super) mod slabs;
 mod steps;
 #[cfg(test)]
 mod tests;
+pub(super) mod visibility;
 mod volume;
+mod water;
 use super::{
     Project,
     textures::{Atlas, Rect},
 };
 use std::sync::Arc;
-pub const BLOCKS: [&str; 9] = [
+pub const BLOCKS: [&str; 19] = [
     "air",
     "grass_block",
     "dirt",
@@ -23,6 +28,16 @@ pub const BLOCKS: [&str; 9] = [
     "oak_log",
     "cobblestone",
     "moss_block",
+    "oak_slab",
+    "oak_slab",
+    "water",
+    "oak_door",
+    "oak_door",
+    "oak_door",
+    "oak_door",
+    "glass",
+    "redstone_lamp",
+    "redstone_lamp",
 ];
 pub type Change = ([i32; 3], u8);
 pub struct Source {
@@ -30,7 +45,7 @@ pub struct Source {
     palette: Palette,
     crop: Crop,
     origin: [i32; 3],
-    brush: [u16; 9],
+    brush: [u16; BLOCKS.len()],
     pub atlas: Arc<Atlas>,
 }
 
@@ -171,8 +186,8 @@ pub fn read(
     }
     let mut palette = Palette::new(colors);
     let volume = Volume::read(&region, &crop, &mut palette, cancel)?;
-    let mut brush = [0; 9];
-    for (i, name) in BLOCKS.iter().enumerate() {
+    let mut brush = [0; BLOCKS.len()];
+    for (i, name) in BLOCKS.iter().take(9).enumerate() {
         brush[i] = palette.index(&format!("minecraft:{name}"), None)?;
     }
     Ok(Source {
@@ -185,21 +200,90 @@ pub fn read(
     })
 }
 impl Source {
+    pub fn material_ready(&self, index: u8) -> bool {
+        self.brush
+            .get(usize::from(index))
+            .is_some_and(|id| match index {
+                0..=8 => true,
+                11 => *id != 0 && self.atlas.images.contains_key("block/water_still"),
+                16 => *id != 0 && self.atlas.images.contains_key("block/glass"),
+                _ => *id != 0 && slabs::lookup(&self.atlas, &self.palette, *id).is_some(),
+            })
+    }
     pub fn load(&mut self, p: &Project) {
-        let mut atlas = Atlas::with_models(p, &self.palette.names, &self.palette.model_keys)
-            .unwrap_or_default();
+        // Preserve the model budget of the existing world before allocating optional brush states.
+        let mut requested = self
+            .palette
+            .model_keys
+            .iter()
+            .flatten()
+            .cloned()
+            .collect::<std::collections::BTreeSet<_>>();
+        let before = self.palette.names.len();
+        for (index, name) in BLOCKS.iter().enumerate().skip(9) {
+            let properties = match index {
+                9 | 10 => vec![("type", if index == 9 { "bottom" } else { "top" })],
+                11 => vec![("level", "0")],
+                12..=15 => vec![
+                    ("facing", "north"),
+                    ("half", if index % 2 == 0 { "lower" } else { "upper" }),
+                    ("open", if index >= 14 { "true" } else { "false" }),
+                    ("powered", "false"),
+                    ("hinge", "left"),
+                ],
+                17 | 18 => vec![("lit", if index == 17 { "true" } else { "false" })],
+                _ => vec![],
+            }
+            .into_iter()
+            .map(|(k, v)| (k.to_owned(), v.to_owned()))
+            .collect::<Vec<_>>();
+            if let Ok(id) = self
+                .palette
+                .state(&format!("minecraft:{name}"), None, &properties)
+            {
+                self.brush[index] = id;
+                if requested.len() < 64
+                    && let Some(key) = &self.palette.model_keys[usize::from(id)]
+                {
+                    requested.insert(key.clone());
+                }
+            }
+        }
+        let models = requested.into_iter().map(Some).collect::<Vec<_>>();
+        let mut atlas = Atlas::with_models(p, &self.palette.names, &models).unwrap_or_default();
         atlas.fallback = self
             .palette
             .names
             .iter()
             .enumerate()
+            .take(before)
             .skip(1)
             .filter(|(i, _)| slabs::lookup(&atlas, &self.palette, *i as u16).is_none())
-            .map(|(i, name)| tile_name(name, 1, true, self.palette.axes[i]))
+            .map(|(i, _)| self.palette.tile(i, 1, true))
             .filter(|tile| atlas.rect(tile)[2] == 0)
             .collect::<std::collections::BTreeSet<_>>()
             .len();
         self.atlas = Arc::new(atlas);
+    }
+    pub fn original_cell(&self, p: [i32; 3]) -> Option<(String, &str)> {
+        use sha2::{Digest, Sha256};
+        if !self.writable(p) {
+            return None;
+        }
+        let id = usize::from(self.volume.get(p));
+        let name = if id == 0 {
+            "minecraft:air"
+        } else {
+            self.palette.names[id].as_str()
+        };
+        let mut digest = Sha256::new();
+        digest.update(name.as_bytes());
+        digest.update([0]);
+        digest.update(self.palette.descriptions[id].as_bytes());
+        Some((format!("{:x}", digest.finalize()), name))
+    }
+    pub fn writable(&self, p: [i32; 3]) -> bool {
+        self.contains(p) && !self.volume.missing_at(p)
     }
     pub fn contains(&self, p: [i32; 3]) -> bool {
         self.crop.contains(p)
@@ -208,6 +292,12 @@ impl Source {
         let mut volume = self.volume.clone();
         for &(p, i) in changes {
             if self.contains(p) {
+                if !self.writable(p) {
+                    return Err("Retouche située dans un chunk absent. Recharge la zone avant de l’appliquer.".into());
+                }
+                if !self.material_ready(i) {
+                    return Err("Modèle de retouche indisponible. Vérifie les packs et le nombre de variantes du cadre.".into());
+                }
                 volume.put(
                     p,
                     *self
@@ -236,7 +326,10 @@ impl Source {
                 Mode::Greedy,
                 |x, y, z| {
                     let id = volume.get([base[0] + x, base[1] + y, base[2] + z]);
-                    if models[id as usize].is_some() {
+                    if models[id as usize].is_some()
+                        || (palette.water[id as usize].is_some()
+                            && palette.get(id).shape == Shape::Liquid)
+                    {
                         geonexis::mesh::Block::Air
                     } else {
                         palette.block(id)
@@ -246,7 +339,22 @@ impl Source {
             );
             for (i, &id) in section.iter().enumerate() {
                 let cell = [i as i32 & 15, i as i32 / 256, (i as i32 / 16) & 15];
-                if let Some(model) = models[id as usize] {
+                if let Some(level) = palette.water[id as usize] {
+                    let model = models[id as usize];
+                    if let Some(stair) = model {
+                        mesh.steps(add(cell, base), origin, stair, &volume, palette);
+                    }
+                    if model.is_some() || palette.get(id).shape == Shape::Liquid {
+                        mesh.water(
+                            add(cell, base),
+                            origin,
+                            level,
+                            model.map_or(0, |m| m.mask),
+                            &volume,
+                            palette,
+                        );
+                    }
+                } else if let Some(model) = models[id as usize] {
                     if model.panel {
                         mesh.panel(add(cell, base), origin, model, &volume, palette);
                     } else if model.mask == 0 {
@@ -259,7 +367,7 @@ impl Source {
                         add(cell, base),
                         origin,
                         material,
-                        &palette.names[id as usize],
+                        &palette.tile(id as usize, 1, true),
                     );
                 }
             }
@@ -397,9 +505,8 @@ impl Mesh {
         );
     }
 
-    fn plant(&mut self, cell: [i32; 3], origin: [i32; 3], mat: &Material, name: &str) {
-        let tile = tile_name(name, 1, true, 1);
-        let rect = self.atlas.rect(&tile);
+    fn plant(&mut self, cell: [i32; 3], origin: [i32; 3], mat: &Material, tile: &str) {
+        let rect = self.atlas.rect(tile);
         let color = if rect[2] == 0 {
             mat.top
         } else if tile.contains("grass") || tile.contains("fern") || tile.ends_with("vine") {

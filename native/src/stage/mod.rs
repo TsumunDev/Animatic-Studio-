@@ -1,5 +1,7 @@
 //! Interactive terrain preview. The map owns the crop and a scene owns its camera rig.
+mod at_shot;
 mod brush;
+mod camera_keys;
 mod cameras;
 pub(crate) mod context;
 mod controls;
@@ -10,11 +12,12 @@ mod performance;
 mod recovery;
 #[cfg(test)]
 mod rehearsal;
+mod situation;
 pub(crate) mod smoke;
 mod story;
 mod terrain;
 mod textures;
-pub(crate) use story::Mode;
+pub(crate) use story::{Mode, rescue};
 mod transfer;
 use crate::{
     map::MaterialColors,
@@ -108,6 +111,8 @@ struct Live {
     focus: bool,
     monitor: bool,
     solo: bool,
+    camera_keys: camera_keys::CameraKeys,
+    situation: Option<situation::Review>,
     safe: bool,
     guides: bool,
     markers: bool,
@@ -118,7 +123,8 @@ struct Live {
     failed: bool,
     last_input: Option<Instant>,
     smoke: smoke::Capture,
-    transfer: Option<JoinHandle<R<PathBuf>>>,
+    transfer: Option<JoinHandle<R<at_shot::Done>>>,
+    receipt: Option<at_shot::Receipt>,
 }
 impl Stage {
     pub(crate) fn new(state: Option<RenderState>, start_mode: Option<Mode>) -> Self {
@@ -209,9 +215,22 @@ impl Stage {
             recovery: recovery::Recovery::new(&pending.frame, pending.colors.clone()),
             brush: brush::Brush::new(source, board.doc.cut.cast.changes.clone()),
             floor: performance::Floor::new(&mesh, pending.origin),
-            editor: performance::Editor::open(&board.doc.cut.cast),
+            editor: {
+                let mut editor = performance::Editor::open(&board.doc.cut.cast);
+                if let Some(id) = board
+                    .doc
+                    .pos
+                    .focus
+                    .filter(|id| board.doc.cut.cast.items.iter().any(|a| a.id == *id))
+                {
+                    editor.select(id);
+                }
+                editor
+            },
             board,
             scene,
+            camera_keys: camera_keys::CameraKeys::load(&rig),
+            situation: None,
             rig,
             project: pending.project.clone(),
             frame: pending.frame.clone(),
@@ -235,6 +254,7 @@ impl Stage {
             last_input: None,
             smoke: Default::default(),
             transfer: None,
+            receipt: None,
         };
         live.sync();
         remember(&live.project.root, true);
@@ -294,6 +314,7 @@ impl Stage {
 }
 impl Live {
     fn sync(&mut self) {
+        self.end_audition();
         self.edit = self
             .rig
             .cameras
@@ -307,6 +328,7 @@ impl Live {
     }
     fn message(&mut self, result: R<()>) {
         self.last_copy = None;
+        self.receipt = None;
         self.failed = result.is_err();
         self.notice = result.err().unwrap_or_default();
     }

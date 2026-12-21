@@ -94,7 +94,10 @@ impl Studio {
         let tx = self.tx.clone();
         let repaint = ctx.clone();
         std::thread::spawn(move || {
-            let result = tools.world_info(&path);
+            let result = tools.world_info(&path).map(|mut info| {
+                info.stamp = super::home::resume::stamp(&path);
+                info
+            });
             let _ = tx.send(JobResult::World(revision, result));
             repaint.request_repaint();
         });
@@ -324,9 +327,16 @@ impl Studio {
                         Err(e) => {
                             self.world = None;
                             self.atlas = None;
+                            if self.desk.project.is_none()
+                                && let Some(root) = self.world_root.as_deref()
+                            {
+                                self.home.failed_world(root);
+                                self.home.create_from = None;
+                            }
                             self.notice = Notice::error(e);
                         }
                         Ok(info) => {
+                            let stamp = info.stamp;
                             self.world_version = info.version_name;
                             self.level_map = info.level_map;
                             if !self.assets_pinned {
@@ -348,6 +358,24 @@ impl Studio {
                                 .or_else(|| self.dimensions.iter().position(|d| d.chunk_count > 0))
                                 .unwrap_or(0);
                             self.set_dimension(index, ctx);
+                            if self.desk.project.is_none()
+                                && self.create_at.is_none()
+                                && let Some(root) = self.world_root.as_deref()
+                                && let Some(dim) = self.dimensions.get(index)
+                                && dim.chunk_count > 0
+                                && let Err(error) = self.home.remember_world(
+                                    root,
+                                    self.world_version.as_deref(),
+                                    dim.chunk_count,
+                                )
+                            {
+                                self.notice = Notice::error(format!(
+                                    "Monde ouvert · historique non enregistré · {error}"
+                                ));
+                            }
+                            if self.desk.project.is_none() && self.create_at.is_none() {
+                                self.restore_scout(stamp, ctx);
+                            }
                         }
                     }
                 }

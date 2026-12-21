@@ -444,6 +444,9 @@ impl eframe::App for Studio {
 
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        if !self.at_home && ctx.input(|i| i.viewport().close_requested()) {
+            self.persist_scout();
+        }
         if self.at_home {
             self.landing(ui);
             return;
@@ -464,7 +467,7 @@ impl eframe::App for Studio {
                 .resizable(true)
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.strong("EXPORT    /    RESSOURCES");
+                        ui.strong("Export");
                         if ui.small_button("Fermer").clicked() {
                             self.desk.inspector = false;
                         }
@@ -479,19 +482,11 @@ impl eframe::App for Studio {
                         .monospace()
                         .strong()
                         .color(super::theme::accent(ui)),
-                );
+                )
+                .on_hover_text("Gauche · Sélectionner\nDroit · Déplacer\nCtrl + clic · Exclure");
                 if self.map_paused && ui.button("Reprendre le chargement").clicked() {
                     self.set_map_paused(false, &ctx);
                 }
-                ui.add(
-                    egui::Label::new(
-                        egui::RichText::new(
-                            "Gauche  Sélection   ·   Droit  Déplacer   ·   Ctrl+clic  Exclure",
-                        )
-                        .small(),
-                    )
-                    .truncate(),
-                );
                 if self.show_grid && self.world.is_some() {
                     let step = self.viewport.grid_step();
                     ui.small(format!("Grille : {} chunk(s)", step));

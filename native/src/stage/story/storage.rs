@@ -53,6 +53,9 @@ impl Document {
             if bytes.len() > 4 * 1024 * 1024 {
                 return Err("Storyboard trop volumineux.".into());
             }
+            if disk.cut != self.cut && rescue::scope(&self.scope) {
+                rescue::checkpoint(root, &disk, self, &bytes)?;
+            }
             atomic(root, &format!("storyboard-{}.json", self.scope), &bytes)
         })();
         if result.is_err() {
@@ -62,6 +65,9 @@ impl Document {
     }
 }
 impl Board {
+    pub(in crate::stage) fn read_revision(p: &Project, scope: &str) -> R<u64> {
+        Ok(Document::load(&p.root, scope)?.revision)
+    }
     pub(in crate::stage) fn edit_saved(
         &mut self,
         p: &Project,
@@ -70,7 +76,11 @@ impl Board {
         if self.pending || self.conflict || self.playing.is_some() {
             return Err("Le montage n’est pas prêt à recevoir une proposition.".into());
         }
-        let (cut, pos) = self.prepare_edit(edit)?.ok_or("Pose inchangée.")?;
+        // The edit may verify another record in the same project. Keep the
+        // comparison and publication under one lock, with no nested writes.
+        let _lock = p.lock_for_edit()?;
+        p.state()?;
+        let (cut, pos) = self.prepare_edit(edit)?.ok_or("Modification sans effet.")?;
         let mut next = Document {
             version: self.doc.version,
             scope: self.doc.scope.clone(),
@@ -78,21 +88,20 @@ impl Board {
             cut,
             pos,
         };
-        let _lock = p.lock_for_edit()?;
-        p.state()?;
         next.publish(&p.root)?;
         self.accept_edit(false, next.cut, next.pos);
         self.doc.revision = next.revision;
         Ok(())
     }
-    pub(in crate::stage) fn open(p: &Project, rig: &Rig, start: Option<Mode>) -> R<Self> {
-        let scope = rig
-            .record_path()
+    pub(super) fn rig_scope(rig: &Rig) -> R<&str> {
+        rig.record_path()
             .file_stem()
             .and_then(|s| s.to_str())
             .and_then(|s| s.strip_prefix("cameras-"))
-            .ok_or("Scène invalide.")?;
-        let doc = Document::load(&p.root, scope)?;
+            .ok_or_else(|| "Scène invalide.".into())
+    }
+    pub(in crate::stage) fn open(p: &Project, rig: &Rig, start: Option<Mode>) -> R<Self> {
+        let doc = Document::load(&p.root, Self::rig_scope(rig)?)?;
         let mut b = Self {
             doc,
             ..Default::default()

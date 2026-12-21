@@ -184,6 +184,124 @@ def panel(pack, key):
     return dict(model=selected[0], faces=[sides[i] for i in sorted(sides)], panel=True)
 
 
+def fence(pack, key):
+    """Read the selected post and rail faces, preserving Java rotations and UV lock."""
+    name, mask = key.split("/")
+    if not re.fullmatch(r"minecraft:[a-z0-9_]{1,73}_fence", name) or not re.fullmatch("[01]{4}", mask):
+        return
+    props = {k: "true" if bit == "1" else "false"
+             for k, bit in zip(("north", "east", "south", "west"), mask)}
+    count = mask.count("1")
+    return _connected(pack, name, props, count + 1, 6 + 10 * count)
+
+
+def wall(pack, key):
+    """The fifth digit is the stored 'up' flag, independent of the four side heights."""
+    name, mask = key.split("/")
+    if not re.fullmatch(r"minecraft:[a-z0-9_]{1,74}_wall", name) or not re.fullmatch("[012]{4}[01]", mask):
+        return
+    post = int(mask[4])
+    sides = 4 - mask[:4].count("0")
+    if not (post or sides):
+        return
+    props = {k: ("none", "low", "tall")[int(bit)]
+             for k, bit in zip(("north", "east", "south", "west"), mask)}
+    props["up"] = "true" if post else "false"
+    return _connected(pack, name, props, post + sides, 6 * post + 5 * sides)
+
+
+_PANE_NAMES = {"minecraft:glass_pane"} | {
+    f"minecraft:{color}_stained_glass_pane" for color in (
+        "white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray",
+        "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black")
+}
+
+
+def pane(pack, key):
+    """Keep the original alpha texture. The stage handles the stained glass coverage."""
+    name, mask = key.split("/")
+    if name not in _PANE_NAMES or not re.fullmatch("[01]{4}", mask):
+        return
+    props = {k: "true" if bit == "1" else "false"
+             for k, bit in zip(("north", "east", "south", "west"), mask)}
+    return _connected(pack, name, props, 5, 6 + 4 * mask.count("1"))
+
+
+def bars(pack, key):
+    """Keep both sides and the small offsets of the client's horizontal strips."""
+    name, mask = key.split("/")
+    if name != "minecraft:iron_bars" or not re.fullmatch("[01]{4}", mask):
+        return
+    props = {k: "true" if bit == "1" else "false"
+             for k, bit in zip(("north", "east", "south", "west"), mask)}
+    count = mask.count("1")
+    # The isolated post or the end cap contributes four faces. The alternate
+    # south and west arms have two extra faces spanning the whole height.
+    caps = int(count < 2)
+    return _connected(pack, name, props, 1 + caps + count,
+                      4 + 4 * caps + 7 * count + 2 * mask[2:].count("1"))
+
+
+def detail(pack, key):
+    """Only deterministic variants with a matching native silhouette are eligible."""
+    name, *args = key.split("/")
+    if re.fullmatch(r"minecraft:[a-z0-9_]{1,70}_fence_gate", name):
+        if len(args) != 3 or args[0] not in ("north", "east", "south", "west") or any(
+                flag not in ("true", "false") for flag in args[1:]):
+            return
+        props = dict(zip(("facing", "in_wall", "open"), args))
+        count = 38 if name == "minecraft:bamboo_fence_gate" and args[2] == "false" else 40
+    elif name in ("minecraft:wheat", "minecraft:carrots", "minecraft:potatoes", "minecraft:beetroots"):
+        if len(args) != 1 or not re.fullmatch("[0-3]" if name.endswith(":beetroots") else "[0-7]", args[0]):
+            return
+        props, count = {"age": args[0]}, 8
+    elif name in ("minecraft:torch", "minecraft:soul_torch") and args == ["standing"]:
+        props, count = {}, 6
+    elif name == "minecraft:redstone_lamp" and args in (["true"], ["false"]):
+        props, count = {"lit": args[0]}, 6
+    else:
+        return
+    return _connected(pack, name, props, 1, count, dry=False)
+
+
+def _connected(pack, name, props, part_count, face_count, dry=True):
+    if dry:
+        props["waterlogged"] = "false"
+    selected = []
+
+    def choose(value, pos, salt):
+        if isinstance(value, list) and len(value) == 1:
+            value = value[0]
+        if not isinstance(value, dict) or not isinstance(value.get("model"), str):
+            raise AssetError("unsupported_stage_variant")
+        selected.append(value["model"])
+        return value
+
+    pack.issues.clear()
+    faces = pack.model_faces(name, props, (0, 0, 0), choose=choose)
+    if pack.issues or len(selected) != part_count or len(faces) != face_count:
+        return
+    result = []
+    for face in faces:
+        if (face.tint or (face.force_translucent and name not in _PANE_NAMES) or not face.texture or
+                not re.fullmatch(r"minecraft:block/[a-z0-9_/.-]{1,120}", face.texture)):
+            return
+        a, b, _, d = face.verts
+        axes = [i for i in range(3) if all(p[i] == a[i] for p in face.verts)]
+        if len(axes) != 1:
+            return
+        axis = axes[0]
+        u, v = (axis + 1) % 3, (axis + 2) % 3
+        normal = (b[u] - a[u]) * (d[v] - a[v]) - (b[v] - a[v]) * (d[u] - a[u])
+        side = axis * 2 + int(normal > 0)
+        if not normal or face.cull not in (None, _PANEL_SIDES[side]):
+            return
+        result.append(dict(verts=face.verts, uv=[(u, 1-v) for u, v in face.uv],
+                           tile=face.texture.split(":")[1], side=side, cull=face.cull is not None))
+    # The native reader validates every cuboid and connection before accepting the model.
+    return dict(model=selected[0], parts=selected[1:], faces=result, panel=True)
+
+
 def texture_inventory(paths):
     """Compare resource names only, highest priority first. Never unpack archives."""
     if not 2 <= len(paths) <= 15:
@@ -260,10 +378,18 @@ def main():
             try:
                 if "_door/" in key or "_trapdoor/" in key:
                     entry = panel(pack, key)
+                elif "_wall/" in key:
+                    entry = wall(pack, key)
+                elif key.startswith("minecraft:iron_bars/"):
+                    entry = bars(pack, key)
+                elif "glass_pane/" in key:
+                    entry = pane(pack, key)
+                elif "_fence/" in key:
+                    entry = fence(pack, key)
                 elif "_stairs/" in key:
                     entry = stairs(pack, key)
                 else:
-                    entry = slab(pack, key)
+                    entry = slab(pack, key) if "_slab/" in key else detail(pack, key)
             except (ValueError, KeyError, TypeError):
                 continue
             if entry:

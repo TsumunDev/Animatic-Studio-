@@ -3,6 +3,12 @@ use super::{Mesh, Palette, Volume};
 use crate::stage::textures::Atlas;
 use geonexis::mesh::Block;
 use serde::Deserialize;
+
+// The terrain vertex alpha byte carries a surface class, never the PNG opacity.
+pub(in crate::stage) const STAINED_PANE: u8 = 192;
+pub(in crate::stage) const LIT_LAMP: u8 = 224;
+pub(super) const LIT_TORCH: u8 = 225;
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Face {
@@ -18,6 +24,8 @@ pub(crate) struct Face {
 #[serde(deny_unknown_fields)]
 pub(crate) struct Model {
     pub model: String,
+    #[serde(default)]
+    pub parts: Vec<String>,
     pub faces: Vec<Face>,
     #[serde(default)]
     pub mask: u8,
@@ -60,6 +68,20 @@ impl Model {
     pub fn valid(&self, key: &str) -> bool {
         if !resource(&self.model) {
             return false;
+        }
+        if key
+            .split_once('/')
+            .is_some_and(|(name, _)| super::fences::connected(name))
+        {
+            return self.panel
+                && self.parts.iter().all(|s| resource(s))
+                && self.valid_connected(key);
+        }
+        if !self.parts.is_empty() {
+            return false;
+        }
+        if self.panel && !key.contains("_door/") && !key.contains("_trapdoor/") {
+            return self.valid_connected(key);
         }
         if self.panel || key.contains("_door/") || key.contains("_trapdoor/") {
             return self.panel && self.valid_panel(key);

@@ -74,7 +74,14 @@ cover-*.png
 projects-v[0-9]*.json
 projects-v[0-9]*.lock
 interface-v1.json
+interface-v2.json
+interface-v3.json
+camera-keys-*.json
+camera-keys.lock
+situation-*.json
 stage-layout-v1.json
+stage-layout-v2.json
+/_archive/
 stage-[0-9]*.json
 stage-[0-9]*.lock
 shared-stage-v1.json

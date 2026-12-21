@@ -3,10 +3,20 @@ use super::{FileDialog, Format, Studio, egui};
 use crate::display_name;
 
 impl Studio {
-    pub(super) fn toolbar(&mut self, ui: &mut egui::Ui) {
+    pub(in crate::studio) fn toolbar(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let idle = !self.world_loading && !self.desk.busy() && !self.exporting;
         if ui.add_enabled(idle, egui::Button::new("Projets")).clicked() {
+            if self.desk.project.is_none()
+                && self.create_at.is_none()
+                && let Some(path) = self.world_root.as_deref()
+                && let Some(dim) = self.dimensions.get(self.active_dimension)
+                && dim.chunk_count > 0
+            {
+                self.home
+                    .return_from_world(path, self.world_version.as_deref(), dim.chunk_count);
+                self.persist_scout();
+            }
             self.at_home = true;
         }
         let ready = idle && self.desk.project.is_some() && self.selected.is_some();
@@ -23,15 +33,20 @@ impl Studio {
         let keys = !ctx.egui_wants_keyboard_input()
             && ctx.memory(|m| m.top_modal_layer().is_none())
             && !egui::Popup::is_any_open(&ctx);
+        let places_key = crate::studio::theme::key(&ctx, egui::Key::F6);
+        let export_key = crate::studio::theme::key(&ctx, egui::Key::F7);
         let narrow = ctx.content_rect().width() < 920.;
         if ui
             .selectable_label(
                 self.desk.open && !(narrow && self.desk.inspector),
-                "Lieux et prises",
+                if narrow { "Lieux" } else { "Lieux et prises" },
             )
-            .on_hover_text("Afficher ou masquer le repérage · F6")
+            .on_hover_text(format!(
+                "Afficher ou masquer le repérage · {}",
+                crate::studio::theme::key_label(&ctx, egui::Key::F6)
+            ))
             .clicked()
-            || keys && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::F6))
+            || keys && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, places_key))
         {
             self.desk.open = !self.desk.open || narrow && self.desk.inspector;
             if narrow {
@@ -39,10 +54,20 @@ impl Studio {
             }
         }
         if ui
-            .selectable_label(self.desk.inspector, "Export et conflits")
-            .on_hover_text("Afficher ou masquer les réglages à droite · F7")
+            .selectable_label(
+                self.desk.inspector,
+                if narrow {
+                    "Réglages"
+                } else {
+                    "Réglages d’export"
+                },
+            )
+            .on_hover_text(format!(
+                "Afficher ou masquer les réglages · {}",
+                crate::studio::theme::key_label(&ctx, egui::Key::F7)
+            ))
             .clicked()
-            || keys && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::F7))
+            || keys && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, export_key))
         {
             self.desk.inspector = !self.desk.inspector;
         }
@@ -185,7 +210,7 @@ impl Studio {
     fn export_menu(&mut self, ui: &mut egui::Ui) {
         self.export_button(ui);
         if let Some(reason) = self.export_blocker() {
-            ui.small(reason);
+            ui.colored_label(super::WARN, reason);
         }
         ui.separator();
         ui.label("Format");

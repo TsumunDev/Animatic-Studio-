@@ -12,6 +12,8 @@ use std::{
 
 #[path = "cameras/continuity.rs"]
 mod continuity;
+#[path = "cameras/production.rs"]
+pub(super) mod production;
 
 const IMPORT: &str = include_str!("cameras/import_cameras.py");
 const EXPORT: &str = r#"
@@ -43,12 +45,22 @@ if digest != "-":
     if "FINISHED" not in bpy.ops.wm.open_mainfile(filepath=target, load_ui=False, use_scripts=False):
         raise RuntimeError("Cannot reopen linked candidate")
     verify_candidate(bpy.context.scene, digest)
+if poses and snapshot.get("shots"):
+    folder = Path(target).parent
+    _prod_seal(bpy.context.scene, folder, snapshot, _prod_read(folder / "delivery.json"))
+    _work_save(target)
+    if "FINISHED" not in bpy.ops.wm.open_mainfile(filepath=target, load_ui=False, use_scripts=False):
+        raise RuntimeError("Cannot reopen production manifest")
+    if digest != "-":
+        verify_candidate(bpy.context.scene, digest)
 saved = [o for o in bpy.context.scene.objects if o.type == "CAMERA" and "geonexis_camera_id" in o]
 if len(saved) != len(cameras) or (bpy.context.scene.camera not in saved and not (poses and snapshot["shots"])):
     raise RuntimeError("Missing selected camera")
 if poses:
     verify_performance(bpy.context.scene, poses[0])
     verify_shots(bpy.context.scene, snapshot)
+    if snapshot.get("shots"):
+        _prod_load(bpy.context.scene, Path(target).parent)
     if len(poses)>1: verify_retouched(bpy.context.scene,poses[1])
 print("GX_PLATEAU_OK",flush=True)
 "#;
@@ -136,6 +148,19 @@ pub(super) fn export(
     let staged = dir.join(".Cameras.partial.blend");
     let poses = dir.join("performance.json");
     let animated = resume.is_none() && bake.write(&poses, &project)?;
+    if animated {
+        let context = serde_json::json!({
+            "project":crate::project::identity::load(&project.root)?.unwrap_or_else(||"legacy".into()),
+            "world":take.plan.world_id,"dimension":frame.dimension,"slate":frame.slate,
+            "crop":{"chunks":frame.bounds(),"blocks":frame.preset.block_bounds,"y":frame.preset.y_bounds,"crop_y":frame.preset.crop_y},
+            "take":id,"set_revision":take.plan.revision,"packs":take.plan.packs,
+            "terrain_sha256":digest,"source":format!("takes/{id}/scene.blend"),
+            "scene":"performance.json","registry":"cameras.json",
+        });
+        fs::File::create_new(dir.join("delivery.json"))
+            .and_then(|mut file| file.write_all(context.to_string().as_bytes()))
+            .map_err(|_| "Manifeste de livraison inaccessible.")?;
+    }
     let animation = if animated {
         concat!(
             include_str!("cameras/import_performance.py"),
@@ -160,12 +185,13 @@ pub(super) fn export(
         .map_err(|_| "Script de transfert indisponible.")?;
     writeln!(
         file,
-        "{}\n{}\n{}\n{}\n{}\n{}",
+        "{}\n{}\n{}\n{}\n{}\n{}\n{}",
         IMPORT.split_once("if __name__").unwrap().0,
         animation,
         include_str!("cameras/import_shots.py"),
         include_str!("cameras/link_candidate.py"),
         include_str!("cameras/continuity.py"),
+        include_str!("cameras/production.py"),
         EXPORT
     )
     .and_then(|_| file.flush())

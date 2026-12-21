@@ -13,6 +13,8 @@ struct Request {
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Offer {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    share_id: Option<u64>,
     id: String,
     session: String,
     scope: String,
@@ -43,9 +45,21 @@ pub(crate) fn submit(p: &Project, _st: &State, args: Value) -> R<Value> {
     if status != "live" {
         return Err("Session inactive.".into());
     }
-    queue(&root, project, live, args)
+    queue(&root, project, live, args, None)
 }
-pub(super) fn queue(root: &Path, project: Option<String>, live: Value, args: Value) -> R<Value> {
+pub(super) fn queue(
+    root: &Path,
+    project: Option<String>,
+    live: Value,
+    mut args: Value,
+    share_id: Option<u64>,
+) -> R<Value> {
+    if let Some(id) = share_id
+        && (args.as_object_mut().and_then(|a| a.remove("share_id")) != Some(json!(id))
+            || live["scene"]["actor_details"]["share_id"] != id)
+    {
+        return Err("Partage périmé.".into());
+    }
     let r: Request = serde_json::from_value(args).map_err(|_| "Cadrage invalide.")?;
     r.view.validate()?;
     if live["session"] != r.session {
@@ -67,9 +81,10 @@ pub(super) fn queue(root: &Path, project: Option<String>, live: Value, args: Val
     }
     let id = format!(
         "{:x}",
-        Sha256::digest(serde_json::to_vec(&r).map_err(|_| "Proposition invalide.")?)
+        Sha256::digest(serde_json::to_vec(&(&r, share_id)).map_err(|_| "Proposition invalide.")?)
     );
     let offer = Offer {
+        share_id,
         id: id.clone(),
         session: r.session,
         scope: r.scope,
@@ -78,7 +93,17 @@ pub(super) fn queue(root: &Path, project: Option<String>, live: Value, args: Val
         before,
         after: r.view,
     };
-    update(root, |offers| enqueue(offers, offer))?;
+    update::<Offer>(root, |offers| {
+        if let Some(id) = share_id {
+            if !gateway::owns_share(root, &offer.session, id, offer.project.as_deref()) {
+                return Err("Partage périmé.".into());
+            }
+            offers.retain(|o| {
+                o.share_id.is_none() || (o.share_id == share_id && o.session == offer.session)
+            });
+        }
+        enqueue(offers, offer)
+    })?;
     Ok(json!({"proposal_id":id,"status":"pending_desktop_review"}))
 }
 #[derive(Default)]
@@ -89,10 +114,12 @@ pub(in crate::stage) struct Review {
     undo: Option<(Camera, Camera)>,
     error: Option<String>,
     pub(super) pose: poses::Review,
+    pub(super) shots: shots::Review,
 }
 impl Review {
     pub(super) fn poll(&mut self, p: &Project) {
         self.pose.poll(p);
+        self.shots.poll(p);
         if let Ok(root) = directory(p) {
             match load(&root) {
                 Ok(items) => {
@@ -122,16 +149,8 @@ impl Offer {
             && rig.cameras.iter().any(|c| same_camera(c, &self.before))
     }
 }
-// Decimal JSON can round an eye coordinate by one ulp between processes.
 fn same_camera(a: &Camera, b: &Camera) -> bool {
-    let mut copy = a.clone();
-    copy.view.eye = b.view.eye;
-    copy == *b
-        && a.view
-            .eye
-            .iter()
-            .zip(b.view.eye)
-            .all(|(l, r)| (*l - r).abs() < 1e-8)
+    a.matches_snapshot(b)
 }
 fn apply(rig: &mut Rig, from: &Camera, to: View) -> R<()> {
     if rig.selected != Some(from.id)
@@ -147,7 +166,15 @@ fn apply(rig: &mut Rig, from: &Camera, to: View) -> R<()> {
     Ok(())
 }
 impl Live {
+    fn camera_share_active(&self, o: &Offer) -> bool {
+        o.share_id.is_none_or(|id| {
+            self.stream.as_ref().is_some_and(|s| {
+                s.session == o.session && s.share.as_ref().is_some_and(|share| share.id() == id)
+            })
+        })
+    }
     pub(in crate::stage) fn review_bar(&mut self, ui: &mut egui::Ui) {
+        self.shot_review_bar(ui);
         self.pose_review_bar(ui);
         if self.review.offers.is_empty()
             && self.review.undo.is_none()
@@ -192,12 +219,14 @@ impl Live {
             let Some(o) = self.review.offers.get(self.review.index).cloned() else {
                 return;
             };
-            let current = self
-                .stream
-                .as_ref()
-                .is_some_and(|s| o.applicable(&self.rig, &s.session, &self.board.doc.scope))
+            let active = self.camera_share_active(&o);
+            let current = active
+                && self
+                    .stream
+                    .as_ref()
+                    .is_some_and(|s| o.applicable(&self.rig, &s.session, &self.board.doc.scope))
                 && !self.dirty();
-            let same = o.scope == self.board.doc.scope;
+            let same = active && o.scope == self.board.doc.scope;
             ui.horizontal_wrapped(|ui| {
                 ui.strong(format!(
                     "MCP · {}/{} · {} r{}",
@@ -275,7 +304,11 @@ impl Live {
                 .ok_or("Proposition expirée.")?;
             if accept {
                 let stream = self.stream.as_ref().ok_or("Session absente.")?;
-                if !o.applicable(&self.rig, &stream.session, &self.board.doc.scope)
+                if !self.camera_share_active(o)
+                    || o.share_id.is_some_and(|id| {
+                        !gateway::owns_share(&root, &o.session, id, o.project.as_deref())
+                    })
+                    || !o.applicable(&self.rig, &stream.session, &self.board.doc.scope)
                     || self.dirty()
                     || identity::load(&self.project.root)? != o.project
                     || windows(&root, &self.project.binding.world_id, o.project.as_deref()).0
@@ -316,6 +349,7 @@ mod tests {
         };
         let before = selected(&rig);
         let mut offer = Offer {
+            share_id: None,
             id: "d".repeat(64),
             scope: "a".repeat(64),
             session: "live".into(),

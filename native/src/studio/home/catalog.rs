@@ -123,7 +123,7 @@ pub(super) fn read_bytes(path: &Path, max: u64) -> io::Result<Vec<u8>> {
     Ok(data)
 }
 
-fn read_json<T: DeserializeOwned>(path: &Path, max: u64) -> io::Result<T> {
+pub(super) fn read_json<T: DeserializeOwned>(path: &Path, max: u64) -> io::Result<T> {
     serde_json::from_slice(&read_bytes(path, max)?).map_err(|_| invalid())
 }
 
@@ -201,45 +201,60 @@ impl Catalog {
     }
 
     pub fn edit(profile: &Path, update: impl FnOnce(&mut Self)) -> io::Result<Self> {
-        fs::create_dir_all(profile)?;
-        let root = canonical(profile).map_err(|_| invalid())?;
-        if root != profile || !root.is_dir() {
-            return Err(invalid());
-        }
-        let lock_path = root.join("projects-v1.lock");
-        let lock = match File::create_new(&lock_path) {
-            Ok(f) => f,
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-                canonical_file(&lock_path)?;
-                File::options().read(true).write(true).open(&lock_path)?
-            }
-            Err(error) => return Err(error),
-        };
-        lock.try_lock()
-            .map_err(|_| io::Error::other("Bibliothèque utilisée par une autre fenêtre."))?;
+        edit_profile(profile, NAME, "projects-v1.lock", Self::read, |book| {
+            update(book);
+            Ok(())
+        })
+    }
+}
 
-        let mut book = Self::read(&root)?;
-        update(&mut book);
-        let data = serde_json::to_vec(&book).map_err(|_| invalid())?;
-        if data.len() as u64 > MAX_RECORD {
-            return Err(invalid());
+pub(super) fn edit_profile<T: Serialize>(
+    profile: &Path,
+    name: &str,
+    lock_name: &str,
+    read: impl FnOnce(&Path) -> io::Result<T>,
+    update: impl FnOnce(&mut T) -> io::Result<()>,
+) -> io::Result<T> {
+    fs::create_dir_all(profile)?;
+    let root = canonical(profile).map_err(|_| invalid())?;
+    if root != profile || !root.is_dir() {
+        return Err(invalid());
+    }
+    let lock_path = root.join(lock_name);
+    let lock = match File::create_new(&lock_path) {
+        Ok(f) => f,
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+            canonical_file(&lock_path)?;
+            File::options().read(true).write(true).open(&lock_path)?
         }
+        Err(error) => return Err(error),
+    };
+    lock.try_lock()
+        .map_err(|_| io::Error::other("Bibliothèque utilisée par une autre fenêtre."))?;
 
-        let tick = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos();
-        let temp = root.join(format!(".projects-{}-{tick}.tmp", std::process::id()));
-        let mut file = File::create_new(&temp)?;
-        let result = file.write_all(&data).and_then(|_| file.sync_all());
-        drop(file);
-        if let Err(error) = result.and_then(|_| fs::rename(&temp, root.join(NAME))) {
-            let _ = fs::remove_file(temp);
-            return Err(error);
-        }
-        Ok(book)
+    let mut book = read(&root)?;
+    update(&mut book)?;
+    let data = serde_json::to_vec(&book).map_err(|_| invalid())?;
+    if data.len() as u64 > MAX_RECORD {
+        return Err(invalid());
     }
 
+    let tick = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let temp = root.join(format!(".{name}-{}-{tick}.tmp", std::process::id()));
+    let mut file = File::create_new(&temp)?;
+    let result = file.write_all(&data).and_then(|_| file.sync_all());
+    drop(file);
+    if let Err(error) = result.and_then(|_| fs::rename(&temp, root.join(name))) {
+        let _ = fs::remove_file(temp);
+        return Err(error);
+    }
+    Ok(book)
+}
+
+impl Catalog {
     pub fn forget(&mut self, entry: &Entry, demo: bool) {
         self.entries.retain(|e| e.root != entry.root);
         if demo && !self.hidden_demos.contains(&entry.root) {
@@ -281,15 +296,39 @@ pub(super) fn demos() -> Vec<Entry> {
     };
     [
         ("Vallee", "Vallée"),
-        ("Chouette", "Chouette"),
         ("Terrain", "Terrain"),
         ("Projet", "Raccord"),
     ]
     .into_iter()
     .filter_map(|(folder, title)| {
         let root = [
-            "1.5.1", "1.5.0", "1.4.6", "1.4.5", "1.4.4", "1.4.3", "1.4.2", "1.4.1", "1.4", "1.3",
-            "1.2", "1.1",
+            "2.0.0-beta",
+            "1.9.4",
+            "1.9.3",
+            "1.9.2",
+            "1.9.1",
+            "1.9.0",
+            "1.8.5",
+            "1.8.4",
+            "1.8.3",
+            "1.8.2",
+            "1.8.1",
+            "1.8.0",
+            "1.7.0",
+            "1.6.0",
+            "1.5.3",
+            "1.5.2",
+            "1.5.1",
+            "1.4.6",
+            "1.4.5",
+            "1.4.4",
+            "1.4.3",
+            "1.4.2",
+            "1.4.1",
+            "1.4",
+            "1.3",
+            "1.2",
+            "1.1",
         ]
         .iter()
         .map(|v| repo.join(format!("examples/Studio-{v}")).join(folder))

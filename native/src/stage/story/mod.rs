@@ -2,19 +2,32 @@
 use super::*;
 use crate::{WARN, studio::theme};
 use egui::{Align2, Button, Color32 as C, FontId, Key, Rect, RichText, Stroke, Ui, pos2, vec2};
+mod actions;
 mod audio;
+mod audition;
+pub(in crate::stage) use audition::Audition;
+mod cards;
+mod key_edit;
+mod mixdesk;
 mod model;
 mod panels;
 mod renders;
+pub(crate) mod rescue;
+mod retime;
 mod review;
+mod shot_edit;
 mod storage;
 #[cfg(test)]
 mod tests;
 mod timeline;
 mod transport;
+#[cfg(test)]
+pub(super) use model::Cue as TestCue;
+pub(in crate::stage) use model::MAX_LEN;
 pub(crate) use model::Mode;
-pub(super) use model::tc;
-use model::{Cue, Cut, FPS, MAX_LEN, MAX_SHOTS, Mark, Position, Shot};
+pub(super) use model::{CameraKey, Cut, Follow, Interpolation, MAX_KEYS, Tracking, tc};
+use model::{Cue, FPS, MAX_SHOTS, Mark, Position, Shot};
+pub(super) use shot_edit::{CameraMove, ShotEdit};
 use storage::Document;
 const TRACKS: [&str; 3] = ["Voix", "Effets", "Ambiance"];
 const GOLD: C = C::from_rgb(255, 190, 85);
@@ -28,10 +41,15 @@ const PALETTE: [C; 5] = [
 #[derive(Default)]
 pub(super) struct Board {
     pub(super) doc: Document,
+    desk: cards::Desk,
+    recenter: bool,
+    cinema: panels::cinema::Session,
     undo: Vec<(Cut, Position)>,
     redo: Vec<(Cut, Position)>,
     pub(super) pending: bool,
     review: Option<PathBuf>,
+    batch: Option<review::Batch>,
+    exchange: review::Exchange,
     changed: Option<Instant>,
     group: Option<Instant>,
     conflict: bool,
@@ -39,16 +57,25 @@ pub(super) struct Board {
     pub(super) playing: Option<(Instant, u32)>,
     cut: Option<usize>,
     confirm: Option<u64>,
+    timeline_target: Option<(u64, u32)>,
+    duration_draft: Option<(u64, u32)>,
+    retiming: Option<Box<retime::Review>>,
     tracks: bool,
+    key_edit: key_edit::Selection,
+    mix: mixdesk::Desk,
     muted: [bool; 3],
     audio: audio::Audio,
     renders: renders::Renders,
     audio_error: String,
     zoom: u32,
-    pub(super) lane: usize,
+    pub(super) reveal_lane: Option<usize>,
     pub(super) pick_actor: Option<u64>,
 }
 impl Board {
+    #[cfg(test)]
+    pub(super) fn mute_for_test(&mut self, track: usize) {
+        self.muted[track] = true;
+    }
     pub(super) fn detach(&mut self) {
         if self.doc.pos.follow {
             self.pause();
@@ -69,7 +96,7 @@ impl Board {
         let (i, t) = self.current()?;
         let shot = &self.doc.cut.shots[i];
         let mut c = shot.camera.clone();
-        c.view = shot.view(t);
+        c.view = self.doc.cut.shot_view(i, t);
         c.name = format!("P{:02}   {}", shot.id, c.name);
         Some(c)
     }
@@ -127,6 +154,9 @@ impl Board {
         self.group = group.then(Instant::now);
         self.redo.clear();
         self.confirm = None;
+        self.duration_draft = None;
+        self.retiming = None;
+        self.desk.cast = None;
         self.doc.cut = next;
         self.doc.pos = pos;
         self.cut = self.cut.filter(|&i| i > 0 && i < self.doc.cut.shots.len());
@@ -135,6 +165,7 @@ impl Board {
         }
     }
     pub(super) fn undo(&mut self, redo: bool) {
+        self.desk.cast = None;
         let action = if redo {
             self.redo.pop()
         } else {
@@ -144,6 +175,8 @@ impl Board {
             self.pause();
             self.group = None;
             self.confirm = None;
+            self.duration_draft = None;
+            self.retiming = None;
             self.cut = None;
             c.cast.next = c.cast.next.max(self.doc.cut.cast.next);
             c.next = c.next.max(self.doc.cut.next);
@@ -169,6 +202,12 @@ impl Board {
         })
     }
     fn reorder(&mut self, i: usize, j: usize) {
+        self.move_shot(i, j, false);
+    }
+    fn move_shot(&mut self, i: usize, j: usize, with_action: bool) {
+        if i == j {
+            return;
+        }
         self.cut = None;
         self.edit(false, |cut, pos| {
             if i >= cut.shots.len() || j >= cut.shots.len() {
@@ -178,6 +217,20 @@ impl Board {
                 .head
                 .saturating_sub(cut.start(i))
                 .min(cut.shots[i].frames - 1);
+            if with_action {
+                let actors = cut
+                    .cast
+                    .items
+                    .iter()
+                    .filter(|a| a.actor())
+                    .map(|a| a.id)
+                    .collect();
+                retime::check_links(cut, &actors)?;
+                let first = cut.start(i.min(j));
+                let split = cut.start(if i < j { i + 1 } else { i });
+                let end = cut.start(i.max(j) + 1);
+                cut.cast.move_performance(first, split, end, cut.total())?;
+            }
             let s = cut.shots.remove(i);
             cut.shots.insert(j, s);
             pos.head = cut.start(j) + local;
@@ -207,6 +260,8 @@ impl Board {
             return;
         }
         self.confirm = None;
+        self.duration_draft = None;
+        self.retiming = None;
         self.doc.pos.mode = mode;
         if mode == Mode::Board {
             self.pause()

@@ -29,6 +29,8 @@ def check_scope(exe, output):
         ("scene_dependencies", {"path": "denied"}), ("preview_frame", {}), ("list_shots", {}),
         ("preview_frame", {"path": "denied"}), ("list_shots", {"path": "denied"}),
         ("list_actors", {}), ("list_actors", {"path": "denied"}),
+        ("propose_shot_group", {}), ("propose_shot_group", {"path": "denied"}),
+        ("propose_shot", {}), ("propose_shot", {"path": "denied", "roll": 8}),
         ("propose_pose", dict(pose_request, pose=dict(position=[0, 0, 0], yaw=25))),
         ("propose_pose", dict(pose_request, articulation=dict(rig_id="b" * 64,
                                                         rotations=[[0, [0, 0, 25]]]))))]
@@ -40,6 +42,18 @@ def check_scope(exe, output):
     advertised = replies[1]["result"]["tools"]
     assert sorted(t["name"] for t in advertised) == STUDIO_TOOLS
     tools = {t["name"]: t["inputSchema"] for t in advertised}
+    group = tools["propose_shot_group"]
+    assert group["additionalProperties"] is False
+    assert "share_id" in tools["propose_camera"]["required"]
+    assert {"share_id", "actor_ids", "cut_revision", "request_id"} <= set(group["required"])
+    options = group["properties"]["alternatives"]
+    assert options["maxItems"] == 3 and not options["items"]["additionalProperties"]
+    edits = options["items"]["properties"]["shots"]
+    assert edits["maxItems"] == 4 and not edits["items"]["additionalProperties"]
+    assert set(edits["items"]["properties"]) == {"shot_id", "camera_id", "motion", "remove_motion"}
+    shot = tools["propose_shot"]
+    assert shot["additionalProperties"] is False
+    assert "share_id" in shot["required"] and "cut_revision" in shot["required"]
     pose = tools["propose_pose"]
     assert pose["anyOf"] == [{"required": ["pose"]}, {"required": ["articulation"]}]
     assert pose["properties"]["articulation"]["properties"]["rotations"]["maxItems"] == 24

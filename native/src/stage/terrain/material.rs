@@ -27,6 +27,8 @@ pub(super) struct Palette {
     pub descriptions: Vec<String>,
     pub axes: Vec<usize>,
     pub model_keys: Vec<Option<String>>,
+    pub water: Vec<Option<u8>>,
+    pub upper: Vec<bool>,
     geometry: Vec<u16>,
     shapes: HashMap<(String, Material, usize), u16>,
     retained: usize,
@@ -42,6 +44,8 @@ impl Palette {
             descriptions: vec![String::new()],
             axes: vec![1],
             model_keys: vec![None],
+            water: vec![None],
+            upper: vec![false],
             geometry: vec![0],
             shapes: HashMap::new(),
             retained: 0,
@@ -114,8 +118,32 @@ impl Palette {
                 .find(|(k, v)| k == "type" && matches!(v.as_str(), "bottom" | "top" | "double"))
                 .map(|(_, v)| format!("{id}/{v}"))
         } else {
-            super::steps::key(id, properties).or_else(|| super::panels::key(id, properties))
+            super::steps::key(id, properties)
+                .or_else(|| super::panels::key(id, properties))
+                .or_else(|| super::fences::key(id, properties))
+                .or_else(|| super::detail::key(id, properties))
         };
+        let level = match (id, properties) {
+            ("minecraft:water" | "minecraft:flowing_water", [(key, v)]) if key == "level" => v
+                .parse::<u8>()
+                .ok()
+                .filter(|n| *n < 16 && n.to_string() == *v),
+            ("minecraft:water" | "minecraft:bubble_column", []) => Some(0),
+            _ if id.ends_with("_stairs")
+                && model.is_some()
+                && properties
+                    .iter()
+                    .any(|(k, v)| k == "waterlogged" && v == "true") =>
+            {
+                Some(0)
+            }
+            _ => None,
+        };
+        self.water.push(level);
+        self.upper.push(
+            matches!(id, "minecraft:tall_grass" | "minecraft:large_fern")
+                && properties.iter().any(|(k, v)| k == "half" && v == "upper"),
+        );
         self.model_keys.push(model);
         let mut info = properties
             .iter()
@@ -131,6 +159,15 @@ impl Palette {
         Ok(index)
     }
 
+    pub fn tile(&self, i: usize, axis: usize, front: bool) -> String {
+        if self.upper[i] {
+            return format!(
+                "block/{}_top",
+                self.names[i].trim_start_matches("minecraft:")
+            );
+        }
+        super::tile_name(&self.names[i], axis, front, self.axes[i])
+    }
     pub fn get(&self, id: u16) -> &Material {
         &self.materials[usize::from(id)]
     }

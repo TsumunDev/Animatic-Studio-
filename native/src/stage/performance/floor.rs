@@ -35,7 +35,11 @@ impl Floor {
             let normal_y = (next[2] - z) * (last[0] - x) - (next[0] - x) * (last[2] - z);
             if normal_y <= 0.
                 || [next, opposite, last].iter().any(|p| p[1] != y)
-                || face[0].color[3] != 255
+                || !matches!(
+                    face[0].color[3],
+                    255 | crate::stage::terrain::slabs::STAINED_PANE
+                        | crate::stage::terrain::slabs::LIT_LAMP
+                )
             {
                 continue;
             }

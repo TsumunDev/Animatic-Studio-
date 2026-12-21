@@ -130,6 +130,10 @@ impl Drop for RegionPair {
 }
 
 fn region_with_solid_chunk(x: i32) -> Vec<u8> {
+    region_at(x, 0)
+}
+
+fn region_at(x: i32, z: i32) -> Vec<u8> {
     fn string(out: &mut Vec<u8>, text: &str) {
         out.extend_from_slice(&(text.len() as u16).to_be_bytes());
         out.extend_from_slice(text.as_bytes());
@@ -141,7 +145,7 @@ fn region_with_solid_chunk(x: i32) -> Vec<u8> {
 
     let mut nbt = Vec::new();
     tag(&mut nbt, 10, "");
-    for (name, value) in [("xPos", x), ("zPos", 0), ("DataVersion", 3953)] {
+    for (name, value) in [("xPos", x), ("zPos", z), ("DataVersion", 3953)] {
         tag(&mut nbt, 3, name);
         nbt.extend_from_slice(&value.to_be_bytes());
     }
@@ -157,7 +161,7 @@ fn region_with_solid_chunk(x: i32) -> Vec<u8> {
     nbt.extend_from_slice(&[0, 0, 0, 0]);
 
     let mut bytes = vec![0; 3 * 4096];
-    let index = 4 * x.rem_euclid(32) as usize;
+    let index = 4 * (x.rem_euclid(32) + 32 * z.rem_euclid(32)) as usize;
     bytes[index..index + 4].copy_from_slice(&[0, 0, 2, 1]);
     bytes[8192..8196].copy_from_slice(&((nbt.len() + 1) as u32).to_be_bytes());
     bytes[8196] = 3;
@@ -257,15 +261,45 @@ fn stage_texture_priority_matches_take() {
             .unwrap()
             .write_image_data(&[color, 0, 0])
             .unwrap();
+        fs::copy(
+            target.join("stone.png"),
+            target.join("red_stained_glass.png"),
+        )
+        .unwrap();
         project.binding.packs.push(root);
     }
     for color in [11, 22] {
-        let atlas = Atlas::read(&project, &[]).unwrap();
+        let atlas = Atlas::with_models(
+            &project,
+            &[],
+            &[Some("minecraft:red_stained_glass_pane/0101".into())],
+        )
+        .unwrap();
+        assert_eq!(atlas.images["block/red_stained_glass"].rank, 1);
+        assert_eq!(
+            atlas.images["block/red_stained_glass"].rgba,
+            [color, 0, 0, 255]
+        );
+        assert_eq!(atlas.images["block/red_stained_glass_pane_top"].rank, 0);
         assert_eq!(atlas.images["block/stone"].rank, 1);
         assert_eq!(atlas.images["block/stone"].rgba, [color, 0, 0, 255]);
         assert_eq!(atlas.images["block/dirt"].rank, 0);
         project.binding.packs.reverse();
     }
+    // A cold read must see replacement at the same path, then fall through on removal.
+    let path = project.binding.packs[0].join("assets/minecraft/textures/block/stone.png");
+    {
+        let mut png = png::Encoder::new(fs::File::create(&path).unwrap(), 1, 1);
+        png.set_color(png::ColorType::Rgb);
+        png.write_header()
+            .unwrap()
+            .write_image_data(&[33, 0, 0])
+            .unwrap();
+    }
+    assert_eq!(
+        Atlas::read(&project, &[]).unwrap().images["block/stone"].rgba,
+        [33, 0, 0, 255]
+    );
     fs::remove_file(project.binding.packs[0].join("assets/minecraft/textures/block/stone.png"))
         .unwrap();
     assert_eq!(
@@ -306,7 +340,8 @@ fn slab_faces_touch_and_clip_across_negative_chunks() {
             .unwrap()
     });
     source.load(&project);
-    assert_eq!(source.atlas.models.len(), 3);
+    assert_eq!(source.atlas.models.len(), 9);
+    assert!((9..=18).all(|i| source.material_ready(i)));
     let a = [-1, 0, 0];
     let b = [0, 0, 0];
     source.volume.put(a, bottom);
@@ -408,7 +443,7 @@ fn slab_faces_touch_and_clip_across_negative_chunks() {
         }
     }
     source.load(&project);
-    assert_eq!(source.atlas.models.len(), 43);
+    assert_eq!(source.atlas.models.len(), 49);
     source.volume.put(a, stair.unwrap());
     source.volume.put(b, bottom);
     assert!(source.inspect(a, &[]).contains("oak_planks · pack n°1"));
@@ -460,6 +495,9 @@ fn slab_faces_touch_and_clip_across_negative_chunks() {
             .all(|v| v.position[2] <= 0.5 && v.position[1] >= 0.5)
     );
     panel_faces_and_support(&project, &region.0, &cancel);
+    fence_faces_and_picking(&project, &region.0, &cancel);
+    wall_and_pane_seams(&project, &region.0, &cancel);
+    detail_seams(&project, &region.0, &cancel);
 }
 
 fn panel_faces_and_support(project: &Project, region: &std::path::Path, cancel: &AtomicBool) {
@@ -510,8 +548,15 @@ fn panel_faces_and_support(project: &Project, region: &std::path::Path, cancel: 
     let up_trap = state(trap, "west", "top", "true", "", true);
     let wet_trap = state(trap, "west", "top", "true", "", false);
     source.load(project);
-    assert_eq!(source.atlas.models.len(), 48);
-    assert!(source.atlas.models.values().all(|model| model.panel));
+    assert_eq!(source.atlas.models.len(), 52);
+    assert!(
+        source
+            .atlas
+            .models
+            .iter()
+            .filter(|(k, _)| !k.contains("_slab/"))
+            .all(|(_, model)| model.panel)
+    );
     assert!(source.palette.model_keys[wet_trap as usize].is_none());
     let a = [-1, 0, 0];
     let b = [0, 0, 0];
@@ -577,4 +622,491 @@ fn panel_faces_and_support(project: &Project, region: &std::path::Path, cancel: 
     assert!(hit.corners.iter().all(|p| p[1] == 1. && p[0] >= 13. / 16.));
     source.volume.put(b, wet_trap);
     assert!(source.inspect(b, &[]).contains("trappe simplifiée"));
+}
+
+fn fence_faces_and_picking(project: &Project, region: &Path, cancel: &AtomicBool) {
+    let mut source = read(
+        region,
+        [-1, 0, 0, 0],
+        Some([-1, 0, 0, 0]),
+        Some([0, 0]),
+        [0; 3],
+        &MaterialColors::default(),
+        cancel,
+    )
+    .unwrap();
+    let ids = (0..16)
+        .map(|mask| {
+            let props = ["north", "east", "south", "west"]
+                .into_iter()
+                .enumerate()
+                .map(|(i, d)| (d.to_owned(), (mask & (8 >> i) != 0).to_string()))
+                .collect::<Vec<_>>();
+            source
+                .palette
+                .state("minecraft:oak_fence", None, &props)
+                .unwrap()
+        })
+        .collect::<Vec<_>>();
+    source.load(project);
+    assert_eq!(source.atlas.models.len(), 24);
+    let a = [-1, 0, 0];
+    let b = [0, 0, 0];
+    source.volume.put(a, ids[4]);
+    source.volume.put(b, ids[1]);
+    let mesh = source.mesh(&[], cancel).unwrap();
+    // Two 16-face states, minus the two hidden rail caps on each side.
+    assert_eq!(mesh.vertices.len(), 28 * 4);
+    assert!(source.inspect(a, &[]).contains("oak_fence_side"));
+    for ortho in [false, true] {
+        let pick = |y| {
+            source.pick(
+                crate::stage::View {
+                    eye: [-0.125, y, -1.],
+                    ortho,
+                    ..Default::default()
+                },
+                eframe::egui::Vec2::ZERO,
+                &[],
+            )
+        };
+        assert!(pick(0.65).is_none());
+        assert_eq!(pick(0.8).unwrap().cell, a);
+        assert_eq!(pick(0.45).unwrap().cell, a);
+    }
+    source.volume.put(b, ids[0]);
+    assert_eq!(source.mesh(&[], cancel).unwrap().vertices.len(), 22 * 4);
+}
+
+fn wall_and_pane_seams(project: &Project, region: &Path, cancel: &AtomicBool) {
+    let mut source = read(
+        region,
+        [-1, 0, 0, 0],
+        Some([-1, 0, 0, 0]),
+        Some([0, 0]),
+        [0; 3],
+        &MaterialColors::default(),
+        cancel,
+    )
+    .unwrap();
+    let mut wall = |height: &str, post: bool| {
+        let props = [
+            ("north", "none"),
+            ("south", "none"),
+            ("west", height),
+            ("east", height),
+            ("up", if post { "true" } else { "false" }),
+            ("waterlogged", "false"),
+        ]
+        .map(|(name, value)| (name.to_owned(), value.to_owned()));
+        source
+            .palette
+            .state("minecraft:cobblestone_wall", None, &props)
+            .unwrap()
+    };
+    let low = wall("low", false);
+    let tall = wall("tall", false);
+    let post = wall("low", true);
+    let mut connected = |name: &str| {
+        (0..16)
+            .map(|mask| {
+                let props = ["north", "east", "south", "west"]
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, d)| (d.to_owned(), (mask & (8 >> i) != 0).to_string()))
+                    .collect::<Vec<_>>();
+                source.palette.state(name, None, &props).unwrap()
+            })
+            .collect::<Vec<_>>()
+    };
+    let panes = connected("minecraft:glass_pane");
+    let stained = connected("minecraft:red_stained_glass_pane");
+    let bars = connected("minecraft:iron_bars");
+    for block in ["tall_grass", "large_fern", "lava"] {
+        source
+            .palette
+            .index(&format!("minecraft:{block}"), None)
+            .unwrap();
+    }
+    source.load(project);
+    assert_eq!(source.atlas.models.len(), 59);
+    for tile in [
+        "block/tall_grass_bottom",
+        "block/large_fern_bottom",
+        "block/lava_still",
+    ] {
+        assert!(source.atlas.images.contains_key(tile), "{tile}");
+    }
+    let a = [-1, 0, 0];
+    let b = [0, 0, 0];
+    source.volume.put(a, low);
+    source.volume.put(b, low);
+    let mesh = source.mesh(&[], cancel).unwrap();
+    assert_eq!(mesh.vertices.len(), 18 * 4);
+    assert_eq!(mesh.max[1], 14. / 16.);
+    let pick = |source: &Source, x: f64| {
+        source.pick(
+            crate::stage::View {
+                eye: [x, 0.95, -1.],
+                ..Default::default()
+            },
+            eframe::egui::Vec2::ZERO,
+            &[],
+        )
+    };
+    assert!(pick(&source, -0.5).is_none());
+    source.volume.put(a, post);
+    assert_eq!(pick(&source, -0.5).unwrap().cell, a);
+    assert!(pick(&source, -0.1).is_none());
+    source.volume.put(a, tall);
+    assert_eq!(pick(&source, -0.1).unwrap().cell, a);
+    source.volume.put(a, panes[5]);
+    source.volume.put(b, panes[5]);
+    let mesh = source.mesh(&[], cancel).unwrap();
+    assert_eq!(mesh.vertices.len(), 26 * 4);
+    assert_eq!((mesh.min[2], mesh.max[2]), (7. / 16., 9. / 16.));
+    assert!(source.inspect(a, &[]).contains("block/glass_pane_top"));
+    assert!(
+        pick(&source, -0.25)
+            .unwrap()
+            .corners
+            .iter()
+            .all(|p| p[2] == 7. / 16.)
+    );
+    source.volume.put(a, stained[5]);
+    assert_eq!(source.mesh(&[], cancel).unwrap().vertices.len(), 28 * 4);
+    source.volume.put(b, stained[5]);
+    let mesh = source.mesh(&[], cancel).unwrap();
+    assert_eq!(mesh.vertices.len(), 26 * 4);
+    assert!(
+        mesh.vertices
+            .iter()
+            .all(|v| v.color[3] == slabs::STAINED_PANE)
+    );
+    assert!(source.inspect(a, &[]).contains("transparence tramée"));
+    assert_eq!(pick(&source, -0.25).unwrap().cell, a);
+    source.volume.put(a, bars[5]);
+    source.volume.put(b, bars[5]);
+    let mesh = source.mesh(&[], cancel).unwrap();
+    assert_eq!(mesh.vertices.len(), 38 * 4);
+    assert!(mesh.vertices.iter().all(|v| v.color[3] == 255));
+    assert!(source.inspect(a, &[]).contains("Barreaux de fer"));
+    assert!(
+        pick(&source, -0.25)
+            .unwrap()
+            .corners
+            .iter()
+            .all(|p| p[2] == 0.5)
+    );
+}
+
+fn detail_seams(project: &Project, region: &Path, cancel: &AtomicBool) {
+    let mut source = read(
+        region,
+        [-1, 0, 0, 0],
+        Some([-1, 0, 0, 0]),
+        Some([0, 0]),
+        [0; 3],
+        &MaterialColors::default(),
+        cancel,
+    )
+    .unwrap();
+    let mut gates = Vec::new();
+    for kind in ["oak", "bamboo"] {
+        for facing in ["north", "east", "south", "west"] {
+            for wall in ["false", "true"] {
+                for open in ["false", "true"] {
+                    let props = [
+                        ("facing", facing),
+                        ("open", open),
+                        ("in_wall", wall),
+                        ("powered", "false"),
+                    ]
+                    .map(|(k, v)| (k.into(), v.into()));
+                    gates.push(
+                        source
+                            .palette
+                            .state(&format!("minecraft:{kind}_fence_gate"), None, &props)
+                            .unwrap(),
+                    );
+                }
+            }
+        }
+    }
+    let [young, mature] = ["0", "7"].map(|v| {
+        source
+            .palette
+            .state("minecraft:wheat", None, &[("age".into(), v.into())])
+            .unwrap()
+    });
+    let [lit, dark] = ["true", "false"].map(|v| {
+        source
+            .palette
+            .state("minecraft:redstone_lamp", None, &[("lit".into(), v.into())])
+            .unwrap()
+    });
+    let torch = source.palette.index("minecraft:torch", None).unwrap();
+    let stair = source
+        .palette
+        .state(
+            "minecraft:oak_stairs",
+            None,
+            &[
+                ("half", "bottom"),
+                ("shape", "straight"),
+                ("facing", "east"),
+                ("waterlogged", "true"),
+            ]
+            .map(|(k, v)| (k.into(), v.into())),
+        )
+        .unwrap();
+    source.load(project);
+    assert_eq!(source.atlas.models.len(), 44);
+    let [a, b] = [[-1, 0, 0], [0, 0, 0]];
+    let aim = |x| crate::stage::View {
+        eye: [x, 0.5, -1.],
+        ..Default::default()
+    };
+    source.volume.put(a, gates[0]);
+    source.volume.put(b, gates[1]);
+    assert!(
+        source
+            .pick(aim(-0.49), eframe::egui::Vec2::ZERO, &[])
+            .is_some()
+    );
+    assert!(
+        source
+            .pick(aim(0.51), eframe::egui::Vec2::ZERO, &[])
+            .is_none()
+    );
+    source.volume.put(a, young);
+    source.volume.put(b, mature);
+    assert_eq!(source.mesh(&[], cancel).unwrap().vertices.len(), 16 * 4);
+    assert!(source.inspect(b, &[]).contains("wheat_stage7"));
+    source.volume.put(a, lit);
+    source.volume.put(b, dark);
+    let mesh = source.mesh(&[], cancel).unwrap();
+    assert!(mesh.vertices.iter().any(|v| v.color[3] == slabs::LIT_LAMP));
+    assert!(mesh.vertices.iter().any(|v| v.color[3] == 255));
+    source.volume.put(a, torch);
+    source.volume.put(b, stair);
+    let mesh = source.mesh(&[], cancel).unwrap();
+    assert!(mesh.vertices.iter().any(|v| v.color[3] == slabs::LIT_TORCH));
+    assert!(
+        mesh.vertices
+            .iter()
+            .any(|v| v.color[3] == 193 && v.position[1] == 8. / 9.)
+    );
+}
+
+#[test]
+fn fluid_z_seam_distinguishes_a_missing_chunk_from_air() {
+    let region = RegionPair::new();
+    let cancel = AtomicBool::new(false);
+    let load = || {
+        read(
+            &region.0,
+            [0, -1, 0, 0],
+            Some([0, -1, 0, 0]),
+            Some([0, 0]),
+            [0; 3],
+            &MaterialColors::default(),
+            &cancel,
+        )
+        .unwrap()
+    };
+    let missing = load();
+    assert!(
+        missing
+            .inspect([0, 0, -1], &[])
+            .contains("Chunk Java absent")
+    );
+    let path = region.0.join("r.0.-1.mca");
+    fs::write(&path, region_at(0, -1)).unwrap();
+    let mut source = load();
+    fs::remove_file(path).unwrap();
+    assert_eq!(source.data_versions(), "3953");
+    let id = source
+        .palette
+        .state("minecraft:water", None, &[("level".into(), "0".into())])
+        .unwrap();
+    for z in [-1, 0] {
+        source.volume.put([0, 0, z], id);
+    }
+    let seam = |mesh: &Mesh| {
+        mesh.vertices
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|face| face.iter().all(|v| v.position[2] == 0.))
+            .count()
+    };
+    assert_eq!(seam(&source.mesh(&[], &cancel).unwrap()), 0);
+    assert_eq!(seam(&source.mesh(&[([0, 0, -1], 0)], &cancel).unwrap()), 1);
+}
+
+#[test]
+fn fluid_strips_share_the_signed_seam_and_pick_the_actual_waterline() {
+    let region = RegionPair::new();
+    let cancel = AtomicBool::new(false);
+    let mut source = read(
+        &region.0,
+        [-1, 0, 0, 0],
+        Some([-1, 0, 0, 0]),
+        Some([0, 0]),
+        [0; 3],
+        &MaterialColors::default(),
+        &cancel,
+    )
+    .unwrap();
+    let [a, b] = [[-1, 0, 0], [0, 0, 0]];
+    for (p, level) in [(a, "1"), (b, "7")] {
+        let id = source
+            .palette
+            .state("minecraft:water", None, &[("level".into(), level.into())])
+            .unwrap();
+        source.volume.put(p, id);
+    }
+    let mesh = source.mesh(&[], &cancel).unwrap();
+    let seam = mesh
+        .vertices
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|f| f.iter().all(|v| v.position[0] == 0.))
+        .collect::<Vec<_>>();
+    assert_eq!(seam.len(), 1);
+    assert!(
+        seam[0]
+            .iter()
+            .all(|v| [1. / 9., 7. / 9.].contains(&v.position[1]))
+    );
+    let aim = |x| crate::stage::View {
+        eye: [x, 0.5, -1.],
+        ..Default::default()
+    };
+    assert_eq!(
+        source
+            .pick(aim(-0.5), eframe::egui::Vec2::ZERO, &[])
+            .unwrap()
+            .cell,
+        a
+    );
+    assert!(
+        source
+            .pick(aim(0.5), eframe::egui::Vec2::ZERO, &[])
+            .is_none()
+    );
+    let edited = source.mesh(&[(a, 0)], &cancel).unwrap();
+    assert_eq!(edited.max[1], 1. / 9.);
+    assert_eq!(source.mesh(&[], &cancel).unwrap().max[1], 7. / 9.);
+}
+
+#[test]
+#[ignore = "GX_CAST_DEMO must be a disposable Vallée project with a closed source and Java 26.3 assets"]
+fn valley_river_door_and_east_extension_retain_the_source() {
+    use crate::stage::{View, performance::tests::project};
+    let (project, frame) = project();
+    let region = project.region(&frame.dimension).unwrap();
+    let origin = frame
+        .preset
+        .filters
+        .as_ref()
+        .and_then(|f| f.origin)
+        .unwrap();
+    let cancel = AtomicBool::new(false);
+    let load = |bounds| {
+        let mut source = read(
+            region,
+            bounds,
+            None,
+            None,
+            origin,
+            &MaterialColors::default(),
+            &cancel,
+        )
+        .unwrap();
+        source.load(&project);
+        source
+    };
+    let a = [2958, 120, -983];
+    let b = [2958, 121, -983];
+    let mut changes = std::collections::BTreeMap::new();
+    for x in 2948..2969 {
+        for z in -989..=-987 {
+            changes.insert([x, 119, z], 11);
+            for y in 120..=122 {
+                changes.insert([x, y, z], 0);
+            }
+        }
+    }
+    for z in -985..=-982 {
+        for y in 120..=122 {
+            changes.insert([2958, y, z], 0);
+        }
+    }
+    changes.insert(a, 14);
+    changes.insert(b, 15);
+    changes.insert([2957, 120, -983], 16);
+    changes.insert([2957, 121, -983], 17);
+    let edits = changes.into_iter().collect::<Vec<_>>();
+    let observe = |source: &Source| {
+        assert_eq!(source.volume.missing, 0);
+        for id in 9..=18 {
+            assert!(
+                source.material_ready(id),
+                "Missing brush state {id}, {} models",
+                source.atlas.models.len()
+            );
+        }
+        assert!(source.inspect(a, &edits).contains("open=true"));
+        let view = View {
+            eye: [2958.5, 120.6, -984.5],
+            ..View::default()
+        };
+        let aim = eframe::egui::Vec2::ZERO;
+        assert!(source.pick(view, aim, &edits).is_none_or(|h| h.cell != a));
+        let closed = edits
+            .iter()
+            .map(|&(p, i)| {
+                (
+                    p,
+                    match i {
+                        14 => 12,
+                        15 => 13,
+                        _ => i,
+                    },
+                )
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(source.pick(view, aim, &closed).unwrap().cell, a);
+        let mesh = source.mesh(&edits, &cancel).unwrap();
+        let water = mesh
+            .vertices
+            .iter()
+            .filter(|v| {
+                v.color[3] == 193
+                    && v.position[0] >= 2948. - origin[0] as f32
+                    && v.position[0] <= 2969. - origin[0] as f32
+                    && v.position[2] >= -989. - origin[2] as f32
+                    && v.position[2] <= -986. - origin[2] as f32
+            })
+            .count();
+        assert!(water > 0);
+        assert!(mesh.vertices.iter().any(|v| v.color[3] == slabs::LIT_LAMP));
+        println!(
+            "Vallée {:?} · {} faces · {water} vertices at the bank · DataVersion {}",
+            source.crop.chunks,
+            mesh.vertices.len() / 4,
+            source.data_versions()
+        );
+        edits
+            .iter()
+            .map(|(p, _)| source.original_cell(*p).unwrap().0)
+            .collect::<Vec<_>>()
+    };
+    let first = observe(&load(frame.bounds()));
+    let mut extended = frame.bounds();
+    extended[2] += 1;
+    assert_eq!(first, observe(&load(extended)));
 }

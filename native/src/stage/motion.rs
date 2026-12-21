@@ -112,7 +112,7 @@ pub fn navigate(response: &Response, view: &mut View, orbit: &mut f32, speed: f3
         shift(view, right, -k * m.x);
         shift(view, up, k * m.y)
     }
-    let keys = !ctx.egui_wants_keyboard_input();
+    let keys = !ctx.egui_wants_keyboard_input() && !crate::studio::theme::settings_open(ctx);
     ctx.input(|i| {
         let wheel = i.smooth_scroll_delta.y;
         if wheel.abs() > 0.01 {

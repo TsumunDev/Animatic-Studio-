@@ -7,7 +7,14 @@ $ErrorActionPreference = 'Stop'
 Push-Location -LiteralPath $PSScriptRoot
 try {
     $releases = Join-Path $PSScriptRoot 'releases'
-    $dest = Join-Path $releases '1.5.1-plateau'
+    $release = '2.0.0-beta-repetition'
+    $dest = Join-Path $releases $release
+    $launcher = Join-Path $PSScriptRoot 'Geonexis Studio.exe'
+    $backup = Join-Path $PSScriptRoot 'target'
+    if ((Test-Path -LiteralPath $launcher) -and
+        ((Get-Item -LiteralPath $launcher -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'Refusing to replace a launcher link.'
+    }
     if (Test-Path -LiteralPath $dest) {
         throw "Already installed: $dest. Build in a fresh checkout to keep this installation intact."
     }
@@ -33,6 +40,20 @@ try {
         'entity_models.py','entity_materials.py','entity_armor.py','entity_motion.py','block_motion.py','usd_shot.py','export_usd.py') {
         Copy-Item -LiteralPath "$PSScriptRoot/studio/$file" -Destination "$stage/studio/$file"
     }
+    $exchange = Join-Path $stage 'studio/exchange'
+    [IO.Directory]::CreateDirectory($exchange) | Out-Null
+    foreach ($file in 'check_review.py','check_sound.py','check_plate.py','exchange.py') {
+        Copy-Item -LiteralPath "$PSScriptRoot/benchmarks/$file" -Destination $exchange
+    }
+    $previous = $env:GX_RELEASE
+    try {
+        $env:GX_RELEASE = $release
+        $candidate = Join-Path $stage 'launcher.exe'
+        & rustc --edition 2024 -D warnings -O native/launcher.rs -o $candidate
+        if ($LASTEXITCODE -ne 0) { throw 'Launcher compilation failed.' }
+    } finally {
+        $env:GX_RELEASE = $previous
+    }
     # A freshly copied executable can be briefly locked by Windows.
     for ($attempt=0; ; $attempt++) {
         try {
@@ -43,7 +64,17 @@ try {
             Start-Sleep -Milliseconds 500
         }
     }
-    Write-Output "Ready: $dest\bin\geonexis-native.exe"
+    $candidate = Join-Path $dest 'launcher.exe'
+    $probe = Start-Process -FilePath "$dest\bin\geonexis-native.exe" -ArgumentList '--help' -WindowStyle Hidden -PassThru -Wait
+    if ($probe.ExitCode -ne 0) { throw 'The packaged Studio failed its startup check.' }
+    if (Test-Path -LiteralPath $launcher) {
+        [IO.Directory]::CreateDirectory($backup) | Out-Null
+        $old = Join-Path $backup ('launcher-' + [Guid]::NewGuid().ToString('N') + '.exe')
+        [IO.File]::Replace($candidate, $launcher, $old)
+    } else {
+        [IO.File]::Move($candidate, $launcher)
+    }
+    Write-Output "Ready: $launcher"
 } finally {
     Pop-Location
 }

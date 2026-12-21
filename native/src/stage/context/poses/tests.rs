@@ -134,17 +134,21 @@ fn pose_inbox_bounds_and_deduplicates_without_touching_project_state() {
     fs::create_dir(&dir).unwrap();
     let root = canonical(&dir).unwrap();
     let (live, mut r) = sample();
-    let offer = queue(&root, None, &live, r.share_id, json!(r)).unwrap();
     assert_eq!(
-        queue(&root, None, &live, r.share_id, json!(r)).unwrap(),
-        offer
+        queue(&root, None, &live, r.share_id, json!(r)).unwrap_err(),
+        "Partage périmé."
     );
+    assert!(load::<Offer>(&root).unwrap().is_empty());
+    let insert = |request: Request| {
+        let proposal = prepare(&live, request.share_id, None, request)?;
+        update::<Offer>(&root, |offers| enqueue(offers, proposal))
+    };
+    insert(r.clone()).unwrap();
+    insert(r.clone()).unwrap();
+    assert_eq!(load::<Offer>(&root).unwrap().len(), 1);
     for n in 1..=4 {
         r.pose.as_mut().unwrap().yaw += 1.;
-        assert_eq!(
-            queue(&root, None, &live, r.share_id, json!(r)).is_ok(),
-            n < 4
-        );
+        assert_eq!(insert(r.clone()).is_ok(), n < 4);
     }
     assert_eq!(load::<Offer>(&root).unwrap().len(), 4);
     assert_eq!(fs::read_dir(&root).unwrap().count(), 2);

@@ -363,6 +363,7 @@ impl Studio {
             args.python.clone(),
             args.pipeline.clone(),
         );
+        studio::theme::tool_status(&cc.egui_ctx, tools.as_ref().ok());
         let notice = match &tools {
             Ok(_) => Notice::new("Choisis un dossier de monde Java ou un dossier region."),
             Err(e) => Notice::error(format!("{e} · Indique le moteur dans le menu Outils.")),
@@ -495,6 +496,7 @@ impl Studio {
     }
 }
 
+const STUDIO_VERSION: &str = "2.0.0-beta";
 fn display_name(path: &Path) -> String {
     path.file_name()
         .unwrap_or(path.as_os_str())
@@ -596,7 +598,7 @@ fn main() -> eframe::Result<()> {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1420.0, 850.0])
             .with_min_inner_size([820.0, 550.0])
-            .with_title("Geonexis Studio   /   1.5.1   /   Plateau"),
+            .with_title("Geonexis Studio   /   2.0.0-beta   /   Répétition générale"),
         ..Default::default()
     };
     eframe::run_native(

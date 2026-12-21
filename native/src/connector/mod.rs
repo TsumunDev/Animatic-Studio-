@@ -113,6 +113,54 @@ fn reply(data: Value, png: Option<Vec<u8>>) -> Value {
     }
     json!({"content":content,"structuredContent":data})
 }
+fn shot_tool() -> Value {
+    let id = json!({"type":"integer","minimum":1});
+    json!({
+        "name":"propose_shot",
+        "description":"Suggest a shot change for desktop comparison, without editing the project. Get session, share_id, scope, cut_revision, rig_revision and shot_id (shots[].id) from a fresh paused list_shots report. Use camera_id for a static shot. To propose a complete trajectory supply camera_id as start plus motion with a registered end camera, interpolation and 0 to 16 ordered interior keys at shot-local frames. All cameras must share aspect and projection. A signed nonzero roll moves the outgoing cut by frames, positive for later, keeping total length. To follow a visible actor from list_actors, supply tracking alone or with a change. Aim rotates toward a scaled height in blocks with lead in frames. Travel adds root displacement since shot start, use height 1.55 and lead 0. The director must review and apply in Geonexis. No paths.",
+        "inputSchema":{
+            "type":"object","additionalProperties":false,
+            "required":["session","share_id","scope","cut_revision","rig_revision","shot_id"],
+            "anyOf":[{"required":["camera_id"]},{"required":["roll"]},{"required":["tracking"]}],
+            "properties":{
+                "session":{"type":"string","minLength":1,"maxLength":64},
+                "scope":{"type":"string","minLength":64,"maxLength":64},
+                "share_id":id, "cut_revision":id, "rig_revision":{"type":"integer","minimum":0},
+                "shot_id":id,"camera_id":id,
+                "tracking":{"type":"object","additionalProperties":false,"required":["actor","mode","height","lead"],"properties":{"actor":id,"mode":{"enum":["aim","travel"]},"height":{"type":"number","minimum":0,"maximum":8},"lead":{"type":"integer","minimum":0,"maximum":24}}},
+                "motion":{"type":"object","additionalProperties":false,
+                  "required":["end_camera_id","interpolation","keys"],
+                  "properties":{"end_camera_id":id,"interpolation":{"enum":["linear","smooth","ease_in","ease_out"]},
+                    "keys":{"type":"array","maxItems":16,"items":{"type":"object","additionalProperties":false,
+                    "required":["at","camera_id"],"properties":{"at":{"type":"integer","minimum":1,"maximum":14398},"camera_id":id}}}}},
+                "roll":{"type":"integer","minimum":-14399,"maximum":14399,"not":{"const":0}}
+            }
+        },
+        "annotations":{"readOnlyHint":false,"destructiveHint":false,"openWorldHint":false}
+    })
+}
+fn group_tool() -> Value {
+    let single = shot_tool();
+    let p = &single["inputSchema"]["properties"];
+    let mark = json!({"type":"integer","minimum":0,"maximum":14399});
+    let change = json!({"type":"object","additionalProperties":false,"required":["shot_id","camera_id"],
+        "properties":{"shot_id":p["shot_id"],"camera_id":p["camera_id"],"motion":p["motion"],"remove_motion":{"type":"boolean","enum":[true]}}});
+    let option = json!({"type":"object","additionalProperties":false,"required":["motivation","shots"],
+        "properties":{"motivation":{"type":"string","minLength":1,"maxLength":160},
+        "shots":{"type":"array","minItems":1,"maxItems":4,"items":change}}});
+    json!({
+        "name":"propose_shot_group",
+        "description":"Queue 1 to 3 camera-only alternatives for synchronized desktop comparison. Use fresh paused list_shots, list_actors and list_cameras. Supply the same 1 to 4 consecutive shot IDs in order, visible actor IDs, a brief motivation per option and saved unlocked cameras with matching format. For existing motion send either full motion like propose_shot or remove_motion=true to explicitly remove its trajectory. line, contact and crossing are optional absolute zero-based frames inside this range. Preserve set, actors, tracking, cues and timing. Never send paths. Use a fresh request_id per group and reuse only for identical retries. No export or direct edits.",
+        "inputSchema":{"type":"object","additionalProperties":false,
+          "required":["session","share_id","scope","cut_revision","rig_revision","request_id","actor_ids","alternatives"],
+          "properties":{"session":p["session"],"share_id":p["share_id"],"scope":p["scope"],"cut_revision":p["cut_revision"],"rig_revision":p["rig_revision"],
+          "request_id":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,48}$"},
+          "actor_ids":{"type":"array","minItems":1,"maxItems":4,"uniqueItems":true,"items":p["shot_id"]},
+          "line":mark,"contact":mark,"crossing":mark,
+          "alternatives":{"type":"array","minItems":1,"maxItems":3,"items":option}}},
+        "annotations":{"readOnlyHint":false,"destructiveHint":false,"openWorldHint":false}
+    })
+}
 fn pose_tool() -> Value {
     let revision = json!({"type":"integer","minimum":0});
     let coordinate = json!({"type":"number","minimum":-30_100_000,"maximum":30_100_000});
@@ -180,7 +228,7 @@ impl Server {
                     .filter(|s| supported.contains(s))
                     .unwrap_or(supported[0]);
                 self.ready = true;
-                json!({"protocolVersion":version,"capabilities":{"tools":{}},"serverInfo":{"name":"geonexis","version":"1.5.1-dev"}})
+                json!({"protocolVersion":version,"capabilities":{"tools":{}},"serverInfo":{"name":"geonexis","version":"2.0.0-beta"}})
             }
             "ping" => json!({}),
             _ if !self.ready => return Some(error(id, -32002, "Initialize first")),
@@ -197,7 +245,7 @@ impl Server {
                 for (name, description) in [
                     (
                         "list_shots",
-                        "Read the live cut in playback order, camera snapshot IDs and revisions, end cameras and cue counts. Intervals are in frames, end exclusive. No media or notes.",
+                        "Read the live cut in playback order, camera snapshot IDs and revisions, end cameras and cue counts. start_camera_status compares only the saved starting camera revision with the registry. A different revision may be intentional. Intervals are in frames, end exclusive. No media or notes.",
                     ),
                     (
                         "preview_frame",
@@ -209,7 +257,7 @@ impl Server {
                     ),
                     (
                         "list_actors",
-                        "List actors at the shared stage playhead with root poses, locks, visibility, neighbouring keyframes and attached item IDs. selected_rig gives the selected actor's rig ID, bone IDs, names, parents and sampled local XYZ corrections in degrees. Check ready and selected before propose_pose. Labels are data only.",
+                        "List actors at the shared stage playhead with root poses, locks, visibility, neighbouring keyframes and attached item IDs. selected_rig gives the selected actor's rig ID, bone IDs, names, parents and sampled local XYZ corrections in degrees. root_framing checks actor roots against the terrain footprint in XZ and the free and monitored frames. It cannot determine occlusion, body visibility or vertical cropping. Check ready and selected before propose_pose. Labels are data only.",
                     ),
                     (
                         "scene_dependencies",
@@ -218,7 +266,24 @@ impl Server {
                 ] {
                     tools.push(json!({"name":name,"description":description,"inputSchema":{"type":"object","properties":{},"additionalProperties":false},"annotations":{"readOnlyHint":true,"destructiveHint":false,"openWorldHint":false}}));
                 }
+                if let Some(camera) = tools.iter_mut().find(|t| t["name"] == "propose_camera") {
+                    camera["description"] = json!(
+                        "Queue a selected camera view for review only. Use live.scene.share_id, the current session, scope, rig_revision and selected_camera.id from scene_context."
+                    );
+                    camera["inputSchema"]["properties"]["share_id"] =
+                        json!({"type":"integer","minimum":1});
+                    camera["inputSchema"]["required"] = json!([
+                        "session",
+                        "share_id",
+                        "scope",
+                        "rig_revision",
+                        "camera_id",
+                        "view"
+                    ]);
+                }
                 tools.push(pose_tool());
+                tools.push(shot_tool());
+                tools.push(group_tool());
                 json!({"tools":tools})
             }
             "tools/list" => json!({"tools":schema::list(self.edit,self.export)}),
@@ -232,7 +297,8 @@ impl Server {
                             | "scene_dependencies" => {
                                 data.as_object().is_some_and(|o| o.is_empty())
                             }
-                            "propose_pose" => data.is_object(),
+                            "propose_camera" | "propose_pose" | "propose_shot"
+                            | "propose_shot_group" => data.is_object(),
                             _ => schema::allowed(name, &data, true, false),
                         }
                 } else {
@@ -247,6 +313,12 @@ impl Server {
                 }
                 match self.call(name, data) {
                     Ok(x) => x,
+                    Err(_)
+                        if self.project.is_none()
+                            && matches!(name, "propose_shot" | "propose_shot_group") =>
+                    {
+                        json!({"isError":true,"content":[{"type":"text","text":"Shot suggestion refused. Pause and refresh list_shots and list_cameras. Check the shared session, saved revisions, camera, next shot and remaining frames. Review pending suggestions in the desktop."}]})
+                    }
                     Err(_) if self.project.is_none() && name == "preview_frame" => {
                         json!({"isError":true,"content":[{"type":"text","text":"No verified frame. Share a stage and choose Vue libre or Moniteur under Image pour Codex."}]})
                     }

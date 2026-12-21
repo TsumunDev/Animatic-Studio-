@@ -9,22 +9,27 @@ use std::{
         mpsc::{self, Receiver, SyncSender},
     },
     thread,
+    time::{Duration, Instant},
 };
+
+pub(super) mod mix;
 
 const MAX_WAV_BYTES: usize = 640 * 1024;
 const MAX_SECONDS: usize = 3;
+pub(super) const TAIL_FRAMES: u32 = MAX_SECONDS as u32 * super::FPS;
 const QUEUE_SIZE: usize = 8;
 
-// The pipe carries only canonical PCM WAV data. Zero stops the current cue.
+// The pipe carries only canonical PCM WAV data. Zero stops the current mix.
 const PLAYER_SCRIPT: &str = r#"
 $ErrorActionPreference = 'Stop'
 $reader = [IO.BinaryReader]::new([Console]::OpenStandardInput())
+$reply = [Console]::OpenStandardOutput()
 $player = [System.Media.SoundPlayer]::new()
 $stream = $null
 try {
     while ($true) {
         try { $length = $reader.ReadInt32() } catch [IO.EndOfStreamException] { break }
-        if ($length -lt 0 -or $length -gt 655360) { break }
+        if ($length -lt 0 -or $length -gt 23040044) { break }
         $player.Stop()
         $player.Stream = $null
         if ($null -ne $stream) { $stream.Dispose(); $stream = $null }
@@ -33,7 +38,16 @@ try {
         if ($bytes.Length -ne $length) { break }
         $stream = [IO.MemoryStream]::new($bytes, $false)
         $player.Stream = $stream
-        $player.Play()
+        $player.Load()
+        $reply.WriteByte(1)
+        $reply.Flush()
+        $mode = $reader.ReadByte()
+        if ($mode -eq 0) { continue }
+        if ($mode -eq 1) { $player.Play() }
+        elseif ($mode -eq 2) { $player.PlayLooping() }
+        else { break }
+        $reply.WriteByte(2)
+        $reply.Flush()
     }
 } finally {
     $player.Stop()
@@ -46,10 +60,14 @@ try {
 #[derive(Default)]
 pub(super) struct Audio {
     worker: Option<Worker>,
+    muted: Option<[bool; 3]>,
+    waiting: Option<(Instant, PlaybackReply)>,
 }
 
+type PlaybackReply = Receiver<Result<Instant, String>>;
+
 impl Audio {
-    pub(super) fn prepare(&mut self) -> Result<(), String> {
+    fn prepare(&mut self) -> Result<(), String> {
         if self.worker.is_none() {
             self.worker = Some(Worker::start(powershell()?)?);
         }
@@ -60,27 +78,56 @@ impl Audio {
         self.worker.as_ref().and_then(Worker::error)
     }
 
-    pub(super) fn trigger(&mut self, project: &Path, track: u8, file: &str) -> Result<(), String> {
-        if track > 2 || (!file.is_empty() && !valid_name(file)) {
-            return Err("Repère sonore invalide.".into());
+    pub(super) fn changed(&self, muted: [bool; 3]) -> bool {
+        self.muted.is_some_and(|previous| previous != muted)
+    }
+
+    pub(super) fn start(&mut self, preview: mix::Preview, muted: [bool; 3]) -> Result<(), String> {
+        self.muted = Some(muted);
+        if preview.score.cues.is_empty() {
+            return Ok(());
         }
         self.prepare()?;
         let worker = self.worker.as_ref().ok_or_else(unavailable)?;
+        let (reply, result) = mpsc::sync_channel(1);
         worker
             .send
-            .try_send(Message::Play(Cue {
-                project: project.to_path_buf(),
-                track,
-                file: file.into(),
+            .try_send(Message::Play(Request {
+                preview,
+                reply,
                 generation: worker.generation.load(Ordering::Acquire),
             }))
             .map_err(|error| match error {
-                mpsc::TrySendError::Full(_) => "Trop de repères sonores rapprochés.".into(),
+                mpsc::TrySendError::Full(_) => "Trop de demandes d’écoute rapprochées.".to_owned(),
                 mpsc::TrySendError::Disconnected(_) => worker.error().unwrap_or_else(unavailable),
-            })
+            })?;
+        self.waiting = Some((Instant::now(), result));
+        Ok(())
+    }
+
+    pub(super) fn poll(&mut self) -> Option<Result<Instant, String>> {
+        let (since, result) = self.waiting.as_ref()?;
+        let outcome = match result.try_recv() {
+            Ok(outcome) => outcome,
+            Err(mpsc::TryRecvError::Disconnected) => Err(unavailable()),
+            Err(mpsc::TryRecvError::Empty) if since.elapsed() < Duration::from_secs(10) => {
+                return None;
+            }
+            Err(_) => {
+                self.worker = None;
+                Err("Le lecteur n’a pas répondu en 10 s.".into())
+            }
+        };
+        self.waiting = None;
+        Some(outcome)
+    }
+
+    pub(super) fn pending(&self) -> bool {
+        self.waiting.is_some()
     }
 
     pub(super) fn stop(&mut self) {
+        self.waiting = None;
         if let Some(worker) = &self.worker {
             worker.generation.fetch_add(1, Ordering::AcqRel);
             // If the queue is full, any pending message wakes the worker.
@@ -92,15 +139,14 @@ impl Audio {
     }
 }
 
-struct Cue {
-    project: PathBuf,
-    track: u8,
-    file: String,
+struct Request {
+    preview: mix::Preview,
+    reply: SyncSender<Result<Instant, String>>,
     generation: u64,
 }
 
 enum Message {
-    Play(Cue),
+    Play(Request),
     Wake,
 }
 
@@ -202,10 +248,11 @@ fn run(
             PLAYER_SCRIPT,
         ])
         .stdin(Stdio::piped())
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()?;
     let stdin = child.stdin.take();
+    let stdout = child.stdout.take();
     {
         let mut state = process.lock().map_err(|_| io::ErrorKind::Other)?;
         if state.closed {
@@ -215,6 +262,7 @@ fn run(
         state.child = Some(child);
     }
     let mut pipe = stdin.ok_or(io::ErrorKind::BrokenPipe)?;
+    let mut replies = stdout.ok_or(io::ErrorKind::BrokenPipe)?;
     let mut previous_generation = 0;
     for message in receive {
         let current = generation.load(Ordering::Acquire);
@@ -222,18 +270,39 @@ fn run(
             write_cue(&mut pipe, &[])?;
             previous_generation = current;
         }
-        if let Message::Play(cue) = message
-            && cue.generation == current
+        if let Message::Play(request) = message
+            && request.generation == current
         {
-            let wave = if cue.file.is_empty() {
-                click(cue.track)
-            } else {
-                load_clip(&cue.project, &cue.file).unwrap_or_else(|| click(cue.track))
+            let cancelled = || generation.load(Ordering::Acquire) != current;
+            let repeat = request.preview.repeat;
+            let wave = match request.preview.wave(cancelled) {
+                Ok(wave) => wave,
+                Err(error) => {
+                    let _ = request.reply.try_send(Err(error));
+                    continue;
+                }
             };
-            if generation.load(Ordering::Acquire) == current {
+            if !cancelled() {
                 write_cue(&mut pipe, &wave)?;
+                acknowledge(&mut replies, 1)?;
+                if cancelled() {
+                    pipe.write_all(&[0])?;
+                    continue;
+                }
+                pipe.write_all(&[if repeat { 2 } else { 1 }])?;
+                acknowledge(&mut replies, 2)?;
+                let _ = request.reply.try_send(Ok(Instant::now()));
             }
         }
+    }
+    Ok(())
+}
+
+fn acknowledge(replies: &mut impl Read, expected: u8) -> io::Result<()> {
+    let mut byte = [0];
+    replies.read_exact(&mut byte)?;
+    if byte[0] != expected {
+        return Err(io::ErrorKind::InvalidData.into());
     }
     Ok(())
 }
@@ -424,6 +493,23 @@ fn click(track: u8) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pause_discards_late_audio_acknowledgement_and_timeout_is_bounded() {
+        let (reply, result) = mpsc::sync_channel(1);
+        let mut audio = Audio {
+            waiting: Some((Instant::now(), result)),
+            ..Default::default()
+        };
+        assert!(audio.poll().is_none() && audio.pending());
+        audio.stop();
+        assert!(reply.try_send(Ok(Instant::now())).is_err());
+        assert!(!audio.pending());
+        let (_reply, result) = mpsc::sync_channel(1);
+        audio.waiting = Some((Instant::now() - Duration::from_secs(11), result));
+        assert!(audio.poll().unwrap().is_err());
+        assert!(!audio.pending());
+        assert!(acknowledge(&mut &[1u8][..], 2).is_err());
+    }
     #[test]
     fn scratch_audio_accepts_only_flat_wav_names() {
         assert!(valid_name("Door 01.WAV"));

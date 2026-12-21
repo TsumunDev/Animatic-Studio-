@@ -1,6 +1,6 @@
 # Geonexis native app
 
-Studio 1.5.1 uses Rust, eframe, egui and wgpu. Launch without arguments for the [project library](../docs/utilisation.md#project-library-and-3d-stage) or pass `--project DIR --stage` for an existing frame. Use `--project DIR --storyboard` or `--project DIR --animatic` to open the [sequence](../docs/utilisation.md#storyboard-and-animatic) directly. The [scene editor](../docs/utilisation.md#sets-and-actors) shares the cut, the local texture atlas, the GPU depth buffer and the camera timeline. Map navigation calls the local Rust library. Exports use the engine and Blender bridge from the same distribution. See the [Windows build instructions](../README.md) and [development handoff](../docs/HANDOFF.md).
+Studio 1.5.2 uses Rust, eframe, egui and wgpu. Launch without arguments for the [project library](../docs/utilisation.md#project-library-and-3d-stage) or pass `--project DIR --stage` for an existing frame. Use `--project DIR --storyboard` or `--project DIR --animatic` to open the [sequence](../docs/utilisation.md#storyboard-and-animatic) directly. The [scene editor](../docs/utilisation.md#sets-and-actors) shares the cut, the local texture atlas, the GPU depth buffer and the camera timeline. Map navigation calls the local Rust library. Exports use the engine and Blender bridge from the same distribution. See the [Windows build instructions](../README.md) and [development handoff](../docs/HANDOFF/README.md).
 
 ## Start the app
 

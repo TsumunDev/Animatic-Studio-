@@ -1,6 +1,19 @@
 # Geonexis documentation
 
-[Studio order](feuille-de-route-java.md#current-studio-order) · [Active sprint](SPRINT-STUDIO.md) · [Handoff](HANDOFF.md#studio-151--plateau) · [Restart prompt](RESTART-STUDIO.md)
+## Geonexis 2.0 · Current work
+
+[2.0.0-beta · Répétition générale](HANDOFF/2.0.0-beta.md) · [Run the rehearsal](utilisation.md#rehearse-the-river-sequence)
+
+[1.9.0 Découpage](HANDOFF/1.9.0.md) · [1.9.1 Continuité](HANDOFF/1.9.1.md) · [1.9.2 Production](HANDOFF/1.9.2.md) · [1.9.3 Orchestration](HANDOFF/1.9.3.md) · [1.9.4 Robustesse](HANDOFF/1.9.4.md)
+
+[1.8.2 Confort](HANDOFF/1.8.2.md) · [1.8.3 Matière](HANDOFF/1.8.3.md) · [1.8.4 Interprétation](HANDOFF/1.8.4.md) · [1.8.5 Cinématographie](HANDOFF/1.8.5.md)
+
+1. [Resume the conversation](HANDOFF/README.md) for verified behavior, boundaries and open director checks.
+2. [Use the development workflow](SPRINTS/DEVELOPMENT.md) or [discuss open creative decisions](SPRINTS/BRAINSTORM-2.0.md).
+3. [Find an axis](SPRINTS/README.md), [read the full sprint](SPRINTS/SPRINT-STUDIO.md) or [check the priority order](feuille-de-route-java.md#current-studio-order).
+4. [Reproduce the Poursuite checks](HANDOFF/1.8.0.md) or [look up earlier versions](HANDOFF/README.md#find-the-right-record).
+
+## Guides
 
 Start with the [Windows build and first export](../README.md). Open a closed copy of your Minecraft Java world and try a small textured selection before exporting a large scene.
 
@@ -16,7 +29,7 @@ Start with the [Windows build and first export](../README.md). Open a closed cop
 | Benchmark viewport performance and memory | [Benchmark guide](../benchmarks/README.md) · [0.6.7 map tests](carte-067.md) |
 | Compare Geonexis with MiEx | [Feature coverage and source references](parite-miex.md) · [512 × 512 test](export-069.md) |
 | Build, locate code or reproduce tests | [Architecture and quality checks](architecture-pratique.md) |
-| Continue development | [Current handoff](HANDOFF.md) · [Java roadmap](feuille-de-route-java.md) |
+| Continue development | [Current handoff](HANDOFF/README.md) · [Java roadmap](feuille-de-route-java.md) |
 | Review releases and translated commit messages | [Changelog](CHANGELOG.md) |
 
 Geonexis reads saves without modifying them. Historical reports describe their tested builds. Some detailed guides and reports are still in French.

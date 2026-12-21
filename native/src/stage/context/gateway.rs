@@ -2,7 +2,7 @@
 use super::*;
 mod frame;
 const TARGET_LIMIT: u64 = 4096;
-pub(crate) const NAMES: [&str; 8] = [
+pub(crate) const NAMES: [&str; 10] = [
     "preview_frame",
     "list_shots",
     "scene_context",
@@ -11,6 +11,8 @@ pub(crate) const NAMES: [&str; 8] = [
     "list_cameras",
     "list_actors",
     "propose_pose",
+    "propose_shot",
+    "propose_shot_group",
 ];
 use std::fs::File;
 const TARGET: &str = "shared-stage-v1.json";
@@ -105,11 +107,20 @@ impl Live {
         if ui.selectable_label(on,label)
             .on_hover_text("Ce plateau uniquement · scène, plans, caméras, acteurs et ressources sans chemins. Les propositions attendent ta validation. Image sur demande manuelle. Le partage cesse à la fermeture du plateau.")
             .clicked() {
-            if on {stream.share=None;} else {
+            self.toggle_share();
+        }
+    }
+
+    pub(in crate::stage) fn toggle_share(&mut self) {
+        if let Some(stream) = &mut self.stream {
+            if stream.share.is_some() {
+                stream.share = None;
+                self.review.preview = None;
+            } else {
                 stream.share_generation += 1;
-                match Share::start(&self.project,&stream.session,stream.share_generation){
-                    Ok(share)=>stream.share=Some(share),
-                    Err(message)=>self.board.error(message),
+                match Share::start(&self.project, &stream.session, stream.share_generation) {
+                    Ok(share) => stream.share = Some(share),
+                    Err(message) => self.board.error(message),
                 }
             }
         }
@@ -143,6 +154,18 @@ fn target(profile: &Path) -> Option<(Target, PathBuf)> {
     }
     Some((t, root))
 }
+pub(super) fn owns_share(root: &Path, session: &str, share_id: u64, project: Option<&str>) -> bool {
+    profile_root()
+        .ok()
+        .and_then(|p| target(&p))
+        .is_some_and(|(t, path)| {
+            root == path
+                && t.session == session
+                && t.share_id == share_id
+                && t.project.as_deref() == project
+        })
+}
+
 pub(crate) fn call(name: &str, args: Value, png: &mut Option<Vec<u8>>) -> R<Value> {
     let Some((t, root)) = profile_root().ok().and_then(|p| target(&p)) else {
         return if name == "scene_context" {
@@ -163,6 +186,9 @@ pub(crate) fn call(name: &str, args: Value, png: &mut Option<Vec<u8>>) -> R<Valu
     }
     if name == "scene_context" {
         if let Some(scene) = live.get_mut("scene").and_then(Value::as_object_mut) {
+            scene.insert("share_id".into(), json!(t.share_id));
+            let here = reports::here(scene);
+            scene.insert("here".into(), here);
             scene.remove("actor_details");
             scene.remove("resources");
             scene.remove("shots");
@@ -185,8 +211,10 @@ pub(crate) fn call(name: &str, args: Value, png: &mut Option<Vec<u8>>) -> R<Valu
         }
         "scene_dependencies" | "list_cameras" | "list_shots" => reports::report(name, &live),
         "list_actors" => poses::report(&live, t.share_id),
+        "propose_shot_group" => shots::queue_group(&root, t.project, &live, t.share_id, args),
+        "propose_shot" => shots::queue(&root, t.project, &live, t.share_id, args),
         "propose_pose" => poses::queue(&root, t.project, &live, t.share_id, args),
-        "propose_camera" => proposals::queue(&root, t.project, live, args),
+        "propose_camera" => proposals::queue(&root, t.project, live, args, Some(t.share_id)),
         _ => Err("Outil indisponible.".into()),
     }
 }

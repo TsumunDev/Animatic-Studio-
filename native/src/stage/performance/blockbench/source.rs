@@ -11,8 +11,8 @@ use std::{
     path::Component,
 };
 
-const MAX_FILE: u64 = 8 * 1024 * 1024;
-const LOCAL: &str = "Choisis un fichier .bbmodel local de 8 Mio maximum, sans lien.";
+pub(super) const MAX_FILE: u64 = 24 * 1024 * 1024;
+const LOCAL: &str = "Choisis un fichier .bbmodel local de 24 Mio maximum, sans lien.";
 const UNSUPPORTED: &str = "Élément Blockbench non pris en charge dans ce modèle.";
 const PALETTE: [[u8; 3]; 8] = [
     [164, 165, 173],
@@ -37,8 +37,6 @@ struct Source {
     #[serde(default)]
     groups: Vec<Value>,
     #[serde(default)]
-    animations: Vec<Value>,
-    #[serde(default)]
     animation_controllers: Vec<IgnoredAny>,
 }
 
@@ -49,7 +47,7 @@ struct Meta {
     box_uv: bool,
 }
 
-pub(super) fn load(path: &Path) -> Result<Asset, String> {
+pub(super) fn read(path: &Path) -> Result<(&str, Vec<u8>), String> {
     let name = path
         .file_stem()
         .and_then(|s| s.to_str())
@@ -73,20 +71,31 @@ pub(super) fn load(path: &Path) -> Result<Asset, String> {
         options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
     }
     let file = options.open(path).map_err(|_| LOCAL)?;
-    if !file.metadata().is_ok_and(|meta| regular(&meta)) {
+    let before = file.metadata().map_err(|_| LOCAL)?;
+    if !regular(&before) {
         return Err(LOCAL.into());
     }
     let mut bytes = Vec::new();
-    file.take(MAX_FILE + 1)
+    (&file)
+        .take(MAX_FILE + 1)
         .read_to_end(&mut bytes)
         .map_err(|_| LOCAL)?;
-    if bytes.len() as u64 > MAX_FILE {
-        return Err(LOCAL.into());
+    let after = file.metadata().map_err(|_| LOCAL)?;
+    let current = fs::symlink_metadata(path).map_err(|_| LOCAL)?;
+    let modified = before.modified().map_err(|_| LOCAL)?;
+    if bytes.len() as u64 != before.len()
+        || [after, current]
+            .iter()
+            .any(|m| !regular(m) || m.len() != before.len() || m.modified().ok() != Some(modified))
+    {
+        return Err(
+            "Le fichier a changé pendant la lecture. Attends la fin de l’enregistrement.".into(),
+        );
     }
-    parse(name, &bytes)
+    Ok((name, bytes))
 }
 
-fn local_path(path: &Path) -> bool {
+pub(super) fn local_path(path: &Path) -> bool {
     if !path.is_absolute() || path.components().any(|part| part == Component::ParentDir) {
         return false;
     }
@@ -103,7 +112,7 @@ fn local_path(path: &Path) -> bool {
     true
 }
 
-fn regular(meta: &Metadata) -> bool {
+pub(super) fn regular(meta: &Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
@@ -114,7 +123,12 @@ fn regular(meta: &Metadata) -> bool {
     meta.is_file() && (1..=MAX_FILE).contains(&meta.len())
 }
 
+#[cfg(test)]
 pub(super) fn parse(name: &str, bytes: &[u8]) -> Result<Asset, String> {
+    Catalog::from_bytes(name, bytes.to_vec())?.import(None)
+}
+
+pub(super) fn normalize(name: &str, bytes: &[u8], selected: &[Value]) -> Result<Asset, String> {
     let model: Source = serde_json::from_slice(bytes)
         .map_err(|err| format!("Structure .bbmodel illisible à la ligne {}.", err.line()))?;
     let legacy = match model.meta.format_version.split('.').next() {
@@ -128,7 +142,7 @@ pub(super) fn parse(name: &str, bytes: &[u8]) -> Result<Asset, String> {
     };
     if model.elements.len() > MAX_CUBES
         || model.groups.len() > MAX_BONES
-        || model.animations.len() > MAX_CLIPS
+        || selected.len() > MAX_CLIPS
         || !(1..=4096).contains(&model.resolution.width)
         || !(1..=4096).contains(&model.resolution.height)
         || !model.animation_controllers.is_empty()
@@ -156,6 +170,7 @@ pub(super) fn parse(name: &str, bytes: &[u8]) -> Result<Asset, String> {
     let loose = model.outliner.iter().any(Value::is_string).then(|| {
         tree.bones.push(Joint {
             name: String::new(),
+            uuid: None,
             parent: None,
             pivot: [0.; 3],
             rotation: [0.; 3],
@@ -173,10 +188,12 @@ pub(super) fn parse(name: &str, bytes: &[u8]) -> Result<Asset, String> {
             .ok_or(INVALID)?;
     }
     let mut remaining = MAX_KEYS;
-    let animations = model
-        .animations
+    let animations = selected
         .iter()
-        .map(|value| Clip::parse(value, &tree.indices, legacy, &mut remaining))
+        .map(|value| {
+            Clip::parse(value, &tree.indices, legacy, &mut remaining)
+                .map_err(|e| format!("Clip « {} » · {e}", value["name"].as_str().unwrap_or("?")))
+        })
         .collect::<Result<_, _>>()?;
     if tree.quads.is_empty() {
         return Err("Le modèle Blockbench ne contient aucune face visible.".into());
@@ -235,7 +252,8 @@ impl<'a> Tree<'a> {
     ) -> Result<(), String> {
         for node in nodes {
             if let Some(uuid) = node.as_str() {
-                self.cube(uuid, parent.or(loose).ok_or(INVALID)?, visible)?;
+                self.cube(uuid, parent.or(loose).ok_or(INVALID)?, visible)
+                    .map_err(|e| format!("Élément {uuid} · {e}"))?;
                 continue;
             }
             let uuid = id(node)?;
@@ -252,12 +270,24 @@ impl<'a> Tree<'a> {
                 self.groups.remove(uuid).ok_or(INVALID)?
             };
             let children = node["children"].as_array().ok_or(INVALID)?;
+            let name = group["name"]
+                .as_str()
+                .filter(|n| valid_name(n))
+                .ok_or(INVALID)?;
+            if self.bones.iter().any(|b| b.name == name) {
+                return Err(format!(
+                    "Nom d’os en double · {name}. Renomme-le dans Blockbench."
+                ));
+            }
             let scale = vector(group, "scale", [1.; 3])?;
             if scale != [1.; 3] {
-                return Err(UNSUPPORTED.into());
+                return Err(format!(
+                    "Os {name} · échelle de groupe non prise en charge."
+                ));
             }
             self.bones.push(Joint {
-                name: group["name"].as_str().ok_or(INVALID)?.into(),
+                name: name.into(),
+                uuid: Some(uuid.into()),
                 parent,
                 pivot: vector(group, "origin", [0.; 3])?.map(|n| n / 16.),
                 rotation: vector(group, "rotation", [0.; 3])?,

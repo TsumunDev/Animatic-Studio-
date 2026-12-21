@@ -74,6 +74,23 @@ impl Drop for Scratch {
 }
 
 #[test]
+fn temporary_orbit_does_not_replace_the_draft_on_camera_save() {
+    let temp = Scratch::new();
+    let mut rig = temp.load("Rive");
+    rig.free.eye = [16., 85., -4.];
+    let draft = rig.free;
+    rig.draft_view = Some((draft, 12.));
+    rig.free.eye = [310., 130., -39.];
+    let id = rig.add(rig.free).unwrap();
+    rig.save().unwrap();
+    let loaded = temp.load("Rive");
+    assert_eq!(loaded.free, draft);
+    assert_eq!(loaded.selected, Some(id));
+    assert_eq!(loaded.cameras[0].view, rig.free);
+    assert!(loaded.draft_view.is_none());
+}
+
+#[test]
 fn cameras_and_free_view_reopen_independently_per_scene() {
     let temp = Scratch::new();
     let mut rig = temp.load("Rive");

@@ -334,3 +334,117 @@ pub(super) fn draw(
     }
     true
 }
+
+// Fit the evaluated geometry, including attachments and mesh-only actors.
+impl Cast {
+    pub(super) fn framing_view(
+        &self,
+        item: &Item,
+        frame: u32,
+        preview: Option<RootPreview<'_>>,
+        atlas: &Atlas,
+        mut view: View,
+    ) -> Option<(View, f32)> {
+        let (model, joints) = self.evaluate_preview(item, frame, preview);
+        let aspect = view.aspect;
+        let axes = motion::basis(view);
+        let origin = joints.first()?.p;
+        let mut min = [f64::INFINITY; 3];
+        let mut max = [f64::NEG_INFINITY; 3];
+        let mut include = |bone: usize, local: V| {
+            let world = joints[bone].point(std::array::from_fn(|i| {
+                local[i] - model.bones[bone].pivot[i]
+            }));
+            for (i, axis) in axes.iter().enumerate() {
+                let v = (0..3)
+                    .map(|a| (world[a] - origin[a]) * f64::from(axis[a]))
+                    .sum::<f64>();
+                min[i] = min[i].min(v);
+                max[i] = max[i].max(v);
+            }
+        };
+        if let Some(surface) = item.surface(atlas, &model) {
+            for face in surface.faces {
+                for point in face.positions {
+                    include(face.bone, point);
+                }
+            }
+        } else {
+            for cube in &model.cubes {
+                for n in 0..8 {
+                    include(
+                        cube.bone,
+                        std::array::from_fn(|a| {
+                            cube.center[a]
+                                + cube.size[a] * if n & (1 << a) == 0 { -0.5 } else { 0.5 }
+                        }),
+                    );
+                }
+            }
+        }
+        let half: Point = std::array::from_fn(|a| (max[a] - min[a]) * 0.5);
+        let radius = 1.38 * half[1].max(half[0] / f64::from(aspect));
+        let distance = if view.ortho {
+            view.scale = (radius as f32 * 2.).clamp(0.05, 4096.);
+            half[2] + radius.max(2.)
+        } else {
+            half[2] + radius / f64::from((view.fov.to_radians() * 0.5).tan())
+        }
+        .max(0.4);
+        view.eye = std::array::from_fn(|a| {
+            origin[a]
+                + (0..3)
+                    .map(|i| (min[i] + half[i]) * f64::from(axes[i][a]))
+                    .sum::<f64>()
+                - distance * f64::from(axes[2][a])
+        });
+        view.validate().ok()?;
+        Some((view, distance as f32))
+    }
+}
+#[cfg(test)]
+mod framing_tests {
+    use super::*;
+    #[test]
+    fn animated_selection_fits_both_frames() {
+        let cast = super::super::tests::valley();
+        for aspect in [16. / 9., 9. / 16.] {
+            for item in &cast.items {
+                for frame in [0, 156, 288] {
+                    let (view, _) = cast
+                        .framing_view(
+                            item,
+                            frame,
+                            None,
+                            &Atlas::default(),
+                            View {
+                                aspect,
+                                yaw: 17.,
+                                pitch: 13.,
+                                ..View::default()
+                            },
+                        )
+                        .unwrap();
+                    assert_eq!((view.yaw, view.pitch), (17., 13.));
+                    let rect = egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(800. * aspect, 800.),
+                    );
+                    let (model, joints) = cast.evaluate(item, frame);
+                    for cube in &model.cubes {
+                        for n in 0..8 {
+                            let point = joints[cube.bone].point(std::array::from_fn(|a| {
+                                cube.center[a] - model.bones[cube.bone].pivot[a]
+                                    + cube.size[a] * if n & (1 << a) == 0 { -0.5 } else { 0.5 }
+                            }));
+                            assert!(
+                                rect.shrink(5.)
+                                    .contains(motion::project(view, point, rect).unwrap())
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

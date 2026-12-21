@@ -3,13 +3,18 @@ use super::*;
 use crate::project::{Bounds, canonical};
 use std::io::Read;
 
+mod coverage;
+mod extension;
 type Preview = (Frame, terrain::Source, terrain::Mesh, Vec<terrain::Change>);
 pub(super) struct Recovery {
     original: Frame,
+    extension: extension::Extension,
     colors: MaterialColors,
     pending: Option<JoinHandle<R<Preview>>>,
     cancel: Arc<AtomicBool>,
     dismissed: bool,
+    coverage: coverage::Coverage,
+    after: Option<Option<u64>>,
 }
 impl Drop for Recovery {
     fn drop(&mut self) {
@@ -20,10 +25,13 @@ impl Recovery {
     pub(super) fn new(frame: &Frame, colors: MaterialColors) -> Self {
         Self {
             original: frame.clone(),
+            extension: Default::default(),
             colors,
             pending: None,
             cancel: Arc::new(AtomicBool::new(false)),
             dismissed: false,
+            coverage: coverage::Coverage::default(),
+            after: None,
         }
     }
 }
@@ -142,18 +150,55 @@ fn verified(p: &Project, original: &Frame, cancel: &AtomicBool) -> R<Frame> {
     Ok(take.plan.frame)
 }
 enum Target {
+    Extend(Bounds),
     Actors(Bounds),
     Take,
     Original,
 }
 impl Live {
+    fn outside_selection(&self) -> Option<(String, Bounds)> {
+        let item = self
+            .board
+            .doc
+            .cut
+            .cast
+            .items
+            .iter()
+            .find(|i| Some(i.id) == self.editor.selected && i.actor() && i.visible)?;
+        let p = item.context(self.board.doc.pos.head).position;
+        let preset = &self.frame.preset;
+        let clipped = preset.crop_y == Some(true)
+            && preset
+                .y_bounds
+                .is_some_and(|[lo, hi]| p[1] < f64::from(lo) || p[1] > f64::from(hi) + 1.);
+        if !clipped && crosses(area(&self.frame), p, p) {
+            return None;
+        }
+        let x = (p[0].floor() as i32)
+            .div_euclid(16)
+            .clamp(-1_874_998, 1_874_997);
+        let z = (p[2].floor() as i32)
+            .div_euclid(16)
+            .clamp(-1_874_998, 1_874_997);
+        Some((item.name.clone(), [x - 2, z - 2, x + 2, z + 2]))
+    }
+
+    pub(super) fn frame_if_loaded(&mut self) -> bool {
+        if self.outside_selection().is_some() {
+            self.recovery.dismissed = false;
+            self.board.pause();
+            return true;
+        }
+        self.frame_selection()
+    }
     pub(super) fn recovery_bar(&mut self, ui: &mut egui::Ui) {
         let original = &self.recovery.original;
         let preview = self.frame != *original;
         let outside = missed(&self.board.doc.cut.cast, area(original));
+        let missed_selection = self.outside_selection();
         if !preview
             && self.recovery.pending.is_none()
-            && (outside.is_none() || self.recovery.dismissed)
+            && ((outside.is_none() && missed_selection.is_none()) || self.recovery.dismissed)
         {
             return;
         }
@@ -168,14 +213,18 @@ impl Live {
                     return;
                 }
                 if preview {
-                    ui.strong(format!("Aperçu temporaire {:?} · F pour recentrer la vue libre",self.frame.bounds()));
-                } else {
-                    ui.colored_label(crate::WARN,format!("Tous les acteurs sont hors du terrain {:?}.",original_bounds));
+                    ui.strong("Terrain temporaire · carte inchangée");
+                }
+                if let Some((name,_))=&missed_selection {
+                    ui.colored_label(crate::WARN,format!("{name} est hors du terrain chargé."));
+                } else if !preview && outside.is_some(){
+                    ui.colored_label(crate::WARN,"Acteurs hors du terrain chargé.");
                 }
                 ui.add_enabled_ui(!self.brush.busy() && !self.brush.compare && self.transfer.is_none() && !self.dirty(),|ui|{
-                    if let Some(b)=outside && (b!=self.frame.bounds() || self.frame.preset.block_bounds.is_some()) && ui.button("Cadrer les acteurs").on_hover_text(format!("Trajectoires · {b:?} en chunks")).clicked(){target=Some(Target::Actors(b));}
+                    if let Some((name,b))=&missed_selection && ui.button(format!("Charger autour de {name}")).on_hover_text("Afficher temporairement 5 × 5 chunks du même monde. Les acteurs ne sont pas déplacés.").clicked(){target=Some(Target::Actors(*b));}
+                    if missed_selection.is_none() && let Some(b)=outside && (b!=self.frame.bounds() || self.frame.preset.block_bounds.is_some()) && ui.button("Cadrer les acteurs").on_hover_text(format!("Trajectoires · {b:?} en chunks")).clicked(){target=Some(Target::Actors(b));}
                     if ui.button("Comparer la prise vérifiée").on_hover_text("Recharger les bornes de la dernière prise de cette scène avec le terrain Java actuel. Aucun changement de brouillon.").clicked(){target=Some(Target::Take);}
-                    if preview && ui.button("Retour au brouillon").on_hover_text(format!("{:?}",original_bounds)).clicked(){target=Some(Target::Original);}
+                    if preview && ui.button("Retour au brouillon").on_hover_text(format!("Retrouver ma vue et les chunks {original_bounds:?}")).clicked(){target=Some(Target::Original);}
                 });
                 if !preview && ui.small_button("Ignorer").clicked(){self.recovery.dismissed=true;}
             });
@@ -186,14 +235,31 @@ impl Live {
     }
     fn request_terrain(&mut self, target: Target) {
         self.board.pause();
+        if !matches!(target, Target::Extend(_)) {
+            self.recovery.extension.proposal = None;
+        }
+        self.recovery.after = Some(if matches!(target, Target::Original) {
+            None
+        } else {
+            self.editor.selected
+        });
         let mut frame = self.recovery.original.clone();
         let p = self.project.clone();
         let colors = self.recovery.colors.clone();
-        let changes = self.board.doc.cut.cast.changes.clone();
+        let cut = &self.board.doc.cut;
+        let shot = cut
+            .locate(self.board.doc.pos.head)
+            .map(|(i, _)| cut.shots[i].id);
+        let changes = cut.cast.patch(shot).into_owned();
         self.recovery.cancel = Arc::new(AtomicBool::new(false));
         let cancel = self.recovery.cancel.clone();
         self.recovery.pending = Some(thread::spawn(move || {
             match target {
+                Target::Extend(b) => {
+                    frame.preset.bounds = Some(b);
+                    frame.preset.block_bounds = None;
+                    frame.normalize()?;
+                }
                 Target::Actors(b) => {
                     frame.preset.bounds = Some(b);
                     frame.preset.block_bounds = None;
@@ -246,9 +312,13 @@ impl Live {
             return;
         }
         let result = result.and_then(|(frame, source, mesh, changes)| {
+            let cut = &self.board.doc.cut;
+            let shot = cut
+                .locate(self.board.doc.pos.head)
+                .map(|(i, _)| cut.shots[i].id);
             if self.brush.busy()
                 || self.brush.compare
-                || changes != self.board.doc.cut.cast.changes
+                || changes != cut.cast.patch(shot).as_ref()
                 || self.transfer.is_some()
             {
                 return Err("Terrain en cours de modification. Réessaie.".into());
@@ -270,6 +340,29 @@ impl Live {
         });
         if let Err(e) = result {
             self.board.error(e);
+        } else if let Some(id) = self.recovery.after.take() {
+            self.solo = false;
+            if self.frame == self.recovery.original {
+                if let Some((view, distance)) = self.rig.draft_view.take() {
+                    self.rig.free = view;
+                    self.distance = distance;
+                    self.last_input = Some(Instant::now());
+                    return;
+                }
+            } else {
+                self.rig
+                    .draft_view
+                    .get_or_insert((self.rig.free, self.distance));
+            }
+            if id.is_none()
+                || id != self.editor.selected
+                || self.outside_selection().is_some()
+                || !self.frame_selection()
+            {
+                self.rig.free = self.home;
+                self.distance = self.home_distance;
+            }
+            self.last_input = Some(Instant::now());
         }
     }
 }

@@ -1,98 +1,139 @@
 use super::*;
-const LANE: f32 = 20.;
-impl Board {
-    pub(in crate::stage) fn timeline(&mut self, ui: &mut Ui, root: &Path) {
-        let total = self.doc.cut.duration();
-        let count = self.doc.cut.cast.items.iter().filter(|s| s.actor()).count();
-        let lanes = count.min(3);
-        if total == 0 {
+pub(super) const LANE: f32 = 24.;
+impl Live {
+    pub(in crate::stage) fn timeline(&mut self, ui: &mut Ui) {
+        if self.board.doc.cut.duration() == 0 {
             return;
         }
-        egui::Panel::bottom("edit-track").show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                self.transport_controls(ui, root, total);
+        let panel = self
+            .board
+            .timeline_panel(ui, &self.project.root, self.layout.timeline);
+        self.remember_size(ui, panel.height(), true);
+    }
+}
+impl Board {
+    pub(super) fn timeline_panel(&mut self, ui: &mut Ui, root: &Path, height: u16) -> Rect {
+        let max = (ui.available_height() - 175.).max(96.);
+        let panel = egui::Panel::bottom(layout::widget(ui.ctx(), "edit-track"))
+            .resizable(true)
+            .default_size(f32::from(height))
+            .min_size(96.)
+            .max_size(max)
+            .show(ui, |ui| {
+                self.timeline_content(ui, root);
             });
-            let height = if self.tracks { 128. } else { 68. } + lanes as f32 * LANE;
-            ui.horizontal(|ui| {
-                let width = ui.available_width() - 96.;
-                ui.allocate_ui_with_layout(
-                    vec2(86., height),
-                    egui::Layout::top_down(egui::Align::Min),
-                    |ui| {
-                        ui.spacing_mut().item_spacing.y = 0.;
-                        ui.add_sized(
-                            vec2(86., 22.),
-                            egui::Label::new(
-                                RichText::new("TEMPS").monospace().color(theme::accent(ui)),
-                            ),
-                        );
-                        ui.add_sized(
-                            vec2(86., 46.),
-                            egui::Label::new(format!("{} plans", self.doc.cut.shots.len())),
-                        );
-                        self.lane = self.lane.min(count.saturating_sub(1) / 3 * 3);
-                        for (i, s) in self
-                            .doc
-                            .cut
-                            .cast
-                            .items
-                            .iter()
-                            .filter(|s| s.actor())
-                            .skip(self.lane)
-                            .take(lanes)
-                            .enumerate()
-                        {
-                            if ui
-                                .add_sized(
-                                    vec2(86., LANE),
-                                    Button::new(RichText::new(&s.name).color(theme::accent(ui)))
-                                        .truncate(),
-                                )
-                                .on_hover_text("Sélectionner sur le plateau")
-                                .clicked()
+        let rect = panel.response.rect;
+        let edge = rect.center_top() + vec2(0., 1.5);
+        ui.painter().hline(
+            (edge.x - 26.)..=(edge.x + 26.),
+            edge.y,
+            egui::Stroke::new(2., theme::accent(ui)),
+        );
+        rect
+    }
+    fn timeline_content(&mut self, ui: &mut Ui, root: &Path) {
+        let total = self.doc.cut.duration();
+        let lanes = self.doc.cut.cast.items.iter().filter(|s| s.actor()).count();
+        ui.horizontal_wrapped(|ui| {
+            self.transport_controls(ui, root, total);
+        });
+        let height = 68. + (lanes + if self.tracks { TRACKS.len() } else { 0 }) as f32 * LANE;
+        egui::ScrollArea::vertical()
+            .id_salt("timeline-lanes")
+            .min_scrolled_height(0.)
+            .auto_shrink([false, false])
+            .scroll_source(
+                egui::scroll_area::ScrollSource::SCROLL_BAR
+                    | egui::scroll_area::ScrollSource::MOUSE_WHEEL,
+            )
+            .show(ui, |ui| {
+                ui.spacing_mut().interact_size.y = 20.;
+                ui.horizontal_top(|ui| {
+                    let width = (ui.available_width() - 108.).max(1.);
+                    ui.allocate_ui_with_layout(
+                        vec2(86., height),
+                        egui::Layout::top_down(egui::Align::Min),
+                        |ui| {
+                            ui.spacing_mut().item_spacing.y = 0.;
+                            ui.add_sized(
+                                vec2(86., 22.),
+                                egui::Label::new(
+                                    RichText::new("TEMPS").monospace().color(theme::accent(ui)),
+                                ),
+                            );
+                            ui.add_sized(
+                                vec2(86., 46.),
+                                egui::Label::new(match self.doc.cut.shots.len() {
+                                    1 => "1 plan".into(),
+                                    n => format!("{n} plans"),
+                                }),
+                            );
+                            for (i, s) in self
+                                .doc
+                                .cut
+                                .cast
+                                .items
+                                .iter()
+                                .filter(|s| s.actor())
+                                .take(lanes)
+                                .enumerate()
                             {
-                                self.pick_actor = Some(s.id);
-                            }
-                            if i + 1 == count - self.lane && i + 1 < lanes {
-                                ui.add_space(LANE * (lanes - i - 1) as f32);
-                            }
-                        }
-                        if self.tracks {
-                            for (i, label) in TRACKS.iter().enumerate() {
-                                if ui
+                                let button = ui
                                     .add_sized(
                                         vec2(86., LANE),
-                                        Button::selectable(!self.muted[i], *label),
+                                        Button::new(
+                                            RichText::new(&s.name).color(theme::accent(ui)),
+                                        )
+                                        .truncate(),
                                     )
-                                    .on_hover_text("Activer ou couper cette piste témoin")
-                                    .clicked()
-                                {
-                                    self.muted[i] = !self.muted[i];
-                                    self.audio.stop();
+                                    .on_hover_text(&s.name);
+                                if self.reveal_lane == Some(i) {
+                                    button.scroll_to_me(Some(egui::Align::Center));
+                                }
+                                if button.clicked() {
+                                    self.pick_actor = Some(s.id);
+                                    self.key_edit.actor = Some(s.id);
                                 }
                             }
-                        }
-                    },
-                );
-                let w = width.max(100.) * (1u32 << self.zoom) as f32;
-                let mut scroll = egui::ScrollArea::horizontal()
-                    .id_salt("timeline-scroll")
-                    .max_width(width)
-                    .scroll_source(
-                        egui::scroll_area::ScrollSource::SCROLL_BAR
-                            | egui::scroll_area::ScrollSource::MOUSE_WHEEL,
+                            self.reveal_lane = None;
+                            if self.tracks {
+                                for (i, label) in TRACKS.iter().enumerate() {
+                                    if ui
+                                        .add_sized(
+                                            vec2(86., LANE),
+                                            Button::selectable(!self.muted[i], *label),
+                                        )
+                                        .on_hover_text("Activer ou couper cette piste témoin")
+                                        .clicked()
+                                    {
+                                        self.muted[i] = !self.muted[i];
+                                        self.audio.stop();
+                                    }
+                                }
+                            }
+                        },
                     );
-                if self.playing.is_some() && self.zoom > 0 {
-                    scroll = scroll.horizontal_scroll_offset(
-                        (w * self.doc.pos.head as f32 / total as f32 - width * 0.42)
-                            .clamp(0., w - width),
-                    );
-                }
-                scroll.show(ui, |ui| {
-                    self.track_strip(ui, total, w, height);
+                    let w = width.max(100.) * (1u32 << self.zoom) as f32;
+                    let mut scroll = egui::ScrollArea::horizontal()
+                        .id_salt("timeline-scroll")
+                        .max_width(width)
+                        .scroll_source(
+                            egui::scroll_area::ScrollSource::SCROLL_BAR
+                                | egui::scroll_area::ScrollSource::MOUSE_WHEEL,
+                        );
+                    if (self.playing.is_some() || std::mem::take(&mut self.recenter))
+                        && self.zoom > 0
+                    {
+                        scroll = scroll.horizontal_scroll_offset(
+                            (w * self.doc.pos.head as f32 / total as f32 - width * 0.42)
+                                .clamp(0., w - width),
+                        );
+                    }
+                    scroll.show(ui, |ui| {
+                        self.track_strip(ui, root, total, w, height);
+                    });
                 });
             });
-        });
     }
 
     fn transport_controls(&mut self, ui: &mut Ui, root: &Path, total: u32) {
@@ -106,16 +147,25 @@ impl Board {
         let running = self.playing.is_some();
         if ui
             .add(
-                Button::new(if running { "Pause" } else { "Lecture" })
-                    .fill(ui.visuals().selection.bg_fill),
+                Button::new(if running {
+                    "Pause"
+                } else if !self.doc.pos.repeat && head == total - 1 {
+                    "Rejouer"
+                } else {
+                    "Lecture"
+                })
+                .fill(ui.visuals().selection.bg_fill),
             )
-            .on_hover_text("Espace")
+            .on_hover_text(theme::key_label(ui.ctx(), Key::Space))
             .clicked()
         {
             self.toggle(root);
         }
         if ui.button(">").on_hover_text("Image suivante").clicked() {
             self.seek(head + 1);
+        }
+        if ui.button(">|").on_hover_text("Dernière image").clicked() {
+            self.seek(total - 1);
         }
         ui.label(
             RichText::new(tc(self.doc.pos.head))
@@ -133,7 +183,7 @@ impl Board {
             self.touch();
         }
         if ui
-            .small_button("I")
+            .small_button("Entrée")
             .on_hover_text("Début de boucle")
             .clicked()
         {
@@ -146,7 +196,7 @@ impl Board {
             self.touch();
         }
         if ui
-            .small_button("O")
+            .small_button("Sortie")
             .on_hover_text("Dernière image de boucle")
             .clicked()
         {
@@ -170,27 +220,22 @@ impl Board {
             });
         }
         ui.toggle_value(&mut self.tracks, "Pistes");
-        let actors = self.doc.cut.cast.items.iter().filter(|s| s.actor()).count();
-        if actors > 3
-            && ui
-                .small_button(format!(
-                    "Acteurs {}/{}",
-                    self.lane / 3 + 1,
-                    actors.div_ceil(3)
-                ))
-                .on_hover_text("Pistes suivantes")
-                .clicked()
+        self.mix_panel(ui, root);
+        self.key_panel(ui, total);
+        if ui
+            .small_button("−")
+            .on_hover_text("Réduire la timeline")
+            .clicked()
         {
-            self.lane = if self.lane + 3 >= actors {
-                0
-            } else {
-                self.lane + 3
-            };
-        }
-        if ui.small_button("−").clicked() {
+            self.recenter = true;
             self.zoom = self.zoom.saturating_sub(1);
         }
-        if ui.small_button("+").clicked() {
+        if ui
+            .small_button("+")
+            .on_hover_text("Agrandir la timeline")
+            .clicked()
+        {
+            self.recenter = true;
             self.zoom = (self.zoom + 1).min(5);
         }
         if self.mode() == Mode::Stage
@@ -202,26 +247,43 @@ impl Board {
             self.touch();
         }
     }
-    fn track_strip(&mut self, ui: &mut Ui, total: u32, w: f32, height: f32) {
+    fn track_strip(&mut self, ui: &mut Ui, root: &Path, total: u32, w: f32, height: f32) {
         let (r, response) = ui.allocate_exact_size(vec2(w, height), egui::Sense::click_and_drag());
         let p = ui.painter_at(r);
-        let lanes = self
-            .doc
-            .cut
-            .cast
-            .items
-            .iter()
-            .filter(|s| s.actor())
-            .count()
-            .min(3);
+        let lanes = self.doc.cut.cast.items.iter().filter(|s| s.actor()).count();
         let x = |t: u32| r.left() + w * t as f32 / total as f32;
         let y = r.top();
         let white = C::from_rgb(223, 232, 242);
         p.rect_filled(r, 0., C::from_rgb(15, 18, 23));
         let time =
             |pt: egui::Pos2| (((pt.x - r.left()) / w * total as f32).floor() as u32).min(total - 1);
-        if let Some(pt) = response.interact_pointer_pos()
-            && (response.clicked() || response.dragged())
+        if response.secondary_clicked() {
+            self.timeline_target = response
+                .interact_pointer_pos()
+                .filter(|pt| (y + 22. ..y + 68.).contains(&pt.y))
+                .and_then(|pt| {
+                    let frame = time(pt);
+                    let (i, _) = self.doc.cut.locate(frame)?;
+                    Some((self.doc.cut.shots[i].id, frame))
+                });
+        }
+        if let Some((id, frame)) = self.timeline_target
+            && let Some(i) = self.doc.cut.shots.iter().position(|s| s.id == id)
+        {
+            let mut action = None;
+            response.context_menu(|ui| {
+                action = actions::menu(ui, &self.doc.cut, i, frame);
+            });
+            if let Some(action) = action {
+                self.shot_action(id, action, root);
+                ui.ctx().request_repaint();
+                return;
+            }
+        }
+        let editing = self.key_drag(ui, &response, y, &time);
+        if !editing
+            && let Some(pt) = response.interact_pointer_pos()
+            && (response.clicked() || response.dragged_by(egui::PointerButton::Primary))
         {
             let mut at = time(pt);
             if response.clicked() && pt.y >= y + 68. && pt.y < y + 68. + lanes as f32 * LANE {
@@ -233,9 +295,10 @@ impl Board {
                     .items
                     .iter()
                     .filter(|s| s.actor())
-                    .nth(self.lane + idx)
+                    .nth(idx)
                 {
                     self.pick_actor = Some(s.id);
+                    self.key_edit.actor = Some(s.id);
                     if let Some(k) = s
                         .keys
                         .iter()
@@ -320,10 +383,30 @@ impl Board {
                 paint.text(
                     block.left_bottom() + vec2(6., -4.),
                     Align2::LEFT_BOTTOM,
-                    format!("CAM {:02}   {} i", s.camera.id, s.frames),
+                    if let Some(track) = s.tracking {
+                        format!(
+                            "CAM {:02} · ACT {:02}   {} i",
+                            s.camera.id, track.actor, s.frames
+                        )
+                    } else if let Some(end) = &s.end {
+                        format!("CAM {:02} → {:02}   {} i", s.camera.id, end.id, s.frames)
+                    } else {
+                        format!("CAM {:02}   {} i", s.camera.id, s.frames)
+                    },
                     FontId::monospace(11.),
                     white,
                 );
+            }
+            if s.moving() {
+                let base = block.bottom() - 3.5;
+                paint.hline(
+                    block.x_range(),
+                    base,
+                    Stroke::new(1., white.gamma_multiply(0.55)),
+                );
+                for key in &s.path {
+                    paint.circle_filled(pos2(x(start + key.at), base), 2.5, white);
+                }
             }
             if selected {
                 p.rect_stroke(block, 1., Stroke::new(1.7, GOLD), egui::StrokeKind::Inside);
@@ -335,13 +418,40 @@ impl Board {
                 for c in &s.cues {
                     let cx = x(c.absolute(start));
                     let cy = y + 68. + lanes as f32 * LANE + c.track as f32 * LANE;
-                    let col = if self.muted[c.track as usize] {
+                    let col = if !self.audible(c.track as usize) {
                         C::GRAY
                     } else if c.locked {
                         GOLD
                     } else {
                         theme::accent_over_image(ui)
                     };
+                    if let Some(peaks) = self.mix.peaks.get(&c.file) {
+                        if let Some(heights) = peaks {
+                            for (n, h) in heights.iter().enumerate() {
+                                let t = c.absolute(start) + n as u32;
+                                if t >= total {
+                                    break;
+                                }
+                                let h = (h * 8.).max(0.5);
+                                p.rect_filled(
+                                    Rect::from_min_max(
+                                        pos2(x(t), cy + 10. - h),
+                                        pos2(x(t + 1), cy + 10. + h),
+                                    ),
+                                    0.,
+                                    col.gamma_multiply(0.5),
+                                );
+                            }
+                        } else {
+                            p.text(
+                                pos2(cx + 4., cy + 1.),
+                                Align2::LEFT_TOP,
+                                "WAV absent",
+                                FontId::monospace(11.),
+                                WARN,
+                            );
+                        }
+                    }
                     p.vline(cx, cy..=cy + LANE - 1., Stroke::new(2., col));
                     p.text(
                         pos2(cx + 4., cy + 9.),
@@ -354,6 +464,7 @@ impl Board {
             }
             start = end;
         }
+        let mut clip_hint = None;
         for (row, item) in self
             .doc
             .cut
@@ -361,11 +472,13 @@ impl Board {
             .items
             .iter()
             .filter(|s| s.actor())
-            .skip(self.lane)
             .take(lanes)
             .enumerate()
         {
-            let cy = y + 78. + row as f32 * LANE;
+            let cy = y + 68. + (row as f32 + 0.5) * LANE;
+            if cy + LANE * 0.5 < p.clip_rect().top() || cy - LANE * 0.5 > p.clip_rect().bottom() {
+                continue;
+            }
             p.rect_filled(
                 Rect::from_min_max(pos2(r.left(), cy - 9.), pos2(r.right(), cy + 9.)),
                 0.,
@@ -393,6 +506,39 @@ impl Board {
                         0.,
                         theme::accent_over_image(ui).lerp_to_gamma(C::from_rgb(17, 24, 31), 0.75),
                     );
+                }
+                if let Some([begin, finish]) = item.once_span(k) {
+                    let boundary = x(finish.clamp(k.at, end));
+                    if boundary > cx {
+                        p.hline(cx..=boundary, cy + 8., Stroke::new(2., col));
+                    }
+                    if finish < end {
+                        p.rect_filled(
+                            Rect::from_min_max(pos2(boundary, cy - 9.), pos2(stop, cy + 9.)),
+                            0.,
+                            C::from_black_alpha(95),
+                        );
+                        if finish >= k.at {
+                            p.vline(boundary, cy - 9. ..=cy + 9., Stroke::new(1.5, col));
+                        }
+                    }
+                    if let Some(pt) = response.hover_pos()
+                        && (pt.y - cy).abs() < LANE * 0.5
+                        && (cx..stop).contains(&pt.x)
+                    {
+                        let state = if time(pt) >= finish {
+                            "Retour au neutre"
+                        } else {
+                            "Lecture unique"
+                        };
+                        clip_hint = Some(format!(
+                            "{} · {}\n{state} · {} images à cette vitesse\nFin du geste · {} · retour au neutre",
+                            item.name,
+                            item.label(k),
+                            finish.saturating_sub(begin),
+                            tc(finish)
+                        ));
+                    }
                 }
                 let diamond = cx.max(r.left() + 5.);
                 p.add(egui::Shape::convex_polygon(
@@ -433,10 +579,82 @@ impl Board {
             GOLD,
         );
         if let Some(pt) = response.hover_pos() {
-            response.on_hover_text(format!(
-                "{}   ·   glisser pour parcourir, cliquer sur une coupe pour le raccord",
-                tc(time(pt))
-            ));
+            let text = clip_hint.unwrap_or_else(|| {
+                if (y + 22. ..y + 68.).contains(&pt.y)
+                    && let Some((i, _)) = self.doc.cut.locate(time(pt))
+                {
+                    let shot = &self.doc.cut.shots[i];
+                    let movement = if let Some(end) = &shot.end {
+                        let mut route = format!("\nCAM {:02}", shot.camera.id);
+                        for (index, key) in shot.path.iter().enumerate() {
+                            if index % 4 == 3 {
+                                route.push('\n');
+                            }
+                            route.push_str(&format!(" → {:02} ({} i)", key.camera.id, key.at));
+                        }
+                        format!("{route} → {:02}\n{}", end.id, shot.interpolation.label())
+                    } else {
+                        String::new()
+                    };
+                    format!(
+                        "P{:02} · {}\n{} · {} images{movement}\nClic droit · actions du plan",
+                        shot.id,
+                        shot.action,
+                        tc(time(pt)),
+                        shot.frames
+                    )
+                } else {
+                    format!("{} · glisser pour parcourir", tc(time(pt)))
+                }
+            });
+            response.on_hover_text(text);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn secondary_click_targets_shot_under_pointer_without_seeking() {
+        let mut board = Board::default();
+        for id in 1..=2 {
+            board.doc.cut.push(Camera {
+                id,
+                revision: 1,
+                name: format!("Caméra {id}"),
+                locked: false,
+                view: View::default(),
+            });
+        }
+        let ctx = egui::Context::default();
+        let pos = pos2(450., 45.);
+        let button = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        for events in [
+            vec![],
+            vec![egui::Event::PointerMoved(pos), button(true)],
+            vec![button(false)],
+        ] {
+            ctx.run_ui(
+                egui::RawInput {
+                    events,
+                    focused: true,
+                    screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(800., 540.))),
+                    ..Default::default()
+                },
+                |ui| {
+                    board.track_strip(ui, Path::new("."), 144, 600., 68.);
+                },
+            )
+            .drop_without_applying_deltas();
+        }
+        assert!(matches!(board.timeline_target, Some((2, 72..=143))));
+        assert_eq!(board.doc.pos.head, 0);
+        assert!(board.undo.is_empty());
     }
 }

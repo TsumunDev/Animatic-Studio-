@@ -177,7 +177,7 @@ impl Cast {
             key.apply_pose(root.pos, root.yaw, root.rotations);
             scale = root.scale.unwrap_or(scale);
         }
-        let time = (frame - key.start) as f32 * key.speed / 24.;
+        let time = (i64::from(frame) - i64::from(key.start)) as f32 * key.speed / 24.;
         let model = item.rig(key.clip, time);
         let (world, offset) = if let Some(link) = &item.link {
             let parent = self

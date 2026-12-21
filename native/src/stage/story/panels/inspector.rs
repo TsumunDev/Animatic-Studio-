@@ -1,4 +1,10 @@
 use super::*;
+#[path = "action_move.rs"]
+mod action_move;
+#[path = "camera_path.rs"]
+mod camera_path;
+#[path = "tracking.rs"]
+mod tracking;
 fn cameras(ui: &mut Ui, rig: &Rig, label: &str, current: Option<&Camera>) -> Option<Camera> {
     let mut picked = None;
     egui::ComboBox::from_id_salt(label)
@@ -38,6 +44,11 @@ impl Live {
         let start = self.board.doc.cut.start(i);
         let original = self.board.doc.cut.shots[i].clone();
         let mut s = original.clone();
+        ui.push_id(s.id, |ui| {
+            self.board
+                .desk
+                .fields(ui, &mut s, &self.board.doc.cut, start, local)
+        });
         ui.horizontal_wrapped(|ui| {
             ui.monospace(format!("{:02} / {:02}", i + 1, count));
             if ui.add_enabled(i > 0, Button::new("Avant")).clicked() {
@@ -53,21 +64,17 @@ impl Live {
                 .add_enabled(count < MAX_SHOTS, Button::new("Dupliquer"))
                 .clicked()
             {
-                self.board.edit(false, |cut, pos| {
-                    let mut dupe = cut.shots[i].clone();
-                    dupe.id = cut.next;
-                    cut.next += 1;
-                    dupe.cues.retain(|c| !c.locked);
-                    cut.shots.insert(i + 1, dupe);
-                    pos.head = cut.start(i + 1);
-                    Ok(())
-                })
+                self.board
+                    .shot_action(original.id, actions::Action::Duplicate, &self.project.root);
             }
         });
         if self.board.doc.cut.shots.get(i) != Some(&original) {
             return;
         }
         if count > 1 {
+            if action_move::panel(ui, &mut self.board, i) {
+                return;
+            }
             ui.horizontal(|ui| {
                 if ui
                     .add_enabled(i > 0, Button::new("Raccord précédent"))
@@ -98,16 +105,66 @@ impl Live {
                     .hint_text("Action")
                     .char_limit(118),
             );
+            let mut duration = self
+                .board
+                .duration_draft
+                .filter(|(id, _)| *id == s.id)
+                .map_or(s.frames, |(_, n)| n);
             ui.horizontal_wrapped(|ui| {
                 ui.label("Durée");
                 ui.add(
-                    egui::DragValue::new(&mut s.frames)
+                    egui::DragValue::new(&mut duration)
                         .range(1..=MAX_LEN)
                         .speed(0.35)
                         .suffix(" i"),
                 );
-                ui.monospace(format!("{:.2} s", s.frames as f32 / FPS as f32));
+                ui.monospace(format!("{:.2} s", duration as f32 / FPS as f32));
             });
+            if duration != s.frames {
+                if self.board.duration_draft != Some((s.id, duration)) {
+                    self.board.pause();
+                }
+                self.board.duration_draft = Some((s.id, duration));
+                let cut = &self.board.doc.cut;
+                let end = cut.total() - s.frames + duration;
+                ui.weak(format!("Fin de séquence · {}", tc(end)));
+                cut.show_impact(ui, start + duration.min(s.frames), end);
+                let blocked = s.cues.iter().any(|c| !c.locked && c.at >= duration)
+                    || cut.marks.iter().any(|m| m.at >= end)
+                    || cut
+                        .shots
+                        .iter()
+                        .flat_map(|shot| &shot.cues)
+                        .any(|c| c.locked && c.at >= end);
+                if blocked {
+                    ui.colored_label(
+                        WARN,
+                        "Un son ou un repère sortirait du plan ou de la séquence.",
+                    );
+                }
+                if ui.button("Durée et jeu…").on_hover_text("Voir les médias, les clés hors lecture et choisir les gestes à décaler.").clicked(){
+                    self.board.begin_retime(retime::Change::Duration{shot:s.id,frames:duration});
+                }
+                let mut candidate = s.clone();
+                candidate.frames = duration;
+                let valid = candidate.validate();
+                if !blocked && let Err(reason) = &valid {
+                    ui.colored_label(WARN, reason);
+                }
+                ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .add_enabled(!blocked && valid.is_ok(), Button::new("Appliquer la durée"))
+                        .clicked()
+                    {
+                        s.frames = duration;
+                    }
+                    if ui.button("Annuler").clicked() {
+                        self.board.duration_draft = None;
+                    }
+                });
+            } else {
+                self.board.duration_draft = None;
+            }
             ui.add(
                 egui::TextEdit::singleline(&mut s.framing)
                     .hint_text("Cadrage")
@@ -148,7 +205,7 @@ impl Live {
                     self.board.pause();
                     self.board.switch(Mode::Stage);
                     self.board.doc.pos.follow = false;
-                    self.rig.free = original.view(local);
+                    self.rig.free = self.board.doc.cut.shot_view(i,local);
                     self.last_input = Some(Instant::now());
                     self.monitor = true;
                     self.solo = false;
@@ -179,8 +236,19 @@ impl Live {
                     _ => {}
                 }
             }
-            if s.end.is_some() && ui.small_button("Retirer le mouvement").clicked() {
-                s.end = None;
+            ui.add_enabled_ui(self.board.playing.is_none(), |ui| {
+                tracking::controls(ui,&self.board.doc.cut,&mut s,start,local);
+            });
+            if s == original {
+                self.cinematography(ui,i,local,&mut s);
+                self.coverage_panel(ui, i);
+            }
+            let jump = ui.add_enabled_ui(self.board.playing.is_none(), |ui| {
+                camera_path::path_controls(ui, &self.rig, &mut s, local)
+            }).inner;
+            if let Some(frame) = jump {
+                self.board.seek(start + frame);
+                self.board.switch(Mode::Film);
             }
             ui.add(
                 egui::TextEdit::multiline(&mut s.notes)
@@ -220,6 +288,13 @@ impl Live {
                     }
                 }
             });
+            if original.source.is_some() {
+                ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
+                match self.board.renders.status(&self.project.root,&self.board.doc,i) {
+                    Ok(label) => { ui.label(label); }
+                    Err(error) => { ui.colored_label(WARN,format!("{error} · cadrage natif affiché.")); }
+                }
+            }
             ui.collapsing("Rendu Blender   /   PNG", |ui| {
                 ui.weak("Choisir un fichier sous le dossier du projet.");
                 ui.horizontal_wrapped(|ui| {
@@ -239,11 +314,33 @@ impl Live {
                 if let Some(src) = &s.source {
                     ui.label(src.label());
                     if let Some(n) = src.frames() {
+                        if s == original {
+                            ui.horizontal_wrapped(|ui| {
+                                let ready = !self.board.pending && !self.board.conflict && self.board.playing.is_none()
+                                    && !self.board.renders.sequence_busy();
+                                if ui.add_enabled(ready, Button::new("Mémoriser la séquence"))
+                                    .on_hover_text("Contrôle tous les PNG de la séquence et mémorise ce montage. Aucun pixel modifié.")
+                                    .on_disabled_hover_text("Arrête la lecture et enregistre le plan. Attends la fin du contrôle en cours.")
+                                    .clicked() && let Err(e)=self.board.remember_sequence(&self.project,i) {
+                                    self.board.error(e);
+                                }
+                                if ui.button("Revérifier").clicked(){self.board.renders.recheck();}
+                            });
+                        }
                         ui.add(
                             egui::DragValue::new(&mut s.trim)
                                 .range(0..=n.saturating_sub(s.frames))
                                 .prefix("Entrée + "),
                         );
+                    } else if s == original {
+                        ui.weak("Image fixe sur toute la durée du plan. Enregistre le montage, puis mémorise uniquement un PNG correspondant à ce cadrage et à cette animation.");
+                        ui.horizontal_wrapped(|ui|{
+                            if ui.add_enabled(!self.board.pending && !self.board.conflict && self.board.playing.is_none(),Button::new("Mémoriser ce retour")).on_hover_text("Remplace l’empreinte locale du PNG pour ce plan, hors historique du montage. Aucun pixel modifié.").on_disabled_hover_text("Arrête la lecture et enregistre le plan.").clicked()
+                                && let Err(e)=self.board.remember_still(&self.project,i){
+                                self.board.error(e);
+                            }
+                            if ui.button("Revérifier").clicked(){self.board.renders.recheck();}
+                        });
                     }
                     if ui.button("Revenir à la caméra").clicked() {
                         s.source = None;
@@ -252,41 +349,14 @@ impl Live {
                 }
             });
             self.sound_fields(ui, &mut s, start, local);
-            if self.board.confirm == Some(s.id) && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                self.board.confirm = None;
-            }
-            if self.board.confirm == Some(s.id) {
-                ui.label(format!(
-                    "P{:02} · {} images · {} sons",
-                    s.id,
-                    s.frames,
-                    s.cues.len()
-                ));
-                ui.horizontal_wrapped(|ui| {
-                    if ui.button("Confirmer le retrait").clicked() {
-                        self.board.cut = None;
-                        self.board.edit(false, |cut, pos| {
-                            if cut.shots[i].cues.iter().any(|c| c.locked) {
-                                return Err(
-                                    "Déverrouille les sons de ce plan avant de le retirer.".into(),
-                                );
-                            }
-                            cut.shots.remove(i);
-                            pos.head = start;
-                            Ok(())
-                        });
-                    }
-                    if ui.button("Garder").clicked() {
-                        self.board.confirm = None
-                    }
-                });
-            } else if ui.small_button("Retirer le plan…").clicked() {
-                self.board.confirm = Some(s.id);
+            if ui.small_button("Retirer le plan…").clicked() {
+                self.board
+                    .shot_action(s.id, actions::Action::Remove, &self.project.root);
             }
         });
         if s != original {
-            let grouping =
-                ui.ctx().egui_wants_keyboard_input() || ui.input(|i| i.pointer.any_down());
+            let grouping = s.frames == original.frames
+                && (ui.ctx().egui_wants_keyboard_input() || ui.input(|i| i.pointer.any_down()));
             self.board.edit(grouping, |cut, pos| {
                 if cut.shots.get(i).is_some_and(|v| v.id == s.id) {
                     pos.head = start + local.min(s.frames - 1);
@@ -407,18 +477,14 @@ impl Live {
                     ui.allocate_exact_size(vec2(w, w * 0.63 + 19.), egui::Sense::click());
                 let rect = Rect::from_min_size(r.min, vec2(w, w * 0.63));
                 let (j, t) = self.board.doc.cut.locate(frame).unwrap();
-                let s = &self.board.doc.cut.shots[j];
-                let v = s.view(t);
+                let v = self.board.doc.cut.shot_view(j, t);
                 ui.painter().rect_filled(rect, 0., C::BLACK);
-                if let Some(src) = &s.source {
-                    if let Err(e) =
-                        self.board
-                            .renders
-                            .paint(ui, rect, &self.project.root, src, t + s.trim)
-                    {
-                        self.board.error(e);
-                    }
-                } else {
+                if !self
+                    .board
+                    .renders
+                    .paint_plan(ui, rect, &self.project.root, &self.board.doc, j, t)
+                    .unwrap_or(false)
+                {
                     self.board
                         .doc
                         .cut
@@ -438,6 +504,60 @@ impl Live {
                     self.board.seek(frame);
                 }
             }
+        });
+        ui.collapsing("Décalage précis", |ui| {
+            let cut = &self.board.doc.cut;
+            let left = &cut.shots[i - 1];
+            let right = &cut.shots[i];
+            let id = ui.make_persistent_id(("roll-frames", left.id, right.id, at));
+            let mut step = ui.ctx().data(|d| d.get_temp::<i32>(id)).unwrap_or(0);
+            let low = 1 - left.frames as i32;
+            let high = right.frames as i32 - 1;
+            ui.horizontal_wrapped(|ui| {
+                ui.add(
+                    egui::DragValue::new(&mut step)
+                        .range(low..=high)
+                        .suffix(" i"),
+                );
+                ui.monospace(tc(at.saturating_add_signed(step)));
+            });
+            if step != 0 {
+                match cut.rolled_pair(i, step) {
+                    Ok((a, b)) => {
+                        ui.label(format!(
+                            "P{:02} · {} i    P{:02} · {} i",
+                            a.id, a.frames, b.id, b.frames
+                        ));
+                        let new = at.saturating_add_signed(step);
+                        let keys = cut
+                            .cast
+                            .items
+                            .iter()
+                            .filter(|item| item.actor())
+                            .flat_map(|item| &item.keys)
+                            .filter(|k| (at.min(new)..at.max(new)).contains(&k.at))
+                            .count();
+                        if keys > 0 {
+                            ui.colored_label(
+                                WARN,
+                                format!("Clés passant dans le plan voisin · {keys}"),
+                            );
+                        }
+                        let right_id=right.id;
+                        if ui.button("Coupe et jeu…").on_hover_text("Recaler les gestes sélectionnés avec le raccord. Les sons verrouillés restent fixes.").clicked(){
+                            self.board.begin_retime(retime::Change::Roll{right:right_id,delta:step});
+                        }
+                        if ui.button("Déplacer la coupe").clicked() {
+                            self.board.roll(i, step);
+                            step = 0;
+                        }
+                    }
+                    Err(reason) => {
+                        ui.colored_label(WARN, reason);
+                    }
+                }
+            }
+            ui.data_mut(|d| d.insert_temp(id, step));
         });
         ui.horizontal_wrapped(|ui| {
             for step in [-5, -1, 1, 5] {

@@ -1,5 +1,6 @@
 //! Shared top bar, profile appearance preferences, and the MCP activity label.
-use super::{accent, install};
+use super::{accent, install, shortcuts::Bindings};
+mod dialog;
 use crate::{
     connector::presence::{self, Client},
     project::{atomic, canonical},
@@ -14,7 +15,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const FILE: &str = "interface-v1.json";
+const FILE: &str = "interface-v3.json";
 const MIN_HEIGHT: u16 = 35;
 const MAX_HEIGHT: u16 = 150;
 const SAVE_DELAY: Duration = Duration::from_millis(350);
@@ -25,6 +26,9 @@ pub(super) struct Preferences {
     pub(super) rgb: [u8; 3],
     pub(super) light: bool,
     height: u16,
+    zoom: u16,
+    pub(super) roomy: bool,
+    bindings: Bindings,
 }
 
 impl Default for Preferences {
@@ -33,13 +37,22 @@ impl Default for Preferences {
             rgb: [crate::ACCENT.r(), crate::ACCENT.g(), crate::ACCENT.b()],
             light: false,
             height: MIN_HEIGHT,
+            zoom: 100,
+            roomy: false,
+            bindings: Bindings::default(),
         }
     }
 }
 
 impl Preferences {
     fn read(root: &Path) -> Option<Self> {
-        let path = root.join(FILE);
+        let mut path = root.join(FILE);
+        for legacy in ["interface-v2.json", "interface-v1.json"] {
+            if path.try_exists().ok()? {
+                break;
+            }
+            path = root.join(legacy);
+        }
         if !path.symlink_metadata().ok()?.is_file() || canonical(&path).ok()? != path {
             return None;
         }
@@ -54,6 +67,8 @@ impl Preferences {
         }
         let mut prefs: Self = serde_json::from_slice(&bytes).ok()?;
         prefs.height = prefs.height.clamp(MIN_HEIGHT, MAX_HEIGHT);
+        prefs.zoom = prefs.zoom.clamp(80, 150);
+        prefs.bindings.validate();
         Some(prefs)
     }
 
@@ -80,6 +95,8 @@ struct Chrome {
     due: Option<Instant>,
     failed: bool,
     status: Option<Status>,
+    tab: Option<dialog::Tab>,
+    tools: [bool; 4],
 }
 
 fn state_id() -> egui::Id {
@@ -93,6 +110,7 @@ pub(super) fn restore(ctx: &egui::Context) {
         .and_then(Preferences::read)
         .unwrap_or_default();
     install(ctx, prefs);
+    ctx.set_zoom_factor(f32::from(prefs.zoom) / 100.);
     ctx.data_mut(|data| {
         data.insert_temp(
             state_id(),
@@ -102,67 +120,94 @@ pub(super) fn restore(ctx: &egui::Context) {
                 due: None,
                 failed: false,
                 status: None,
+                tab: None,
+                tools: [false; 4],
             },
         );
     });
 }
 
-fn settings(ui: &mut egui::Ui, prefs: &mut Preferences, failed: bool) {
-    let config = egui::containers::menu::MenuConfig::new()
-        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
-    egui::containers::menu::MenuButton::new(
-        egui::RichText::new("Interface").color(accent(ui)).strong(),
-    )
-    .config(config)
-    .ui(ui, |ui| {
-        ui.set_min_width(235.);
-        ui.horizontal(|ui| {
-            ui.strong("Couleur d’accent");
-            let [r, g, b] = prefs.rgb;
-            ui.monospace(format!("#{r:02X}{g:02X}{b:02X}"));
-        });
-        ui.horizontal(|ui| {
-            for (name, color) in [
-                ("Bleu", Preferences::default().rgb),
-                ("Turquoise", [45, 201, 181]),
-                ("Vert", [119, 203, 102]),
-                ("Ambre", [247, 174, 59]),
-                ("Corail", [245, 107, 94]),
-                ("Rose", [236, 98, 162]),
-                ("Violet", [164, 127, 245]),
-            ] {
-                let [r, g, b] = color;
-                let stroke = ui.visuals().text_color();
-                let mut chip = egui::Button::new("").fill(egui::Color32::from_rgb(r, g, b));
-                if prefs.rgb == color {
-                    chip = chip.stroke(egui::Stroke::new(2., stroke));
-                }
-                if ui.add_sized([27., 22.], chip).on_hover_text(name).clicked() {
-                    prefs.rgb = color;
-                }
+pub(crate) fn tool_status(ctx: &egui::Context, tools: Option<&crate::Tools>) {
+    if let Some(t) = tools {
+        let detected = [
+            t.geonexis.is_file(),
+            t.blender.as_ref().is_some_and(|p| p.is_file()),
+            t.python.as_ref().is_some_and(|p| p.is_file()),
+            t.pipeline.is_file(),
+        ];
+        ctx.data_mut(|d| {
+            if let Some(mut chrome) = d.get_temp::<Chrome>(state_id()) {
+                chrome.tools = detected;
+                d.insert_temp(state_id(), chrome);
             }
         });
-        ui.collapsing("Réglage RVB", |ui| {
-            for (name, value) in ["Rouge", "Vert", "Bleu"].into_iter().zip(&mut prefs.rgb) {
-                ui.add(egui::Slider::new(value, 0..=255).text(name));
+    }
+}
+pub(crate) fn bindings(ctx: &egui::Context) -> Bindings {
+    ctx.data(|d| {
+        d.get_temp::<Chrome>(state_id())
+            .map(|c| c.prefs.bindings)
+            .unwrap_or_default()
+    })
+}
+pub(crate) fn settings_open(ctx: &egui::Context) -> bool {
+    ctx.data(|d| {
+        d.get_temp::<Chrome>(state_id())
+            .is_some_and(|c| c.tab.is_some())
+    })
+}
+
+fn colors(ui: &mut egui::Ui, prefs: &mut Preferences) {
+    ui.horizontal(|ui| {
+        ui.strong("Couleur d’accent");
+        let [r, g, b] = prefs.rgb;
+        ui.monospace(format!("#{r:02X}{g:02X}{b:02X}"));
+    });
+    ui.horizontal_wrapped(|ui| {
+        for (name, color) in [
+            ("Bleu", Preferences::default().rgb),
+            ("Turquoise", [45, 201, 181]),
+            ("Vert", [119, 203, 102]),
+            ("Ambre", [247, 174, 59]),
+            ("Corail", [245, 107, 94]),
+            ("Rose", [236, 98, 162]),
+            ("Violet", [164, 127, 245]),
+            ("GitHub", [35, 134, 54]),
+            ("Claude", [217, 119, 87]),
+            ("Codex", [66, 153, 255]),
+            ("Indigo", [95, 98, 215]),
+            ("Menthe", [84, 220, 159]),
+            ("Framboise", [202, 47, 105]),
+        ] {
+            let [r, g, b] = color;
+            let stroke = ui.visuals().text_color();
+            let mut chip = egui::Button::new("").fill(egui::Color32::from_rgb(r, g, b));
+            if prefs.rgb == color {
+                chip = chip.stroke(egui::Stroke::new(2., stroke));
             }
-        });
-        ui.separator();
-        ui.add(
-            egui::Slider::new(&mut prefs.height, MIN_HEIGHT..=MAX_HEIGHT).text("Hauteur de barre"),
-        );
-        ui.checkbox(&mut prefs.light, "Interface claire");
-        if ui.button("Rétablir l’interface").clicked() {
-            *prefs = Preferences::default();
-        }
-        if failed {
-            ui.colored_label(crate::WARN, "Préférences non enregistrées.");
+            if ui.add_sized([27., 22.], chip).on_hover_text(name).clicked() {
+                prefs.rgb = color;
+            }
         }
     });
+    let rgb = ui.collapsing("Réglage RVB", |ui| {
+        for (name, value) in ["Rouge", "Vert", "Bleu"].into_iter().zip(&mut prefs.rgb) {
+            ui.add(egui::Slider::new(value, 0..=255).text(name));
+        }
+    });
+    let id = rgb.header_response.id.with("scroll-on-open");
+    let was_open = ui.ctx().data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+    if rgb.fully_open() && !was_open && rgb.body_response.is_some() {
+        ui.scroll_to_cursor(Some(egui::Align::Max));
+    }
+    ui.ctx().data_mut(|d| d.insert_temp(id, rgb.fully_open()));
 }
 
 fn mcp(ui: &mut egui::Ui, root: Option<&Path>, chrome: &mut Chrome, now: Instant) {
-    let Some(root) = root else { return };
+    let Some(root) = root else {
+        chrome.status = None;
+        return;
+    };
     let period = Duration::from_secs(1);
     if chrome
         .status
@@ -184,15 +229,24 @@ fn mcp(ui: &mut egui::Ui, root: Option<&Path>, chrome: &mut Chrome, now: Instant
         None => return,
     };
     let color = egui::Color32::from_rgb(103, 191, 131);
-    ui.horizontal(|ui| {
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(9., 12.), egui::Sense::hover());
-        ui.painter().circle_filled(rect.center(), 3., color);
-        ui.label(egui::RichText::new(label).strong())
-            .on_hover_text("Connexion locale établie sur ce projet.");
-    });
+    ui.label(
+        egui::RichText::new(format!("● {label}"))
+            .color(color)
+            .strong(),
+    )
+    .on_hover_text("Connexion locale établie sur ce projet.");
 }
 
 pub(crate) fn top(ui: &mut egui::Ui, project: Option<&Path>, body: impl FnOnce(&mut egui::Ui)) {
+    stage_top(ui, project, None, body);
+}
+
+pub(crate) fn stage_top(
+    ui: &mut egui::Ui,
+    project: Option<&Path>,
+    sharing: Option<bool>,
+    body: impl FnOnce(&mut egui::Ui),
+) -> bool {
     let ctx = ui.ctx().clone();
     let mut chrome = ctx
         .data(|data| data.get_temp::<Chrome>(state_id()))
@@ -202,37 +256,38 @@ pub(crate) fn top(ui: &mut egui::Ui, project: Option<&Path>, body: impl FnOnce(&
             due: None,
             failed: false,
             status: None,
+            tab: None,
+            tools: [false; 4],
         });
     let now = Instant::now();
     let old = chrome.prefs;
     let height = f32::from(old.height);
-    let response = egui::Panel::top("geonexis-top")
-        .exact_size(height)
-        .show_separator_line(false)
-        .frame(
-            egui::Frame::NONE
-                .fill(ui.visuals().panel_fill)
-                .inner_margin(egui::Margin::symmetric(7, 4)),
-        )
+    let response = egui::Frame::NONE
+        .fill(ui.visuals().panel_fill)
+        .inner_margin(egui::Margin::symmetric(7, 4))
         .show(ui, |ui| {
-            egui::ScrollArea::vertical()
-                .auto_shrink(false)
-                .max_height((height - 10.).max(20.))
-                .show(ui, |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(
-                            egui::RichText::new("GEONEXIS")
-                                .strong()
-                                .monospace()
-                                .color(accent(ui)),
-                        );
-                        mcp(ui, project, &mut chrome, now);
-                        settings(ui, &mut chrome.prefs, chrome.failed);
-                        ui.separator();
-                        body(ui);
-                    });
-                });
+            ui.set_min_width(ui.available_width());
+            ui.set_min_height(height - 8.);
+            // Wrap complete controls, not individual words. The requested height
+            // sets the row budget, but a narrow viewport can always grow taller.
+            let width = ui.available_width();
+            let pitch = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
+            let rows = ((height - 8. + ui.spacing().item_spacing.y) / pitch)
+                .floor()
+                .clamp(1., 4.);
+            let row_width = (width / rows).max(400.).min(width);
+            ui.horizontal_wrapped(|ui| {
+                ui.set_max_width(row_width);
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                if ui.button("Paramètres").clicked() {
+                    chrome.tab = Some(dialog::Tab::Interface);
+                }
+                ui.separator();
+                body(ui);
+                mcp(ui, project, &mut chrome, now);
+            });
         });
+    let toggle_share = dialog::show(&ctx, &mut chrome, sharing);
     let rect = response.response.rect;
     let edge = egui::Rect::from_min_max(
         egui::pos2(rect.left(), rect.bottom() - 3.),
@@ -273,7 +328,13 @@ pub(crate) fn top(ui: &mut egui::Ui, project: Option<&Path>, body: impl FnOnce(&
         chrome.prefs.height = height as u16;
     }
     if chrome.prefs != old {
-        if chrome.prefs.rgb != old.rgb || chrome.prefs.light != old.light {
+        if chrome.prefs.zoom != old.zoom {
+            ctx.set_zoom_factor(f32::from(chrome.prefs.zoom) / 100.);
+        }
+        if chrome.prefs.rgb != old.rgb
+            || chrome.prefs.light != old.light
+            || chrome.prefs.roomy != old.roomy
+        {
             install(&ctx, chrome.prefs);
         }
         chrome.due = Some(now + SAVE_DELAY);
@@ -292,6 +353,7 @@ pub(crate) fn top(ui: &mut egui::Ui, project: Option<&Path>, body: impl FnOnce(&
         }
     }
     ctx.data_mut(|data| data.insert_temp(state_id(), chrome));
+    toggle_share
 }
 
 #[cfg(test)]
@@ -336,6 +398,102 @@ mod tests {
     }
 
     #[test]
+    fn extra_height_reflows_whole_buttons() {
+        let ctx = egui::Context::default();
+        let draw = || {
+            let mut buttons = Vec::new();
+            ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1050., 490.),
+                    )),
+                    ..Default::default()
+                },
+                |ui| {
+                    top(ui, None, |ui| {
+                        for label in [
+                            "Créer un projet…",
+                            "Ouvrir un projet…",
+                            "Ouvrir un monde…",
+                            "Bibliothèque de mondes",
+                            "Retour au projet en cours",
+                        ] {
+                            let rect = ui.button(label).rect;
+                            assert!(ui.clip_rect().contains_rect(rect));
+                            assert!(buttons.iter().all(|other| !rect.intersects(*other)));
+                            buttons.push(rect);
+                        }
+                    });
+                },
+            )
+            .drop_without_applying_deltas();
+            buttons.last().unwrap().bottom()
+        };
+        let single = draw();
+        ctx.data_mut(|d| {
+            let mut chrome = d.get_temp::<Chrome>(state_id()).unwrap();
+            chrome.prefs.height = 105;
+            d.insert_temp(state_id(), chrome);
+        });
+        assert!(draw() > single);
+    }
+
+    #[test]
+    fn settings_cover_three_pages_and_keep_the_toolbar_reachable() {
+        let ctx = egui::Context::default();
+        for width in [590., 820., 1420.] {
+            for tab in [
+                dialog::Tab::Interface,
+                dialog::Tab::Keys,
+                dialog::Tab::Connectors,
+            ] {
+                for _ in 0..2 {
+                    ctx.run_ui(
+                        egui::RawInput {
+                            screen_rect: Some(egui::Rect::from_min_size(
+                                egui::Pos2::ZERO,
+                                egui::vec2(width, 490.),
+                            )),
+                            ..Default::default()
+                        },
+                        |ui| {
+                            top(ui, None, |ui| {
+                                for label in [
+                                    "Projets",
+                                    "Carte",
+                                    "Plateau 3D",
+                                    "Storyboard",
+                                    "Animatique",
+                                    "Blender",
+                                    "Partager avec Codex",
+                                    "Cadrer",
+                                    "Voir caméra",
+                                    "+ Caméra",
+                                    "Vue",
+                                ] {
+                                    let rect = ui.button(label).rect;
+                                    assert!(
+                                        ui.clip_rect().contains(rect.center()),
+                                        "{label} {rect:?}"
+                                    );
+                                }
+                            });
+                            ctx.data_mut(|d| {
+                                let mut c = d.get_temp::<Chrome>(state_id()).unwrap();
+                                c.tab = Some(tab);
+                                d.insert_temp(state_id(), c);
+                            });
+                        },
+                    )
+                    .drop_without_applying_deltas();
+                    assert!(settings_open(&ctx));
+                }
+            }
+        }
+    }
+
+    #[test]
     fn appearance_round_trip_and_height_bound() {
         let path = std::env::temp_dir().join(format!(
             "gx-interface-{}-{}",
@@ -348,15 +506,32 @@ mod tests {
         fs::create_dir(&path).unwrap();
         let root = canonical(&path).unwrap();
         assert!(Preferences::read(&root).is_none());
+        let legacy = root.join("interface-v1.json");
+        let bytes = br#"{"height":42,"light":false,"rgb":[25,27,34]}"#;
+        fs::write(&legacy, bytes).unwrap();
+        let migrated = Preferences::read(&root).unwrap();
+        assert_eq!(migrated.height, 42);
+        assert_eq!(migrated.zoom, 100);
+        let v2 = root.join("interface-v2.json");
+        let previous = br#"{"height":54,"zoom":110,"bindings":[1,0,2,3,4,5,6,7,8,9]}"#;
+        fs::write(&v2, previous).unwrap();
+        let upgraded = Preferences::read(&root).unwrap();
+        assert_eq!(upgraded.zoom, 110);
+        assert_eq!(serde_json::to_value(upgraded.bindings).unwrap()[0], 1);
         let custom = Preferences {
             rgb: [180, 51, 199],
             light: true,
             height: 94,
+            roomy: true,
+            zoom: 125,
+            ..Preferences::default()
         };
         custom.save(&root).unwrap();
         let ctx = egui::Context::default();
         let loaded = Preferences::read(&root).unwrap();
         assert!(loaded == custom);
+        assert_eq!(fs::read(legacy).unwrap(), bytes);
+        assert_eq!(fs::read(v2).unwrap(), previous);
         install(&ctx, loaded);
         assert!(!ctx.global_style().visuals.dark_mode);
         Preferences {

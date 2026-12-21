@@ -23,7 +23,7 @@ impl Home {
                         vec2((width - picture.x - 26.).max(200.), picture.y),
                         egui::Layout::top_down(egui::Align::Min),
                         |ui| {
-                            ui.add_space(25.);
+                            ui.add_space(19.);
                             ui.horizontal(|ui| {
                                 ui.add_space(18.);
                                 ui.vertical(|ui| {
@@ -39,18 +39,23 @@ impl Home {
                                     );
                                     ui.add(
                                         egui::Label::new(
-                                            RichText::new(&entry.title).size(28.).strong(),
+                                            RichText::new(&entry.title).size(29.).strong(),
                                         )
                                         .truncate(),
-                                    );
-                                    ui.add(egui::Label::new(&entry.subtitle).truncate());
+                                    )
+                                    .on_hover_text(&entry.title);
+                                    ui.add(
+                                        egui::Label::new(RichText::new(&entry.subtitle).weak())
+                                            .truncate(),
+                                    )
+                                    .on_hover_text(&entry.subtitle);
                                     ui.add_space(8.);
                                     let workspace = if crate::stage::resume(&entry.root) {
                                         "Plateau 3D / Storyboard"
                                     } else {
                                         "Carte"
                                     };
-                                    ui.monospace(format!("Espace   /   {workspace}"));
+                                    ui.label(workspace);
                                     ui.add_space(12.);
                                     ui.add(
                                         Button::new(if entry.opened == 0 {
@@ -58,6 +63,7 @@ impl Home {
                                         } else {
                                             "Reprendre"
                                         })
+                                        .min_size(vec2(145., 32.))
                                         .fill(ui.visuals().selection.bg_fill),
                                     )
                                     .clicked()
@@ -135,7 +141,7 @@ impl Home {
                         }))
                         .truncate(),
                     );
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         if ui
                             .small_button(if found { "Ouvrir" } else { "Localiser…" })
                             .clicked()
@@ -171,6 +177,10 @@ impl Home {
     }
 }
 
+pub(super) fn remove_button(label: &str) -> Button<'_> {
+    Button::new(RichText::new(label).color(Color32::WHITE)).fill(Color32::from_rgb(168, 42, 48))
+}
+
 fn actions(ui: &mut Ui, entry: &Entry, found: bool, action: &mut CardAction) {
     ui.set_min_width(182.);
     ui.set_max_width(320.);
@@ -193,6 +203,7 @@ fn actions(ui: &mut Ui, entry: &Entry, found: bool, action: &mut CardAction) {
         ("Renommer dans la bibliothèque…", CardAction::Rename),
         ("Détails du projet…", CardAction::Details),
         ("Dupliquer la mise en scène…", CardAction::Duplicate),
+        ("Récupérer un montage…", CardAction::Recovery),
         (
             if entry.archived {
                 "Sortir des archives"
@@ -210,7 +221,10 @@ fn actions(ui: &mut Ui, entry: &Entry, found: bool, action: &mut CardAction) {
         }
     }
     ui.separator();
-    if ui.button("Retirer de la bibliothèque…").clicked() {
+    if ui
+        .add(remove_button("Retirer de la bibliothèque…"))
+        .clicked()
+    {
         *action = CardAction::Forget;
         ui.close();
     }
@@ -219,6 +233,7 @@ fn actions(ui: &mut Ui, entry: &Entry, found: bool, action: &mut CardAction) {
 pub(super) enum CardAction {
     Archive,
     Duplicate,
+    Recovery,
     Details,
     Identify,
     Forget,

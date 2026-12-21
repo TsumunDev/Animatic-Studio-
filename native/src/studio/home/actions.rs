@@ -20,6 +20,9 @@ impl Home {
                 next.archived = !next.archived;
                 book.upsert(next)
             }),
+            CardAction::Recovery => {
+                self.duplicate = Some(super::duplicate::Dialog::recovery(entry))
+            }
             CardAction::Duplicate => self.duplicate = Some(super::duplicate::Dialog::new(entry)),
             CardAction::Details => self.details = Some(super::details::Details::new(entry)),
             CardAction::Identify => {
@@ -226,8 +229,8 @@ impl Home {
             };
             ui.horizontal(|ui| {
                 cancel = ui.button("Annuler").clicked();
-                let label = if pending.name.is_some() { "Renommer" } else { "Retirer" };
-                confirm |= ui.add_enabled(valid, egui::Button::new(label)).clicked();
+                let button = if pending.name.is_some() { egui::Button::new("Renommer") } else { super::cards::remove_button("Retirer") };
+                confirm |= ui.add_enabled(valid, button).clicked();
             });
         });
         if cancel || response.should_close() {

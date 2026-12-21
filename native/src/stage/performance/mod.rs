@@ -6,16 +6,22 @@ use super::{
 use crate::project::R;
 use eframe::egui;
 use serde::{Deserialize, Serialize};
+mod action_move;
 mod appearance;
 mod blockbench;
 mod export;
 mod floor;
 mod gizmo;
 mod inspector;
+pub(super) mod layers;
 mod library;
 mod models;
 mod overlay;
+mod placement;
 mod pose;
+mod poses;
+#[cfg(test)]
+mod river;
 pub(super) mod sets;
 #[cfg(test)]
 pub(super) mod tests;
@@ -54,7 +60,8 @@ pub(super) fn validate_root_pose(position: Point, yaw: f32) -> R<()> {
 #[serde(deny_unknown_fields)]
 pub(in crate::stage) struct Keyframe {
     pub at: u32,
-    start: u32,
+    // A clip may already be in progress at scene frame zero after a shot move.
+    start: i32,
     pub pos: Point,
     yaw: f32,
     pub clip: usize,
@@ -114,6 +121,13 @@ pub(in crate::stage) struct Item {
     link: Option<Link>,
 }
 impl Item {
+    pub(in crate::stage) fn once_span(&self, key: &Keyframe) -> Option<[u32; 2]> {
+        let length = self.asset.as_ref()?.once_length(key.clip)?;
+        let duration = (length * 24. / key.speed).ceil() as u32;
+        let end = i64::from(key.start) + i64::from(duration);
+        Some([key.start.max(0) as u32, end.max(0).try_into().ok()?])
+    }
+
     fn rig(&self, clip: usize, time: f32) -> models::Model {
         if let Some(asset) = &self.asset {
             asset.sample(clip, time)
@@ -146,7 +160,12 @@ impl Item {
     fn can_move_root(&self) -> bool {
         self.visible && !self.locked && self.link.is_none()
     }
-    fn update_root_at(&mut self, frame: u32, position: Point, yaw: f32) -> R<()> {
+    pub(in crate::stage) fn update_root_at(
+        &mut self,
+        frame: u32,
+        position: Point,
+        yaw: f32,
+    ) -> R<()> {
         self.update_pose_at(frame, Some((position, yaw)), &[])
     }
     pub(super) fn set_root_pose_at(&mut self, frame: u32, position: Point, yaw: f32) -> R<()> {
@@ -184,6 +203,20 @@ impl Item {
             locked: self.locked,
         }
     }
+    pub(in crate::stage) fn tracking_point(&self, frame: u32, height: f32) -> Point {
+        let i = self
+            .keys
+            .partition_point(|k| k.at <= frame)
+            .saturating_sub(1);
+        let a = &self.keys[i];
+        let mut p = a.pos;
+        if let Some(b) = self.keys.get(i + 1) {
+            let t = f64::from(frame.saturating_sub(a.at)) / f64::from(b.at - a.at);
+            p = std::array::from_fn(|j| a.pos[j] + (b.pos[j] - a.pos[j]) * t);
+        }
+        p[1] += f64::from(height * self.scale);
+        p
+    }
     fn sample(&self, frame: u32) -> Keyframe {
         let i = self.keys.partition_point(|k| k.at <= frame) - 1;
         let mut a = self.keys[i].clone();
@@ -191,7 +224,7 @@ impl Item {
             && a.at != frame
         {
             let t = f64::from(frame - a.at) / f64::from(b.at - a.at);
-            a.pos = std::array::from_fn(|j| a.pos[j] + (b.pos[j] - a.pos[j]) * t);
+            a.pos = self.tracking_point(frame, 0.);
             let blend = |x: f32, y: f32| {
                 pose::bounded_angle(x + ((y - x + 180.).rem_euclid(360.) - 180.) * t as f32)
             };
@@ -217,14 +250,14 @@ impl Item {
     }
     fn retime(&mut self, index: usize, at: u32) {
         let key = &mut self.keys[index];
-        let old = key.at;
+        let old = key.at as i32;
         key.at = at;
         if key.start == old {
             for next in self.keys[index..].iter_mut().take_while(|k| k.start == old) {
-                next.start = at;
+                next.start = at as i32;
             }
         } else {
-            key.start = key.start.min(at);
+            key.start = key.start.min(at as i32);
         }
     }
     fn visible_in(&self, cast: &Cast) -> bool {
@@ -239,6 +272,8 @@ impl Item {
 #[serde(deny_unknown_fields)]
 pub(in crate::stage) struct Cast {
     edition: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layers: Option<layers::Layers>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub changes: Vec<super::terrain::Change>,
     pub next: u64,
@@ -250,17 +285,22 @@ impl Default for Cast {
             edition: 1,
             next: 1,
             changes: vec![],
+            layers: None,
             items: vec![],
         }
     }
 }
 impl Cast {
     pub fn pristine(&self) -> bool {
-        self.next == 1 && self.items.is_empty() && self.changes.is_empty()
+        self.next == 1 && self.items.is_empty() && self.changes.is_empty() && self.layers.is_none()
     }
     pub fn validate(&self) -> R<()> {
         let err = || "Distribution ou animation invalide.".to_owned();
         if !super::brush::validate(&self.changes)
+            || self
+                .layers
+                .as_ref()
+                .is_some_and(|l| !l.check(&self.changes))
             || self.edition != 1
             || self.next == 0
             || self.next > 1_000_000_000
@@ -272,7 +312,7 @@ impl Cast {
         }
         for s in &self.items {
             if let Some(a) = &s.asset {
-                if s.model != 0 {
+                if s.model != 0 && (s.model != ACTORS || s.keys.len() != 1 || s.keys[0].clip != 0) {
                     return Err(err());
                 }
                 a.validate()?;
@@ -297,7 +337,8 @@ impl Cast {
             let rig = s.rig(0, 0.);
             let clips = s.clips().len();
             for k in &s.keys {
-                if k.start > k.at
+                if k.start < -(MAX_TIME as i32)
+                    || k.start > k.at as i32
                     || k.at >= MAX_TIME
                     || k.clip >= clips
                     || !(0.1..=4.).contains(&k.speed)
@@ -361,11 +402,18 @@ pub(super) struct Editor {
     pub(super) selected: Option<u64>,
     pub place: bool,
     pub resume: Option<std::path::PathBuf>,
+    pub(super) production: super::transfer::production::Panel,
     bones: bool,
     bone: usize,
     delete: bool,
     set: sets::Library,
     models: library::Shelf,
+    poses: poses::Shelf,
+    as_prop: bool,
+    pending_model: Option<(blockbench::Catalog, Option<Point>)>,
+    replacement: Option<blockbench::Replacement>,
+    model_folder: blockbench::Folder,
+    deferred_drop: Option<std::path::PathBuf>,
     gizmo: gizmo::Gizmo,
 }
 impl Live {

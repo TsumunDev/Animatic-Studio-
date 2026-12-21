@@ -1,10 +1,12 @@
 //! Read-only scene telemetry. One writer per live window. No project-provided paths.
 use super::*;
+mod framing;
 pub(crate) mod gateway;
 mod inbox;
 mod poses;
 pub(crate) mod proposals;
 mod reports;
+mod shots;
 use crate::{
     connector::presence,
     project::{State, atomic, canonical, identity},
@@ -103,7 +105,7 @@ fn snapshot(f: &Frame, rig: &Rig, b: &story::Board, live: Option<&Live>) -> Scen
     let shot = cut.locate(head).map(|(i, t)| {
         let s = &cut.shots[i];
         let mut camera = s.camera.clone();
-        camera.view = s.view(t);
+        camera.view = cut.shot_view(i, t);
         Shot {
             id: s.id,
             start: head - t,
@@ -116,7 +118,7 @@ fn snapshot(f: &Frame, rig: &Rig, b: &story::Board, live: Option<&Live>) -> Scen
         .iter()
         .find(|c| Some(c.id) == rig.selected)
         .cloned();
-    let monitor = live.and_then(|l| l.review.preview.clone()).or_else(|| {
+    let monitor = live.and_then(|l| l.active_camera()).or_else(|| {
         b.monitor()
             .or_else(|| live.map_or_else(|| selected_camera.clone(), |l| l.edit.clone()))
     });
@@ -147,7 +149,8 @@ fn snapshot(f: &Frame, rig: &Rig, b: &story::Board, live: Option<&Live>) -> Scen
             .filter(|_| b.mode() == Mode::Stage)
             .map_or_else(default_cast_shadow, |l| l.cast_shadow),
         proposal_preview: live.is_some_and(|l| l.review.preview.is_some()),
-        follows_cut: b.follows() && !live.is_some_and(|l| l.review.preview.is_some()),
+        follows_cut: b.follows()
+            && !live.is_some_and(|l| l.review.preview.is_some() || l.audition().is_some()),
         selected_item: live
             .and_then(|l| l.editor.selected)
             .filter(|id| cut.cast.items.iter().any(|i| i.id == *id)),
@@ -214,6 +217,7 @@ impl Stream {
                 let name = format!("stage-{slot}.json");
                 let _ = fs::remove_file(root.join(&name));
                 let mut wrote = false;
+                let mut locations = reports::LocationCache::default();
                 while let Ok((stamp, mut scene, sharing)) = rx.recv() {
                     if canonical(&root).as_deref() != Ok(root.as_path()) {
                         break;
@@ -229,7 +233,7 @@ impl Stream {
                         break;
                     };
                     if sharing && let Some(resources) = &mut scene.resources {
-                        resources.check(&project);
+                        resources.check(&project, &mut locations);
                     }
                     let packet = Packet {
                         version: 1,

@@ -8,6 +8,7 @@ pub(super) fn key(id: &str, props: &[(String, String)]) -> Option<String> {
         return None;
     }
     let (mut half, mut facing, mut shape) = (None, None, None);
+    let mut water = false;
     for (k, v) in props {
         match (k.as_str(), v.as_str()) {
             ("half", h @ ("bottom" | "top")) if half.is_none() => half = Some(h),
@@ -18,7 +19,7 @@ pub(super) fn key(id: &str, props: &[(String, String)]) -> Option<String> {
                 "shape",
                 s @ ("straight" | "inner_left" | "inner_right" | "outer_left" | "outer_right"),
             ) if shape.is_none() => shape = Some(s),
-            ("waterlogged", "false") => {}
+            ("waterlogged", "false" | "true") if !water => water = true,
             _ => return None,
         }
     }
@@ -189,7 +190,7 @@ impl Mesh {
 }
 
 #[test]
-fn signed_steps_are_dry_and_directional() {
+fn signed_steps_retain_direction_in_water() {
     let mut props = vec![
         ("half".into(), "bottom".into()),
         ("shape".into(), "inner_right".into()),
@@ -198,5 +199,10 @@ fn signed_steps_are_dry_and_directional() {
     let id = "minecraft:oak_stairs";
     assert_eq!(expected(&key(id, &props).unwrap()), Some(0xf7));
     props.push(("waterlogged".into(), "true".into()));
+    assert_eq!(expected(&key(id, &props).unwrap()), Some(0xf7));
+    props.push(("waterlogged".into(), "false".into()));
+    assert!(key(id, &props).is_none());
+    props.pop();
+    props.last_mut().unwrap().1 = "maybe".into();
     assert!(key(id, &props).is_none());
 }

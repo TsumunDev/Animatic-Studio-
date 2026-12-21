@@ -25,6 +25,18 @@ pub(super) struct Volume {
     width: usize,
     depth: usize,
     pub missing: usize,
+    versions: std::collections::BTreeSet<Option<i32>>,
+}
+
+impl super::Source {
+    pub(in crate::stage) fn data_versions(&self) -> String {
+        self.volume
+            .versions
+            .iter()
+            .map(|version| version.map_or_else(|| "inconnue".into(), |v| v.to_string()))
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
 }
 
 impl Volume {
@@ -44,6 +56,7 @@ impl Volume {
             width,
             depth,
             missing: 0,
+            versions: Default::default(),
         };
         let mut checked_regions = HashSet::new();
         let mut remaining = MAX_SECTIONS;
@@ -57,6 +70,9 @@ impl Volume {
                 regular_or_missing(&region.join(format!("c.{cx}.{cz}.mcc")))?;
                 let source = world::read_chunk_with_biomes(region, cx, cz)
                     .map_err(|e| format!("Chunk Java {cx} / {cz} illisible. {e}"))?;
+                if let Some(chunk) = &source {
+                    volume.versions.insert(chunk.data_version);
+                }
                 let column = match source {
                     Some(chunk) => Some(Column::read(
                         &chunk,
@@ -77,6 +93,11 @@ impl Volume {
         Ok(volume)
     }
 
+    pub(super) fn missing_at(&self, [x, _, z]: [i32; 3]) -> bool {
+        let cx = (x.div_euclid(16) - self.x) as usize;
+        let cz = (z.div_euclid(16) - self.z) as usize;
+        cx >= self.width || cz >= self.depth || self.columns[cz * self.width + cx].is_none()
+    }
     pub fn put(&mut self, [x, y, z]: [i32; 3], id: u16) {
         let cx = (x.div_euclid(16) - self.x) as usize;
         let cz = (z.div_euclid(16) - self.z) as usize;

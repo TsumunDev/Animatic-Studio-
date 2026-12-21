@@ -27,7 +27,14 @@ impl Ray {
                 return None;
             }
         }
-        Some((t, Hit { cell, corners }))
+        Some((
+            t,
+            Hit {
+                cell,
+                corners,
+                side: face.side,
+            },
+        ))
     }
 
     fn interval(&self, min: Vec3, max: Vec3) -> Option<(f64, f64, usize)> {
@@ -52,7 +59,9 @@ impl Ray {
         (near < far && far > 0.05).then_some((near, far, side))
     }
 }
+#[derive(Clone, Copy)]
 pub(in crate::stage) struct Hit {
+    pub side: usize,
     pub cell: [i32; 3],
     pub corners: [Vec3; 4],
 }
@@ -63,12 +72,26 @@ impl Source {
         uv: egui::Vec2,
         applied: &[Change],
     ) -> Option<Hit> {
+        self.pick_slice(view, uv, applied, None)
+    }
+    pub(in crate::stage) fn pick_slice(
+        &self,
+        view: View,
+        uv: egui::Vec2,
+        applied: &[Change],
+        ceiling: Option<i32>,
+    ) -> Option<Hit> {
+        let mut max = self.crop.max;
+        if let Some(y) = ceiling {
+            max[1] = max[1].min(y);
+        }
+        if max[1] < self.crop.min[1] {
+            return None;
+        }
         let (eye, direction) = motion::ray(view, uv);
         let ray = Ray { eye, direction };
-        let (near, far, _) = ray.interval(
-            self.crop.min.map(f64::from),
-            self.crop.max.map(|v| f64::from(v) + 1.),
-        )?;
+        let (near, far, _) =
+            ray.interval(self.crop.min.map(f64::from), max.map(|v| f64::from(v) + 1.))?;
         let start = near.max(0.05) + 1e-7;
         let mut cell = std::array::from_fn(|i| (eye[i] + start * direction[i]).floor() as i32);
         let step = direction.map(|v| if v < 0. { -1 } else { 1 });
@@ -88,12 +111,12 @@ impl Source {
         });
         // At most 320 + 320 + 4096 voxel boundaries inside this crop.
         for _ in 0..4800 {
-            if !self.contains(cell) {
+            if !self.contains(cell) || cell[1] > max[1] {
                 break;
             }
             let (id, _) = self.applied_id(cell, applied);
-            if id != 0 && self.palette.plant(id).is_none() {
-                let model = slabs::lookup(&self.atlas, &self.palette, id);
+            let model = slabs::lookup(&self.atlas, &self.palette, id);
+            if id != 0 && (self.palette.plant(id).is_none() || model.is_some()) {
                 let mut closest = None;
                 if let Some(panel) = model.filter(|m| m.panel) {
                     if let Some((_, hit)) = panel
@@ -126,7 +149,21 @@ impl Source {
                         }
                     }
                 } else {
-                    let [bottom, top] = model.map_or([0., 1.], |m| m.span());
+                    let [bottom, top] = if self.palette.get(id).shape == super::Shape::Liquid
+                        && let Some(level) = self.palette.water[usize::from(id)]
+                    {
+                        let [x, y, z] = cell;
+                        let above = self.applied_id([x, y + 1, z], applied).0;
+                        [
+                            0.,
+                            super::water::height(
+                                level,
+                                self.palette.water[usize::from(above)].is_some(),
+                            ),
+                        ]
+                    } else {
+                        model.map_or([0., 1.], |m| m.span())
+                    };
                     let mut min = cell.map(f64::from);
                     let mut max = min.map(|v| v + 1.);
                     max[1] = min[1] + f64::from(top);
@@ -156,7 +193,11 @@ impl Source {
                             p
                         },
                     );
-                    return Some(Hit { cell, corners });
+                    return Some(Hit {
+                        cell,
+                        corners,
+                        side,
+                    });
                 }
             }
             let boundary = next[0].min(next[1]).min(next[2]);

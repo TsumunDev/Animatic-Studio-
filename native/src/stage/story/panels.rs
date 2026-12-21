@@ -1,4 +1,5 @@
 use super::*;
+pub(super) mod cinema;
 mod inspector;
 
 impl Live {
@@ -6,7 +7,7 @@ impl Live {
         let mode = self.board.mode();
         for (m, name) in [
             (Mode::Stage, "Plateau 3D"),
-            (Mode::Board, "Planche"),
+            (Mode::Board, "Storyboard"),
             (Mode::Film, "Animatique"),
         ] {
             if ui
@@ -20,10 +21,13 @@ impl Live {
         }
         if mode == Mode::Stage {
             if ui
-                .add_enabled(!self.dirty() && self.edit.is_some(), Button::new("+ Plan"))
+                .add_enabled(
+                    !self.dirty() && self.camera_for_plan().is_some(),
+                    Button::new("+ Plan"),
+                )
                 .on_hover_text("Ajouter la caméra enregistrée au storyboard")
                 .clicked()
-                && let Some(c) = self.edit.clone()
+                && let Some(c) = self.camera_for_plan().cloned()
             {
                 self.board.append(c);
             }
@@ -55,6 +59,7 @@ impl Live {
         }
     }
     pub(in crate::stage) fn story_message(&mut self, ui: &mut Ui) {
+        self.board.shot_dialog(ui.ctx());
         if self.board.notice.is_empty() && self.board.audio_error.is_empty() {
             return;
         }
@@ -82,16 +87,18 @@ impl Live {
         });
     }
     pub(in crate::stage) fn story_page(&mut self, ui: &mut Ui) {
-        self.board.timeline(ui, &self.project.root);
-        egui::Panel::right("edit-inspector")
-            .default_size(296.)
-            .min_size(250.)
+        self.timeline(ui);
+        let side = egui::Panel::right(layout::widget(ui.ctx(), "edit-inspector"))
+            .default_size(f32::from(self.layout.panel))
+            .min_size(272.)
+            .max_size((ui.available_width() * 0.55).clamp(272., 720.))
             .resizable(true)
             .show(ui, |ui| {
                 egui::ScrollArea::vertical()
                     .id_salt("edit-fields")
                     .show(ui, |ui| self.inspector(ui));
             });
+        self.remember_size(ui, side.response.rect.width(), false);
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::NONE
@@ -122,6 +129,10 @@ impl Live {
             return;
         };
         self.stage_frame();
+        if self.compare_player(ui, i, t) {
+            return;
+        }
+        self.board.sketch_tools(ui);
         let shot = &self.board.doc.cut.shots[i];
         ui.horizontal_wrapped(|ui| {
             ui.label(
@@ -139,43 +150,34 @@ impl Live {
                 t + 1,
                 shot.frames
             ));
-            if shot.end.is_some() {
+            if shot.moving() {
                 ui.colored_label(theme::accent(ui), "Mouvement");
             }
         });
-        let (r, response) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click());
+        let (r, response) =
+            ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
         ui.painter().rect_filled(r, 0., C::BLACK);
-        if let Some(src) = &shot.source {
-            match self
-                .board
+        let returned =
+            self.board
                 .renders
-                .paint(ui, r, &self.project.root, src, t + shot.trim)
-            {
-                Ok(true) => {}
-                Ok(false) => {
-                    ui.painter().text(
-                        r.center(),
-                        Align2::CENTER_CENTER,
-                        "Décodage…",
-                        FontId::monospace(13.),
-                        theme::accent(ui),
-                    );
-                }
-                Err(e) => {
-                    ui.painter().text(
-                        r.center(),
-                        Align2::CENTER_CENTER,
-                        e,
-                        FontId::monospace(12.),
-                        WARN,
-                    );
-                }
-            }
-        } else {
-            let view = shot.view(t);
+                .paint_plan(ui, r, &self.project.root, &self.board.doc, i, t);
+        if !matches!(returned, Ok(true)) {
+            let view = self.board.doc.cut.shot_view(i, t);
             self.scene.paint(ui, motion::fit(r, view.aspect), view, 0);
+            if let Err(error) = returned {
+                ui.painter().text(
+                    r.center_top() + vec2(0., 8.),
+                    Align2::CENTER_TOP,
+                    format!("Caméra native · {error}"),
+                    FontId::proportional(12.),
+                    WARN,
+                );
+            }
         }
-        if response.double_clicked() {
+        let frame = motion::fit(r, shot.camera.view.aspect);
+        self.board
+            .sketch(ui, frame, &response, i, &self.project.root);
+        if response.double_clicked() && self.board.desk.tool == 0 {
             self.board.toggle(&self.project.root)
         }
     }
@@ -191,7 +193,17 @@ impl Live {
         });
         ui.separator();
         let selected = self.board.current().map(|(i, _)| i);
+        if let Some(i) = selected
+            && !ui.ctx().egui_wants_keyboard_input()
+            && ui.input(|k| k.key_pressed(Key::Enter))
+        {
+            self.board
+                .seek(self.board.doc.cut.start(i) + self.board.doc.cut.shots[i].poster());
+            self.board.switch(Mode::Film);
+        }
+        let fingerprint = self.board.desk.fingerprint(&self.board.doc.cut);
         let mut choose = None;
+        let mut action = None;
         let mut move_to = None;
         egui::ScrollArea::vertical()
             .id_salt("shot-grid")
@@ -214,26 +226,15 @@ impl Live {
                                 choose = Some((i, response.double_clicked()))
                             }
                             response.context_menu(|ui| {
-                                ui.strong(format!("P{:02} · {} images", s.id, s.frames));
-                                if ui.button("Aller au début du plan").clicked() {
-                                    choose = Some((i, false));
-                                    ui.close();
-                                }
-                                if ui.button("Lire à partir du plan").clicked() {
-                                    choose = Some((i, true));
-                                    ui.close();
-                                }
-                                if ui.button("Copier le repère").clicked() {
-                                    ui.ctx().copy_text(format!(
-                                        "P{:02} · {} · {}",
-                                        s.id,
-                                        tc(self.board.doc.cut.start(i)),
-                                        s.camera.name
-                                    ));
-                                    ui.close();
-                                }
+                                action = actions::menu(
+                                    ui,
+                                    &self.board.doc.cut,
+                                    i,
+                                    self.board.doc.pos.head,
+                                )
+                                .map(|op| (s.id, op));
                             });
-                            if response.drag_started() {
+                            if response.drag_started_by(egui::PointerButton::Primary) {
                                 response.dnd_set_drag_payload(i);
                             }
                             if let Some(src) = response.dnd_release_payload::<usize>()
@@ -288,28 +289,28 @@ impl Live {
                                 rect.right_bottom() - vec2(0., 52.),
                             );
                             p.rect_filled(frame, 0., C::BLACK);
-                            let v = s.view(0);
+                            let v = self.board.doc.cut.shot_view(i, s.poster());
                             let inner = motion::fit(frame, v.aspect);
-                            if let Some(src) = s.source.as_ref().filter(|_| active) {
-                                if let Err(e) = self.board.renders.paint(
-                                    ui,
-                                    frame,
-                                    &self.project.root,
-                                    src,
-                                    s.trim,
-                                ) {
-                                    p.text(
-                                        frame.center(),
-                                        Align2::CENTER_CENTER,
-                                        e,
-                                        FontId::proportional(11.),
-                                        WARN,
-                                    );
-                                }
-                            } else {
+                            let returned = active
+                                && self
+                                    .board
+                                    .renders
+                                    .paint_plan(
+                                        ui,
+                                        frame,
+                                        &self.project.root,
+                                        &self.board.doc,
+                                        i,
+                                        s.poster(),
+                                    )
+                                    .unwrap_or(false);
+                            if !returned {
                                 let cut = &self.board.doc.cut;
-                                cut.cast
-                                    .draw(&mut self.scene, self.floor.origin, cut.start(i));
+                                cut.cast.draw(
+                                    &mut self.scene,
+                                    self.floor.origin,
+                                    cut.start(i) + s.poster(),
+                                );
                                 if !self.scene.still(ui, inner, v, &self.project.root) {
                                     p.text(
                                         frame.center(),
@@ -319,6 +320,20 @@ impl Live {
                                         theme::accent(ui),
                                     );
                                 }
+                            }
+                            self.board.desk.paint(&self.project.root, &p, inner, s);
+                            if let Some(src) = response.dnd_hover_payload::<usize>()
+                                && *src != i
+                            {
+                                let x = if *src < i {
+                                    rect.right() - 2.
+                                } else {
+                                    rect.left() + 2.
+                                };
+                                p.line_segment(
+                                    [pos2(x, rect.top()), pos2(x, rect.bottom())],
+                                    Stroke::new(4., GOLD),
+                                );
                             }
                             if s.arrow > 0 {
                                 let angle = (s.arrow - 1) as f32 * std::f32::consts::FRAC_PI_4;
@@ -334,7 +349,7 @@ impl Live {
                                 FontId::proportional(14.),
                                 ink,
                             );
-                            let stale = std::iter::once(&s.camera).chain(&s.end).any(|saved| {
+                            let stale = s.cameras().any(|saved| {
                                 self.rig.cameras.iter().all(|c| {
                                     c.id != saved.id
                                         || c.revision != saved.revision
@@ -343,8 +358,8 @@ impl Live {
                             });
                             let detail = format!(
                                 "{}   ·   {}{}{}",
-                                s.framing,
-                                s.camera.name,
+                                s.state(&fingerprint, self.board.doc.cut.start(i)),
+                                format_args!("{} · i{}", s.framing, s.poster()),
                                 if s.end.is_some() { "   /   MVT" } else { "" },
                                 if stale { "   *" } else { "" }
                             );
@@ -370,18 +385,12 @@ impl Live {
                     ui.add_space(6.);
                 }
             });
+        if let Some((id, op)) = action {
+            self.board.shot_action(id, op, &self.project.root);
+            return;
+        }
         if let Some((i, play)) = choose {
-            self.board.cut = None;
-            self.board.seek(self.board.doc.cut.start(i));
-            if play {
-                if self.board.doc.pos.repeat {
-                    let [a, b] = self.board.doc.pos.bounds(self.board.doc.cut.total());
-                    if !(a..b).contains(&self.board.doc.pos.head) {
-                        self.board.doc.pos.repeat = false;
-                    }
-                }
-                self.board.toggle(&self.project.root);
-            }
+            self.board.go_to_shot(i, play, &self.project.root);
         }
         if let Some((i, j)) = move_to {
             self.board.reorder(i, j);

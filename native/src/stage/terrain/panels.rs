@@ -137,7 +137,7 @@ pub(super) fn visible(
     cell: [i32; 3],
     atlas: &Atlas,
     palette: &Palette,
-    at: impl FnOnce([i32; 3]) -> u16,
+    at: impl Fn([i32; 3]) -> u16,
 ) -> bool {
     if !face.cull {
         return true;
@@ -145,7 +145,21 @@ pub(super) fn visible(
     let mut neighbor = cell;
     neighbor[face.side / 2] += if face.side.is_multiple_of(2) { -1 } else { 1 };
     let id = at(neighbor);
-    !matches!(palette.block(id), Block::Opaque(_)) || lookup(atlas, palette, id).is_some()
+    if let Some(model) = lookup(atlas, palette, id) {
+        let name = &palette.names[usize::from(id)];
+        // Different panes have distinct edge textures, including at a change of colour.
+        if (super::fences::pane(name) || name == "minecraft:iron_bars")
+            && palette.names[usize::from(at(cell))] != *name
+        {
+            return true;
+        }
+        return !super::fences::connected(name)
+            || !model
+                .faces
+                .iter()
+                .any(|other| super::fences::touching(face, other));
+    }
+    !matches!(palette.block(id), Block::Opaque(_))
 }
 
 impl Mesh {
@@ -157,10 +171,25 @@ impl Mesh {
         volume: &Volume,
         palette: &Palette,
     ) {
+        let start = self.vertices.len();
         for f in &model.faces {
             if visible(f, cell, &self.atlas, palette, |pos| volume.get(pos)) {
                 self.patch(cell, origin, f.side, f, f.verts, f.uv);
             }
+        }
+        let i = usize::from(volume.get(cell));
+        let class = match palette.names[i].as_str() {
+            n if n.ends_with("_stained_glass_pane") => super::slabs::STAINED_PANE,
+            "minecraft:redstone_lamp"
+                if palette.model_keys[i].as_deref() == Some("minecraft:redstone_lamp/true") =>
+            {
+                super::slabs::LIT_LAMP
+            }
+            "minecraft:torch" | "minecraft:soul_torch" => super::slabs::LIT_TORCH,
+            _ => return,
+        };
+        for vertex in &mut self.vertices[start..] {
+            vertex.color[3] = class;
         }
     }
 }

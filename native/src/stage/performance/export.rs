@@ -23,6 +23,8 @@ struct Shot {
     revision: u64,
     frames: u32,
     views: Vec<View>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    camera_keys: Vec<u32>,
 }
 #[derive(Serialize)]
 struct Frame {
@@ -62,14 +64,16 @@ impl Bake {
                     .cut
                     .shots
                     .iter()
-                    .map(|shot| Shot {
+                    .enumerate()
+                    .map(|(index, shot)| Shot {
                         name: shot.camera.name.clone(),
                         id: shot.id,
                         camera: shot.camera.id,
                         revision: shot.camera.revision,
                         frames: shot.frames,
-                        views: (0..if shot.end.is_some() { shot.frames } else { 1 })
-                            .map(|at| shot.view(at))
+                        camera_keys: shot.path.iter().map(|key| key.at).collect(),
+                        views: (0..if shot.moving() { shot.frames } else { 1 })
+                            .map(|at| board.doc.cut.shot_view(index, at))
                             .collect(),
                     })
                     .collect()
@@ -163,16 +167,24 @@ impl Bake {
         Ok(bytes)
     }
     pub fn write(&self, path: &Path, p: &crate::project::Project) -> R<bool> {
-        if self.cast.items.is_empty() && self.cast.changes.is_empty() {
+        if self.frames > 4096 {
+            return Err("La copie animée accepte 4 096 images par scène.".into());
+        }
+        if self.cast.items.is_empty() && self.cast.changes.is_empty() && self.shots.is_empty() {
             return Ok(false);
         }
-        let atlas = self
-            .terrain
-            .as_ref()
-            .map(|t| t.atlas.clone())
-            .unwrap_or_else(|| {
-                std::sync::Arc::new(super::super::textures::Atlas::read(p, &[]).unwrap_or_default())
-            });
+        let atlas = if self.cast.items.is_empty() {
+            Default::default()
+        } else {
+            self.terrain
+                .as_ref()
+                .map(|t| t.atlas.clone())
+                .unwrap_or_else(|| {
+                    std::sync::Arc::new(
+                        super::super::textures::Atlas::read(p, &[]).unwrap_or_default(),
+                    )
+                })
+        };
         let data = self.encode(&atlas)?;
         std::fs::File::create_new(path)
             .and_then(|mut f| f.write_all(&data))
@@ -188,13 +200,19 @@ impl Bake {
         let Some(source) = self.terrain.as_ref() else {
             return Ok(None);
         };
-        if !self.cast.changes.iter().any(|(p, _)| source.contains(*p)) {
+        let patch = self.cast.patch(self.shots.first().map(|s| s.id));
+        if self
+            .shots
+            .iter()
+            .skip(1)
+            .any(|s| self.cast.patch(Some(s.id)) != patch)
+        {
+            return Err("Les plans ont des retouches de sol différentes. Masque les calques de plan avant le transfert commun.".into());
+        }
+        if !patch.iter().any(|(p, _)| source.contains(*p)) {
             return Ok(None);
         }
-        let mesh = source.mesh(
-            &self.cast.changes,
-            &std::sync::atomic::AtomicBool::new(false),
-        )?;
+        let mesh = source.mesh(&patch, &std::sync::atomic::AtomicBool::new(false))?;
         let tiles:Vec<_>=mesh.atlas.images.iter().filter(|(name,_)|name.starts_with("block/")).map(|(_,tile)|{
             serde_json::json!({"rect":tile.rect,"width":tile.rect[2],"height":tile.rect[3],"rgba":STANDARD.encode(&tile.rgba)})
         }).collect();
@@ -209,5 +227,143 @@ impl Bake {
                 .map_err(|_| "Capture du sol incomplète.")?;
         }
         Ok(Some(format!("{:x}", hash.finalize())))
+    }
+}
+
+#[cfg(test)]
+mod camera_tests {
+    use super::*;
+    use crate::stage::{Camera, Rig, transfer};
+
+    fn test_camera(id: u64, x: f64) -> Camera {
+        Camera {
+            id,
+            name: format!("CAM {id}"),
+            revision: 1,
+            locked: false,
+            view: View {
+                eye: [x, 1., 2.],
+                yaw: x as f32,
+                fov: 35. + x as f32,
+                ..Default::default()
+            },
+        }
+    }
+    #[test]
+    fn tracking_matches_the_export_at_absolute_actor_time() {
+        use crate::stage::story::{Follow, Tracking};
+        let mut board = Board::default();
+        let cut = &mut board.doc.cut;
+        cut.cast = super::super::tests::valley();
+        cut.push(test_camera(1, 1.));
+        cut.shots[0].frames = 72;
+        cut.push(test_camera(2, 2.));
+        cut.shots[1].frames = 96;
+        let base = cut.shots[1].view(0);
+        let travel = Tracking {
+            actor: 1,
+            mode: Follow::Travel,
+            height: 1.55,
+            lead: 0,
+        };
+        cut.shots[1].tracking = Some(travel);
+        cut.validate().unwrap();
+        assert_eq!(cut.shot_view(1, 0), base);
+        assert!((cut.shot_view(1, 42).eye[2] - base.eye[2] + 1.775).abs() < 1e-6);
+        for bad in [
+            Tracking { actor: 4, ..travel },
+            Tracking {
+                actor: 999,
+                ..travel
+            },
+            Tracking {
+                height: f32::NAN,
+                ..travel
+            },
+            Tracking { lead: 25, ..travel },
+        ] {
+            cut.shots[1].tracking = Some(bad);
+            assert!(cut.validate().is_err());
+        }
+        let aim = Tracking {
+            mode: Follow::Aim,
+            lead: 24,
+            ..travel
+        };
+        cut.shots[1].tracking = Some(aim);
+        let end = cut.shot_view(1, 95);
+        assert_eq!(end.eye, base.eye);
+        assert_ne!(end.yaw, base.yaw);
+        cut.shots[1].tracking = Some(Tracking { lead: 0, ..aim });
+        assert_eq!(end, cut.shot_view(1, 95));
+        let next = cut.shot_view(1, 24);
+        for t in [aim, travel] {
+            board.doc.cut.shots[1].tracking = Some(t);
+            let restored: Tracking =
+                serde_json::from_slice(&serde_json::to_vec(&t).unwrap()).unwrap();
+            assert_eq!(t, restored);
+            let bake = Bake::snapshot(&board, [0; 3]);
+            assert_eq!(bake.shots[1].views.len(), 96);
+            if t == aim {
+                assert_eq!(next, bake.shots[1].views[0]);
+            }
+            for local in 0..96 {
+                assert_eq!(
+                    bake.shots[1].views[local as usize],
+                    board.doc.cut.shot_view(1, local)
+                );
+            }
+        }
+        board.doc.cut.shots[1].tracking = None;
+        assert_eq!(base, board.doc.cut.shot_view(1, 42));
+    }
+
+    #[test]
+    fn camera_only_bake_matches_every_native_frame() {
+        let mut board = Board::default();
+        board.doc.cut.push(test_camera(1, 0.));
+        board.doc.cut.push(test_camera(2, 2.));
+        let shot = &mut board.doc.cut.shots[1];
+        shot.frames = 25;
+        shot.end = Some(test_camera(3, 14.));
+        shot.set_camera_key(6, test_camera(4, 8.)).unwrap();
+        shot.set_camera_key(18, test_camera(5, 1.)).unwrap();
+        board.doc.pos.head = 78;
+        let bake = Bake::snapshot(&board, [0; 3]);
+        assert_eq!(bake.shots[0].views.len(), 1);
+        assert_eq!(bake.shots[1].views.len(), 25);
+        assert_eq!(bake.shots[1].camera_keys, [6, 18]);
+        let encoded = bake.encode(&Default::default()).unwrap();
+        let data: serde_json::Value = serde_json::from_slice(&encoded).unwrap();
+        assert_eq!(data["shots"][1]["camera_keys"], serde_json::json!([6, 18]));
+        let views = &data["shots"][1]["views"];
+        for i in 0..25 {
+            let view: View = serde_json::from_value(views[i].clone()).unwrap();
+            assert_eq!(view, board.doc.cut.shots[1].view(i as u32));
+        }
+    }
+
+    #[test]
+    #[ignore = "GX_CAST_DEMO disposable two-camera Vallée copy, GEONEXIS_BIN, GX_PIPELINE and Blender"]
+    fn bake_valley_camera_path() {
+        let (p, f) = super::super::tests::project();
+        let rig = Rig::open(&p, &f, View::default()).unwrap();
+        let mut board = Board::open(&p, &rig, None).unwrap();
+        let registered = |id| rig.cameras.iter().find(|c| c.id == id).unwrap().clone();
+        let shot = &mut board.doc.cut.shots[0];
+        assert!(!shot.has_source() && shot.frames >= 12);
+        shot.clear_motion();
+        shot.camera = registered(9);
+        shot.end = Some(registered(9));
+        shot.set_camera_key(shot.frames / 3, registered(10))
+            .unwrap();
+        shot.set_camera_key(shot.frames * 2 / 3, registered(10))
+            .unwrap();
+        board.doc.pos.head = shot.frames / 3;
+        board.doc.cut.validate().unwrap();
+        let origin = f.preset.filters.as_ref().unwrap().origin.unwrap();
+        let bake = Bake::snapshot(&board, origin);
+        let path = transfer::export(p, f, rig, bake).unwrap();
+        println!("Verified {}", path.display());
     }
 }

@@ -14,6 +14,18 @@ pub(in crate::stage) struct Capture {
 }
 
 impl Capture {
+    pub(in crate::stage) fn encode([w, h]: [u32; 2], pixels: Vec<u8>) -> Option<Vec<u8>> {
+        let mut bytes = Vec::new();
+        let mut encoder = png::Encoder::new(&mut bytes, w, h);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_compression(png::Compression::Fast);
+        encoder.set_source_srgb(png::SrgbRenderingIntent::Perceptual);
+        let mut writer = encoder.write_header().ok()?;
+        writer.write_image_data(&pixels).ok()?;
+        writer.finish().ok()?;
+        Some(bytes)
+    }
+
     pub fn poll(&self, ctx: &egui::Context) -> Result<Option<Vec<u8>>, String> {
         if self.device.poll(w::PollType::Poll).is_err()
             || self.started.elapsed() > Duration::from_secs(8)

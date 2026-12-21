@@ -10,6 +10,9 @@ impl Live {
         rect: egui::Rect,
         response: &egui::Response,
     ) {
+        if self.editor.poses.comparing() {
+            return;
+        }
         if self.editor.place || !self.editor.open {
             self.brush.mode = 0;
         }

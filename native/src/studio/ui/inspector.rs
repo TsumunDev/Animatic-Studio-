@@ -1,32 +1,17 @@
 //! Direct map exports do not require a registered project.
 use super::*;
 impl Studio {
-    pub(super) fn export_blocker(&self) -> Option<&'static str> {
-        if self.exporting {
-            Some("Export en cours.")
-        } else if self.world_loading {
-            Some("Indexation du monde en cours…")
-        } else if self.tools.is_none() {
-            Some("Vérifie le moteur dans Outils.")
-        } else if self.world.is_none() {
-            Some("Ouvre un monde Java.")
-        } else if self.selected.is_none() {
-            Some("Trace un cadre sur la carte avec le bouton gauche.")
-        } else if self.format != Format::Obj
-            && self.visual == Visual::Textured
-            && self.assets.is_none()
-        {
-            Some("Choisis un client dans Client et packs, ou passe en OBJ.")
-        } else {
-            None
-        }
-    }
     pub(super) fn export_button(&mut self, ui: &mut egui::Ui) {
         let reason = self.export_blocker();
         if ui
             .add_enabled(
                 reason.is_none(),
-                egui::Button::new("Exporter…").fill(ui.visuals().selection.bg_fill),
+                egui::Button::new(match self.format {
+                    Format::Blend => "Exporter .blend…",
+                    Format::Obj => "Exporter OBJ…",
+                    Format::Tiled => "Exporter par secteurs…",
+                })
+                .fill(ui.visuals().selection.bg_fill),
             )
             .on_disabled_hover_text(reason.unwrap_or_default())
             .on_hover_text("Exporter la sélection dans un nouveau fichier ou dossier.")
@@ -46,8 +31,8 @@ impl Studio {
     }
     fn pack_controls(&mut self, ui: &mut egui::Ui) {
         egui::CollapsingHeader::new("Client et packs").default_open(true).show(ui, |ui| {
-            if let Some(p) = &self.desk.project {
-                if self.assets != p.binding.assets || self.first_wins_packs != p.binding.packs {
+            if let Some(p) = &self.desk.project
+                && (self.assets != p.binding.assets || self.first_wins_packs != p.binding.packs) {
                     ui.colored_label(WARN, "Ressources modifiées pour l’export direct. Le plateau conserve celles du projet.");
                     if ui.button("Rétablir les ressources du projet")
                         .on_hover_text("Reprendre le client et l’ordre des packs enregistrés, sans toucher au cadre.")
@@ -57,9 +42,6 @@ impl Studio {
                         self.first_wins_packs = p.binding.packs.clone();
                         self.refresh_colors();
                     }
-                } else {
-                    ui.small("Le client et les packs suivent le projet. Les changements ici concernent l’export direct.");
-                }
             }
             if let Some(version) = &self.world_version {
                 ui.small(format!("Version du monde : {version}"));
@@ -67,9 +49,7 @@ impl Studio {
             if let Some(version) = self.level_map.data_version {
                 ui.small(format!("DataVersion de la sauvegarde · {version}"));
             }
-            if self.palette_colors.len() > 0 {
-                ui.small(format!("Carte · {} textures et {} teintes d’eau par biome.",self.palette_colors.blocks.len(), self.palette_colors.water.len()));
-            }
+
             if let Some(issue) = &self.palette_error { ui.small(issue); }
 
             ui.small("Priorité maximale en haut. Jusqu’à 15 packs au-dessus de la base.");
@@ -100,12 +80,6 @@ impl Studio {
                     .on_hover_text(path.display().to_string());
                 if ui.small_button("Actualiser les couleurs").on_hover_text("Relire les ressources après une modification sur disque.").clicked() {
                     self.refresh_colors();
-                }
-            } else {
-                if self.visual == Visual::Textured {
-                    ui.colored_label(WARN, "Textures : sélectionne le JAR client Minecraft de la bonne version.");
-                } else {
-                    ui.small("Aucune base sélectionnée.");
                 }
             }
             let mut up = None;
@@ -142,11 +116,52 @@ impl Studio {
             self.format_buttons(ui);
         });
         if let Some(reason) = self.export_blocker() {
-            ui.small(reason);
+            ui.colored_label(WARN, reason);
+        }
+        if ui
+            .small_button("Copier le diagnostic sans chemins")
+            .clicked()
+        {
+            let dim = self.dimensions.get(self.active_dimension);
+            let stage = if self.world_loading {
+                "index"
+            } else if self.exporting {
+                "export"
+            } else if self.world.is_none() {
+                "source"
+            } else if self.selected.is_none() {
+                "cadre"
+            } else if self.export_blocker().is_some() {
+                "préparation bloquée"
+            } else {
+                "prêt"
+            };
+            let dimension = dim
+                .map(|d| d.id.as_str())
+                .filter(|s| {
+                    s.len() <= 128
+                        && s.bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b":_-.".contains(&b))
+                })
+                .unwrap_or("—");
+            ui.ctx().copy_text(format!(
+                "Geonexis {} · {stage} · {dimension} · {} chunks · {} packs · sélection {} chunks",
+                crate::STUDIO_VERSION,
+                dim.map_or(0, |d| d.chunk_count),
+                self.first_wins_packs.len(),
+                self.selected.map_or(0, crate::count_chunks)
+            ));
         }
         egui::ScrollArea::vertical().id_salt("gx-export-content").show(ui, |ui| {
-            self.pack_report(ui);
+            if self.format != Format::Obj {
+                ui.horizontal_wrapped(|ui| {
+                    ui.selectable_value(&mut self.visual, Visual::Textured, "Textures Minecraft");
+                    ui.selectable_value(&mut self.visual, Visual::Proxy, "Sans textures (proxy)")
+                        .on_hover_text("Exporte des cubes sans les ressources du client.");
+                });
+            }
             self.pack_controls(ui);
+            self.pack_report(ui);
             ui.separator();
             crate::studio::theme::strip(ui,"SÉLECTION");
             self.selection_controls(ui);
@@ -205,11 +220,6 @@ impl Studio {
             ui.separator();
             egui::CollapsingHeader::new("Scène Blender").default_open(true).show(ui, |ui| {
 
-            let row = ui.horizontal(|ui| {
-                ui.selectable_value(&mut self.visual, Visual::Proxy, "Sans textures (proxy)");
-                ui.selectable_value(&mut self.visual, Visual::Textured, "Textures Minecraft");
-            });
-            row.response.on_hover_text("N’affecte pas les exports OBJ");
             match self.visual {
                 Visual::Proxy => { ui.small("Fusion de cubes, sans ressources. Recommandé pour une zone étendue."); }
                 Visual::Textured if self.format == Format::Blend => {
@@ -226,7 +236,7 @@ impl Studio {
                             if let Err(message)=presets::fusion::exceptions(&self.no_fusion){ui.colored_label(WARN,message);}
                         });
                         if !self.face_fusion || !self.no_fusion.is_empty(){
-                            ui.colored_label(WARN,"Fusion limitée. Coût potentiellement supérieur à la prévision.");
+                            ui.colored_label(WARN,"Fusion limitée. Le fichier peut être plus volumineux.");
                         }
                         ui.collapsing("Reprise et dossier de travail", |ui| {
                             ui.small("Choisis un disque local avec liens physiques. Relance le même export après interruption pour réutiliser les maillages Rust terminés. Blender reconstruit la scène.");
@@ -244,32 +254,13 @@ impl Studio {
                         ui.add_enabled(self.instances,egui::Checkbox::new(&mut self.dense,"Partager les faces isolées"));
                         ui.checkbox(&mut self.focus, "N’afficher que le premier plan à l’ouverture");
                         if self.focus {
-                            ui.small("Marque les secteurs avec Éditer FG. Le reste est inclus au rendu. Dans Blender, déplie Geonexis Background et active l’écran de la zone voulue.");
+                            ui.small("Sélection → Marquer le premier plan. Le reste est inclus au rendu.");
                         }
                         self.motion_controls(ui);
                         self.opening_controls(ui);
-                        if let Some(cost) = self.compact_estimate() {
-                            ui.group(|ui| {
-                                ui.strong("Estimation avant export");
-                                if self.block_mode {
-                                    ui.small("Estimation sur les chunks entiers avant la coupe X/Z.");
-                                }
-                                ui.small(cost.summary());
-                                if let Some(message) = cost.warning() {
-                                    ui.colored_label(WARN, message);
-                                }
-                            });
-                        }
-                        ui.small(if self.instances {
-                            "Fichier autonome plus léger grâce aux modèles partagés. Aucun LOD automatique."
-                        } else {
-                            "Maillages directs par secteur. Fichier plus volumineux, navigation parfois plus fluide."
-                        });
-                    } else {
-                        ui.small("Mode classique. Les grandes zones conservent les secteurs intermédiaires.");
                     }
                 }
-                Visual::Textured => {ui.small("Les secteurs sont indépendants. Choisis Blender (.blend) pour la fusion avec instances.");}
+                Visual::Textured => {}
             }
             ui.checkbox(&mut self.open_when_ready, "Ouvrir Blender après l’export");
             if ui.add_enabled(self.last_blend.is_some(), egui::Button::new("Ouvrir dans Blender")).clicked() {
@@ -351,7 +342,10 @@ impl Studio {
                     ctx.request_repaint_after(std::time::Duration::from_millis(200));
                     return;
                 }
-                if let Some([x, z]) = self.viewport.hovered_block() {
+                if !self.notice.warn
+                    && !self.exporting
+                    && let Some([x, z]) = self.viewport.hovered_block()
+                {
                     ui.monospace(format!("X {x}   Z {z}"))
                         .on_hover_text(format!(
                             "Chunk {} / {}",
@@ -365,10 +359,13 @@ impl Studio {
                             format!("≈Y {y} · pas {step}")
                         });
                     }
-                    if let Some(biome) = self.viewport.hovered_biome() {
+                    if ui.available_width() > 320.
+                        && let Some(biome) = self.viewport.hovered_biome()
+                    {
                         ui.monospace(biome);
                     }
-                    if !self.biome_view
+                    if ui.available_width() > 320.
+                        && !self.biome_view
                         && let Some(id) = self.viewport.hovered_block_id()
                     {
                         ui.monospace(id);
@@ -399,6 +396,51 @@ impl Studio {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn direct_export_checks_match_the_button_before_choosing_a_path() {
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app = Studio::new(&cc, Default::default());
+        app.tools = Some(crate::Tools {
+            geonexis: "gx".into(),
+            blender: None,
+            python: None,
+            pipeline: "bridge".into(),
+        });
+        app.world = Some("fixture/region".into());
+        app.set_selection(Some([0; 4]), None);
+        app.format = Format::Blend;
+        app.visual = Visual::Textured;
+        app.compact = true;
+        app.assets = None;
+        app.world_version = Some("26.4".into());
+        let reason = app.export_blocker().unwrap();
+        assert!(reason.contains("26.4"));
+        app.export_with_destination(&ctx, |_| panic!("unexpected destination dialog"));
+        assert_eq!(app.notice.message, reason);
+        app.assets = Some("client.jar".into());
+        assert!(app.export_blocker().unwrap().contains("Blender"));
+        app.tools.as_mut().unwrap().blender = Some("blender".into());
+        assert!(app.export_blocker().is_none());
+        app.focus = true;
+        assert!(
+            app.export_blocker()
+                .unwrap()
+                .contains("Marquer le premier plan")
+        );
+        app.foreground.insert((0, 0));
+        assert!(app.export_blocker().is_none());
+        app.set_selection(Some([0, 0, 96, 63]), None);
+        assert!(app.export_blocker().unwrap().contains("6 144"));
+        app.format = Format::Tiled;
+        assert!(app.export_blocker().unwrap().contains("Python"));
+        app.format = Format::Obj;
+        app.filters.origin = Some([1, 2, 3]);
+        assert!(app.export_blocker().unwrap().contains("origine"));
+        app.filters.origin = None;
+        assert!(app.export_blocker().is_none());
+    }
+
     #[test]
     fn fresh_map_opens_both_docks_and_explains_direct_exports() {
         let ctx = egui::Context::default();
@@ -440,9 +482,10 @@ mod tests {
             ctx.run_ui(raw, |ui| app.toolbar(ui))
                 .drop_without_applying_deltas();
         };
-        draw(&mut app, egui::Key::F6);
+        ctx.set_zoom_factor(1.0);
+        draw(&mut app, crate::studio::theme::key(&ctx, egui::Key::F6));
         assert!(app.desk.open && !app.desk.inspector);
-        draw(&mut app, egui::Key::F7);
+        draw(&mut app, crate::studio::theme::key(&ctx, egui::Key::F7));
         assert!(app.desk.inspector);
     }
 }

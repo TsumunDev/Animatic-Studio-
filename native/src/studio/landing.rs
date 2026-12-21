@@ -1,4 +1,4 @@
-//! Project navigation does not register a world until the user chooses a destination.
+//! A standalone map is remembered after indexing. Project creation remains explicit.
 use super::home::Action;
 use crate::Studio;
 use eframe::egui;
@@ -10,6 +10,9 @@ impl Studio {
                 "Attends la fin du travail en cours avant de changer de monde.",
             );
             return;
+        }
+        if self.desk.project.is_none() {
+            self.persist_scout();
         }
         if self.desk.project.is_some() {
             self.assets = None;
@@ -24,8 +27,18 @@ impl Studio {
     pub(super) fn landing(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let project_root = self.desk.project.as_ref().map(|p| p.root.clone());
+        let mut action = None;
         super::theme::top(ui, project_root.as_deref(), |ui| {
-            if self.world.is_some() && ui.button("Retour au projet en cours").clicked() {
+            action = self.home.toolbar(ui);
+            if self.world.is_some()
+                && ui
+                    .button(if project_root.is_some() {
+                        "Retour au projet en cours"
+                    } else {
+                        "Retour à la carte"
+                    })
+                    .clicked()
+            {
                 self.args.stage = self
                     .desk
                     .project
@@ -34,8 +47,7 @@ impl Studio {
                 self.at_home = false;
             }
         });
-        let mut action = None;
-        egui::CentralPanel::default().show(ui, |ui| action = self.home.show(ui));
+        egui::CentralPanel::default().show(ui, |ui| action = self.home.show(ui).or(action.take()));
         match action {
             Some(Action::Open(root)) => {
                 self.at_home = false;
@@ -70,6 +82,27 @@ impl Studio {
                     self.at_home = false;
                     self.open_map(path, &ctx);
                 }
+            }
+            Some(Action::ProjectFrom(path)) => {
+                if let Some(root) = FileDialog::new()
+                    .set_title("Projet · dossier vide hors du monde")
+                    .pick_folder()
+                {
+                    if root.starts_with(&path) || path.starts_with(&root) {
+                        self.home
+                            .problem("Choisis un dossier indépendant de la sauvegarde.");
+                    } else {
+                        self.open_map(path, &ctx);
+                        if self.world_loading {
+                            self.home.create_from = Some(root);
+                            self.at_home = false;
+                        }
+                    }
+                }
+            }
+            Some(Action::ResumeWorld(path)) => {
+                self.open_map(path, &ctx);
+                self.at_home = !self.world_loading;
             }
             Some(Action::Worlds) => self.library.open(),
             None => {}

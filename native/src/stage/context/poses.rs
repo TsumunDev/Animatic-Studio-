@@ -26,6 +26,9 @@ pub(super) struct SharedCast {
 }
 
 impl SharedCast {
+    pub(super) fn contains_actor(&self, id: u64) -> bool {
+        self.keys.iter().any(|(actor, _)| *actor == id)
+    }
     pub(super) fn from_live(live: &Live, share_id: u64) -> Self {
         let frame = live.board.doc.pos.head;
         let keys: Vec<_> = live
@@ -202,7 +205,8 @@ pub(super) fn report(live: &Value, share_id: u64) -> R<Value> {
             Some(json!({
                 "id": item.id, "name": item.name, "model": item.model, "clip": item.clip,
                 "pose": Pose::from_subject(item), "visible": item.visible, "locked": item.locked,
-                "key_span": keys, "attached_items": attached(&scene.items, item.id)
+                "key_span": keys, "attached_items": attached(&scene.items, item.id),
+                "root_framing": framing::root(&scene, item)
             }))
         })
         .collect::<Vec<_>>();
@@ -297,7 +301,14 @@ pub(super) fn queue(
         "attached_items": offer.attached_items, "joint_changes": offer.joint_changes,
         "rig_id": r.articulation.as_ref().map(|edit| &edit.rig_id)
     });
-    update(root, |offers| enqueue(offers, offer))?;
+    update::<Offer>(root, |offers| {
+        let r = &offer.request;
+        if !gateway::owns_share(root, &r.session, share_id, offer.project.as_deref()) {
+            return Err("Partage périmé.".into());
+        }
+        offers.retain(|o| o.request.session == r.session && o.request.share_id == share_id);
+        enqueue(offers, offer)
+    })?;
     Ok(response)
 }
 

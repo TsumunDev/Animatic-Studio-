@@ -77,7 +77,9 @@ impl Live {
                     &self.project.binding.world_id,
                     offer.project.as_deref(),
                 );
-                if !self.pose_current(offer)
+                if !gateway::owns_share(&root, &r.session, r.share_id, offer.project.as_deref())
+                    || live["scene"]["actor_details"]["share_id"] != r.share_id
+                    || !self.pose_current(offer)
                     || identity::load(&self.project.root)? != offer.project
                     || status != "live"
                     || live["session"] != r.session

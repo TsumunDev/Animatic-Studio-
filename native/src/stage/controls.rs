@@ -5,6 +5,10 @@ mod framing;
 use framing::{framing, properties, tag};
 impl Live {
     pub(super) fn ui(&mut self, ui: &mut Ui) -> Option<Destination> {
+        self.board.poll_sequence(&self.project, ui.ctx());
+        if self.exchange_progress(ui) || self.review_progress(ui) {
+            return None;
+        }
         let ctx = ui.ctx().clone();
         if self.transfer.as_ref().is_some_and(|w| w.is_finished()) {
             let r = self
@@ -14,17 +18,28 @@ impl Live {
                 .join()
                 .unwrap_or_else(|_| Err("Copie interrompue.".into()));
             match r {
-                Ok(path) => {
+                Ok(at_shot::Done::Copy(path, receipt)) => {
+                    self.receipt = receipt;
                     self.failed = false;
                     self.notice = format!("Copie vérifiée · {}", path.display());
                     self.last_copy = Some(path);
                 }
+                Ok(at_shot::Done::Checked(head, result)) => self.finish_open_at_shot(head, result),
+                Ok(at_shot::Done::Production(report)) => self.production_result(*report),
                 Err(e) => self.message(Err(e)),
             }
         }
         let mut leave = None;
-        if !self.gizmo_active() {
+        let modal = self.shot_compare_open()
+            || self.board.shot_dialog_open()
+            || self.situation.is_some()
+            || ctx.memory(|m| m.top_modal_layer().is_some())
+            || theme::settings_open(&ctx);
+        if !modal && !self.gizmo_active() {
             self.board.keys(&ctx, &self.project.root, !self.dirty());
+        }
+        if self.audition().is_none() {
+            self.end_audition();
         }
         if ctx.input(|i| i.viewport().close_requested()) {
             self.cancel_gizmo();
@@ -46,9 +61,22 @@ impl Live {
             };
         }
         let previous = self.rig.free;
-        let keyboard = !self.gizmo_active() && !ctx.egui_wants_keyboard_input();
+        let pivot_key = theme::key(&ctx, Key::G);
+        let keyboard = !modal && !self.gizmo_active() && !ctx.egui_wants_keyboard_input();
+        if keyboard
+            && ctx.input_mut(|i| {
+                i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, Key::F12)
+            })
+        {
+            self.restore_layout(&ctx, layout::Layout::default());
+        }
         if keyboard && self.board.mode() == Mode::Stage {
-            if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Tab)) {
+            let tab = theme::key(&ctx, Key::Tab);
+            let pressed = |key| {
+                let bound = theme::key(&ctx, key);
+                ctx.input(|i|i.modifiers.is_none()&&i.events.iter().any(|e|matches!(e,egui::Event::Key{key,pressed:true,repeat:false,..} if *key==bound)))
+            };
+            if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, tab)) {
                 self.focus = !self.focus;
             }
             if ctx.input(|i| i.key_pressed(Key::Escape)) {
@@ -58,34 +86,26 @@ impl Live {
                 self.editor.cancel_delete();
                 self.review.preview = None;
             }
-            if !self.solo
-                && !self.dirty()
-                && ctx.input(|i| {
-                    i.modifiers.is_none()
-                        && i.events.iter().any(|e| {
-                            matches!(
-                                e,
-                                egui::Event::Key {
-                                    key: Key::C,
-                                    pressed: true,
-                                    repeat: false,
-                                    ..
-                                }
-                            )
-                        })
-                })
-            {
+            if !self.solo && !self.dirty() && pressed(Key::C) {
                 self.add();
             }
-            if ctx.input(|i| i.key_pressed(Key::F) && i.modifiers.is_none()) {
+            if pressed(Key::F) {
+                self.frame_or_reset();
+            }
+            if pressed(Key::H) {
                 self.reset();
+            }
+            self.camera_shortcuts(pressed);
+            if pressed(Key::V) {
+                self.toggle_camera();
             }
         }
         if !self.focus {
             let project_root = self
                 .sharing_key()
                 .unwrap_or_else(|| self.project.root.clone());
-            theme::top(ui, Some(&project_root), |ui| {
+            let sharing = self.stream.as_ref().map(|_| self.sharing_key().is_some());
+            let toggle_share = theme::stage_top(ui, Some(&project_root), sharing, |ui| {
                 let can_leave = self.transfer.is_none() && !self.dirty();
                 if ui.add_enabled(can_leave, Button::new("Projets")).clicked() {
                     leave = Some(Destination::Projects);
@@ -94,29 +114,88 @@ impl Live {
                     leave = Some(Destination::Map);
                 }
                 self.workspaces(ui);
+                if self.board.mode() == Mode::Stage {
+                    self.situation_menu(ui);
+                }
+                ui.menu_button("Blender", |ui| {
+                    ui.set_width(265.);
+                    self.blender_transfer(ui);
+                    if !self.notice.is_empty() {
+                        ui.add(egui::Label::new(&self.notice).wrap().selectable(true));
+                    }
+                });
                 self.share_button(ui);
                 if self.board.mode() != Mode::Stage {
                     return;
                 }
                 ui.separator();
-                if ui.button("Recadrer   F").clicked() {
-                    self.reset()
-                }
+
                 if ui
-                    .add_enabled(
-                        !self.solo && !self.dirty(),
-                        Button::new("+  Caméra   C").fill(ui.visuals().selection.bg_fill),
-                    )
+                    .button("Cadrer")
+                    .on_hover_text(format!(
+                        "Sélection ou vue générale · {}",
+                        theme::key_label(&ctx, Key::F)
+                    ))
                     .clicked()
                 {
-                    self.add()
+                    self.frame_or_reset();
                 }
-                ui.toggle_value(&mut self.monitor, "Moniteur");
-                ui.toggle_value(&mut self.guides, "Tiers");
-                ui.toggle_value(&mut self.markers, "Repères");
-                framing::lighting(ui, &mut self.light, &mut self.cast_shadow);
-                self.layout_menu(ui);
-                if self.layout.pin {
+                let active = self.active_camera();
+                if ui
+                    .add_enabled(
+                        self.solo || active.is_some(),
+                        Button::new(if self.solo {
+                            "Vue libre"
+                        } else {
+                            "Voir caméra"
+                        }),
+                    )
+                    .on_hover_text(format!(
+                        "{} · {}",
+                        active.as_ref().map_or("", |c| c.name.as_str()),
+                        theme::key_label(&ctx, Key::V)
+                    ))
+                    .on_disabled_hover_text("Choisis une caméra ou un plan.")
+                    .clicked()
+                {
+                    self.toggle_camera();
+                }
+                if ui
+                    .add_enabled(!self.solo && !self.dirty(), Button::new("+ Caméra"))
+                    .on_hover_text(format!(
+                        "Enregistrer la vue libre · {}",
+                        theme::key_label(&ctx, Key::C)
+                    ))
+                    .clicked()
+                {
+                    self.add();
+                }
+                ui.menu_button("Vue", |ui| {
+                    if ui
+                        .button("Vue générale")
+                        .on_hover_text(theme::key_label(&ctx, Key::H))
+                        .clicked()
+                    {
+                        self.reset();
+                        ui.close();
+                    }
+                    ui.checkbox(&mut self.monitor, "Moniteur")
+                        .on_hover_text(theme::key_label(&ctx, Key::M));
+                    ui.checkbox(&mut self.guides, "Tiers")
+                        .on_hover_text(theme::key_label(&ctx, Key::T));
+                    ui.checkbox(&mut self.markers, "Repères");
+                    framing::lighting(ui, &mut self.light, &mut self.cast_shadow);
+                    self.layout_menu(ui);
+                    if ui
+                        .button("Immersion")
+                        .on_hover_text(theme::key_label(&ctx, Key::Tab))
+                        .clicked()
+                    {
+                        self.focus = true;
+                        ui.close();
+                    }
+                });
+                if self.layout.pin && ui.available_width() > 110. {
                     ui.add(
                         egui::DragValue::new(&mut self.speed)
                             .range(0.5..=120.)
@@ -124,15 +203,15 @@ impl Live {
                             .suffix(" blocs/s"),
                     );
                 }
-                if ui.button("Immersion   Tab").clicked() {
-                    self.focus = true;
-                }
-                if ui.available_width() > 95. {
+                if ui.available_width() > 280. {
                     let label = format!("{} / {}", self.frame.slate.series, self.frame.slate.scene);
                     ui.add(egui::Label::new(&label).truncate())
                         .on_hover_text(label);
                 }
             });
+            if toggle_share {
+                self.toggle_share();
+            }
             if leave.is_some() {
                 self.cancel_gizmo();
                 if self.last_input.is_some() {
@@ -152,6 +231,7 @@ impl Live {
             self.scene.set_cast_shadow(self.cast_shadow);
             self.frame_bar(ui);
             self.story_message(ui);
+            self.situation_dialog(&ctx);
             if self.board.mode() != Mode::Stage {
                 self.cancel_gizmo();
                 self.story_page(ui);
@@ -160,7 +240,7 @@ impl Live {
             }
             self.recovery_bar(ui);
             self.review_bar(ui);
-            self.board.timeline(ui, &self.project.root);
+            self.timeline(ui);
             if let Some(id) = self.board.pick_actor.take()
                 && !self.dirty()
             {
@@ -169,21 +249,27 @@ impl Live {
             }
             egui::Panel::bottom("stage-foot").show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    ui.colored_label(theme::accent(ui), format!("{} faces", self.quads));
+                    if self.transfer.is_some() {
+                        ui.spinner();
+                        ui.label("Copie Blender en cours");
+                    } else if self.failed && !self.notice.is_empty() {
+                        ui.colored_label(WARN,"Vérifier la scène").on_hover_text(&self.notice);
+                    } else if self.last_copy.is_some() {
+                        ui.label("Copie prête · Blender");
+                    }
                     if self.missing > 0 {ui.colored_label(WARN, format!("{} chunks absents", self.missing));}
-                    ui.separator();
-                    ui.label(format!("Aperçu voxel   /   {} éléments",self.board.doc.cut.cast.items.len()));
-                    ui.small(self.scene.material_status());
+                    ui.label(format!("{} éléments",self.board.doc.cut.cast.items.len()))
+                        .on_hover_text(format!("{} faces · {}", self.quads, self.scene.material_status()));
                     ui.separator();
                     let [x,y,z]=self.rig.free.eye;
                     ui.monospace(format!("X {x:.1}   Y {y:.1}   Z {z:.1}"));
                     ui.separator();
-                    ui.weak("Gauche  Orbite     Droit  Regard     Molette  Zoom     Milieu glissé  Panoramique     G / clic milieu  Pivot");
+                    ui.label("Navigation").on_hover_text(format!("Gauche · orbite\nDroit · regard\nMolette · zoom\nMilieu glissé · panoramique\n{} ou clic milieu · pivot",theme::key_label(&ctx,Key::G)));
                 });
             });
-            let side = egui::Panel::right("stage-right")
+            let side = egui::Panel::right(layout::widget(&ctx, "stage-right"))
                 .default_size(f32::from(self.layout.panel))
-                .max_size((ui.available_width() * 0.55).max(272.))
+                .max_size((ui.available_width() * 0.55).clamp(272., 720.))
                 .min_size(272.)
                 .resizable(true)
                 .show(ui, |ui| {
@@ -191,7 +277,7 @@ impl Live {
                         .id_salt("camera-controls")
                         .show(ui, |ui| self.side(ui));
                 });
-            self.layout.panel = side.response.rect.width().round() as u16;
+            self.remember_size(ui, side.response.rect.width(), false);
         }
         self.scene.set_light(self.light);
         self.scene.set_cast_shadow(self.cast_shadow);
@@ -200,21 +286,23 @@ impl Live {
             .available_rect_before_wrap()
             .top()
             .min(monitor_area.bottom() - 100.);
-        let monitored = self
-            .review
-            .preview
-            .clone()
-            .or_else(|| self.board.monitor())
-            .or_else(|| self.edit.clone());
+        let monitored = self.active_camera();
+        if monitored.is_none() {
+            self.solo = false;
+        }
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(C::from_rgb(10, 13, 17)))
             .show(ui, |ui| {
                 let (rect, response) =
                     ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
                 let shot = monitored.as_ref().filter(|_| self.solo);
-                let captured = if self.smoke.fixed_view() {
+                let captured = if self.smoke.fixed_view()
+                    || modal
+                    || self.board.shot_dialog_open()
+                    || self.situation.is_some()
+                {
                     true
-                } else if shot.is_none() && !self.focus {
+                } else if shot.is_none() && !self.focus && !self.editor.awaiting_drop() {
                     self.gizmo_input(motion::fit(rect, self.rig.free.aspect), &response)
                 } else {
                     self.cancel_gizmo();
@@ -230,6 +318,12 @@ impl Live {
                 }
                 let v = shot.map_or(self.rig.free, |c| c.view);
                 let inner = motion::fit(rect, v.aspect);
+                let captured = self.blockbench_drop(
+                    ui,
+                    inner,
+                    &response,
+                    shot.is_none() && !captured && !self.focus,
+                ) || captured;
                 #[cfg(test)]
                 {
                     self.smoke.inner = Some(inner);
@@ -241,7 +335,7 @@ impl Live {
                     && (response.middle_clicked()
                         || (keyboard
                             && response.hovered()
-                            && ctx.input(|i| i.modifiers.is_none() && i.key_pressed(Key::G))))
+                            && ctx.input(|i| i.modifiers.is_none() && i.key_pressed(pivot_key))))
                     && let Some(p) = response.hover_pos().filter(|p| inner.contains(*p))
                     && let Some(point) = self
                         .brush
@@ -261,7 +355,13 @@ impl Live {
                         tag(
                             ui,
                             rect,
-                            &format!("{}    /    double-clic pour revenir", c.name),
+                            &format!(
+                                "CAM {:02}    {}    /    {} suivante    ·    {} vue libre",
+                                c.id,
+                                c.name,
+                                theme::key_label(&ctx, Key::Num0),
+                                theme::key_label(&ctx, Key::V)
+                            ),
                             WARN,
                         );
                     }
@@ -303,7 +403,7 @@ impl Live {
                     && ui
                         .put(
                             Rect::from_min_size(rect.left_top() + vec2(9., 8.), vec2(92., 22.)),
-                            Button::new("Quitter   Tab"),
+                            Button::new(format!("Quitter  {}", theme::key_label(&ctx, Key::Tab))),
                         )
                         .clicked()
                 {
@@ -317,7 +417,7 @@ impl Live {
             let title = format!("Moniteur  /  {}", c.name);
             let mut solo = false;
             let monitor = egui::Window::new(title)
-                .id(egui::Id::unique("stage-monitor"))
+                .id(layout::widget(&ctx, "stage-monitor"))
                 .open(&mut self.monitor)
                 .constrain_to(monitor_area)
                 .default_pos(self.layout.position(monitor_area))
@@ -368,6 +468,7 @@ impl Live {
                 self.solo = true;
             }
         }
+        self.shot_compare_dialog(&ctx);
         if previous != self.rig.free {
             self.last_input = Some(Instant::now());
         }
@@ -383,6 +484,28 @@ impl Live {
         }
         self.smoke.tick(&ctx);
         leave
+    }
+    pub(super) fn active_camera(&self) -> Option<Camera> {
+        self.review
+            .preview
+            .clone()
+            .or_else(|| self.audition().cloned())
+            .or_else(|| self.board.monitor())
+            .or_else(|| self.edit.clone())
+    }
+    fn toggle_camera(&mut self) {
+        if self.solo {
+            self.solo = false;
+        } else if self.active_camera().is_some() {
+            self.cancel_gizmo();
+            self.solo = true;
+        }
+    }
+    fn frame_or_reset(&mut self) {
+        if self.editor.selected.is_some() && self.frame_if_loaded() {
+            return;
+        }
+        self.reset();
     }
     fn reset(&mut self) {
         self.rig.free = self.home;
@@ -428,7 +551,7 @@ impl Live {
             .cut
             .shots
             .iter()
-            .filter(|s| s.camera.id == id || s.end.as_ref().is_some_and(|c| c.id == id))
+            .filter(|s| s.cameras().any(|c| c.id == id))
             .count()
     }
     fn side(&mut self, ui: &mut Ui) {
@@ -456,14 +579,24 @@ impl Live {
                 .logarithmic(true)
                 .text("Blocs/s"),
         );
-        ui.weak("ZQSD / WASD ou flèches  ·  Maj ×4\nE  Monter     R  Descendre");
-        ui.weak("G ou clic milieu · centrer sur une face du terrain");
+        ui.label("Aide à la navigation").on_hover_text(format!("ZQSD / WASD ou flèches · Maj ×4\nE pour monter, R pour descendre\n{} ou clic milieu pour le pivot",theme::key_label(ui.ctx(), Key::G)));
         ui.collapsing("Vue libre", |ui| properties(ui, &mut self.rig.free));
         ui.add_space(6.);
         theme::strip(
             ui,
             &format!("CAMÉRAS    /    {:02}", self.rig.cameras.len()),
         );
+        let mut key_error = None;
+        if ui
+            .button(format!(
+                "{}    Principale / suivante",
+                theme::key_label(ui.ctx(), Key::Num0)
+            ))
+            .on_hover_text("Clic droit sur une caméra pour attribuer une touche.")
+            .clicked()
+        {
+            self.camera_shortcuts(|k| k == Key::Num0);
+        }
         if self.board.follows() {
             ui.weak("Le moniteur suit le montage.");
             if ui.button("Modifier la caméra du plateau").clicked() {
@@ -473,7 +606,11 @@ impl Live {
         let dirty = self.dirty();
         let mut select = None;
         for c in &self.rig.cameras {
-            let selected = Some(c.id) == self.rig.selected;
+            let selected = Some(c.id)
+                == self
+                    .audition()
+                    .map(|camera| camera.id)
+                    .or(self.rig.selected);
             let suffix = if c.locked {
                 "   [V]"
             } else if selected && dirty {
@@ -483,9 +620,18 @@ impl Live {
             };
             let button = ui.add_enabled(
                 !dirty,
-                Button::selectable(selected, format!("{:02}    {}{}", c.id, c.name, suffix))
-                    .min_size(vec2(ui.available_width(), 21.))
-                    .truncate(),
+                Button::selectable(
+                    selected,
+                    format!(
+                        "{:02}    {}{}{}",
+                        c.id,
+                        c.name,
+                        suffix,
+                        self.camera_keys.suffix(c.id, ui.ctx())
+                    ),
+                )
+                .min_size(vec2(ui.available_width(), 21.))
+                .truncate(),
             );
             if button.clicked() {
                 select = Some(c.id);
@@ -493,6 +639,9 @@ impl Live {
             let linked = self.shot_count(c.id);
             button.context_menu(|ui| {
                 ui.strong(&c.name);
+                if let Err(e) = self.camera_keys.menu(ui, c, &self.rig.cameras) {
+                    key_error = Some(e);
+                }
                 ui.weak(format!("Révision {} · {} plans liés", c.revision, linked));
                 if ui.button("Sélectionner et afficher").clicked() {
                     select = Some(c.id);
@@ -507,6 +656,9 @@ impl Live {
                 }
             });
         }
+        if let Some(e) = key_error {
+            self.board.error(e);
+        }
         if let Some(id) = select {
             self.board.detach();
             self.change(|r| {
@@ -514,10 +666,17 @@ impl Live {
                 Ok(())
             });
         }
+        self.camera_variant_button(ui);
+        self.camera_dependencies(ui);
         if let Some(mut c) = self.edit.clone() {
             let id = c.id;
             ui.horizontal_wrapped(|ui| {
-                ui.toggle_value(&mut self.solo, "Plein cadre");
+                if ui.button("Voir cette caméra").clicked() {
+                    self.board.detach();
+                    self.review.preview = None;
+                    self.end_audition();
+                    self.solo = true;
+                }
                 if ui.button("Reprendre la vue").clicked() {
                     self.rig.free = c.view;
                     self.solo = false;
@@ -596,7 +755,10 @@ impl Live {
                 }
             }
         } else {
-            ui.label("Place la vue libre puis appuie sur C pour mémoriser le cadrage.");
+            ui.label(format!(
+                "Mémoriser la vue libre · {}",
+                theme::key_label(ui.ctx(), Key::C)
+            ));
         }
         self.blender_transfer(ui);
         if !self.notice.is_empty() {
@@ -616,7 +778,11 @@ impl Live {
             }
             if self.failed && ui.button("Recharger les caméras du disque").clicked() {
                 match Rig::open(&self.project, &self.frame, self.home) {
-                    Ok(r) => {
+                    Ok(mut r) => {
+                        if let Some((_, distance)) = self.rig.draft_view {
+                            r.draft_view = Some((r.free, distance));
+                            r.free = self.rig.free;
+                        }
                         self.rig = r;
                         self.last_input = None;
                         self.sync();
@@ -630,6 +796,7 @@ impl Live {
     fn blender_transfer(&mut self, ui: &mut Ui) {
         ui.add_space(6.);
         theme::strip(ui, "BLENDER");
+        self.production_panel(ui);
         self.blender_options(ui);
         let resume = self.editor.resume.is_some();
         let executable =
@@ -637,7 +804,7 @@ impl Live {
         let label = if resume {
             "Créer une copie de continuité"
         } else {
-            "Copie Blender + scène"
+            "Nouvelle copie · Blender + scène"
         };
         if ui
             .add_enabled(executable, Button::new(label))
@@ -655,9 +822,33 @@ impl Live {
                 bake.link_terrain = self.editor.link_terrain;
                 bake.resume = self.editor.resume.clone();
                 bake.terrain = Some(self.brush.source.clone());
-                self.transfer = Some(thread::spawn(move || transfer::export(p, f, r, bake)));
+                let receipt = (bake.resume.is_none() && !self.board.doc.cut.shots.is_empty())
+                    .then(|| at_shot::Receipt::new(&self.board, &r, self.floor.origin));
+                self.transfer = Some(thread::spawn(move || {
+                    let path = transfer::export(p, f, r, bake)?;
+                    let receipt = receipt.and_then(|r| r.seal(&path).ok());
+                    Ok(at_shot::Done::Copy(path, receipt))
+                }));
             }
         }
+        if self.transfer.is_none()
+            && let Some(path) = self.last_copy.as_ref()
+            && ui
+                .button("Ouvrir la dernière copie dans Blender")
+                .on_hover_text(path.display().to_string())
+                .clicked()
+        {
+            if crate::project::canonical(path).as_deref() != Ok(path.as_path())
+                || !path.starts_with(&self.project.root)
+            {
+                self.message(Err(
+                    "La copie a été déplacée. Vérifie le dossier du projet.".into(),
+                ));
+            } else if let Err(e) = self.project.tools.open_blender(path) {
+                self.message(Err(e));
+            }
+        }
+        self.open_at_shot_button(ui);
         if self.transfer.is_some() {
             ui.spinner();
             ui.label("Vérification de la copie…");

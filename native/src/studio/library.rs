@@ -9,7 +9,7 @@ use std::{
     thread::JoinHandle,
 };
 
-const MAX_EXTRAS: usize = 16;
+use super::home::worlds::{self, MAX_EXTRAS};
 const MAX_ENTRIES: usize = 4096;
 const MAX_WORLDS: usize = 512;
 
@@ -97,7 +97,11 @@ impl Catalog {
             }
         }
         for dir in extra {
-            out.saves(dir, &display_name(dir));
+            if real_dir(dir)
+                && crate::project::canonical(dir).as_deref().ok() == Some(dir.as_path())
+            {
+                out.saves(dir, &display_name(dir));
+            }
         }
         out
     }
@@ -109,6 +113,8 @@ pub(crate) struct Library {
     scan: Option<JoinHandle<Catalog>>,
     catalog: Catalog,
     extra: Vec<PathBuf>,
+    saved: Vec<PathBuf>,
+    error: Option<String>,
     query: String,
 }
 
@@ -116,6 +122,14 @@ impl Library {
     pub(super) fn open(&mut self) {
         self.open = true;
         if self.scan.is_none() {
+            match worlds::sources() {
+                Ok(sources) => {
+                    self.extra = sources.folders;
+                    self.saved = sources.saved;
+                    self.error = None;
+                }
+                Err(e) => self.error = Some(format!("Dossiers non chargés · {e}")),
+            }
             let extra = self.extra.clone();
             self.scan = Some(std::thread::spawn(move || {
                 let appdata = std::env::var_os("APPDATA").map(PathBuf::from);
@@ -144,7 +158,7 @@ impl Library {
         egui::Window::new("Bibliothèque de mondes Java").open(&mut visible)
             .default_width(510.0).show(ctx, |ui| {
             ui.label("Minecraft, Modrinth et Prism Launcher · Ouvre une sauvegarde fermée.");
-            ui.small("Les dossiers ajoutés restent disponibles pour cette session.");
+            if let Some(e)=&self.error {ui.colored_label(crate::WARN,e);}
             if self.scan.is_some() {
                 ui.spinner();
                 ctx.request_repaint_after(std::time::Duration::from_millis(100));
@@ -158,12 +172,16 @@ impl Library {
                     && let Some(path) = rfd::FileDialog::new().set_title("Dossier contenant les mondes").pick_folder()
                     && !self.extra.contains(&path)
                 {
-                    self.extra.push(path);
-                    self.open();
+                    match worlds::update_folders(Some(&path)) {
+                        Ok(_) => self.open(),
+                        Err(e)=>self.error=Some(format!("Dossier non enregistré · {e}")),
+                    }
                 }
                 if !self.extra.is_empty() && ui.button("Oublier les dossiers ajoutés").clicked() {
-                    self.extra.clear();
-                    self.open();
+                    match worlds::update_folders(None) {
+                        Ok(_) => self.open(),
+                        Err(e)=>self.error=Some(format!("Dossiers conservés · {e}")),
+                    }
                 }
             });
             if self.catalog.partial {
@@ -173,7 +191,19 @@ impl Library {
             let query = self.query.trim().to_lowercase();
             egui::ScrollArea::vertical().max_height(380.0).show(ui, |ui| {
                 let mut found = false;
+                for path in &self.saved {
+                    if path.to_string_lossy().to_lowercase().contains(&query) {
+                        let parent=path.parent().map(display_name).unwrap_or_default();
+                        let title=format!("{} · Mes cartes · {parent}",display_name(path));
+                        if ui.button(title).on_hover_text(path.display().to_string()).clicked() {
+                            selected=Some(path.clone());
+                        }
+                        found=true;
+                    }
+                }
+                if found {ui.separator();}
                 for (path, source) in &self.catalog.worlds {
+                    if self.saved.contains(path) {continue;}
                     let text = format!("{} · {source}", display_name(path));
                     if text.to_lowercase().contains(&query) {
                         found = true;
