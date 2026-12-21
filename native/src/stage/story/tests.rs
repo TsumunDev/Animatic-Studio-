@@ -1,5 +1,6 @@
 use super::*;
 use std::fs;
+mod animatic;
 
 fn camera(id: u64, view: View) -> Camera {
     Camera {

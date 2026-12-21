@@ -136,9 +136,19 @@ pub(super) struct Shelf {
     pub(super) offline: std::collections::BTreeSet<PathBuf>,
     error: Option<String>,
     expanded: bool,
+    pub(super) covers: super::covers::Covers,
+    pub(super) moved: Option<(PathBuf, PathBuf, String)>,
 }
 
 impl Home {
+    pub(in crate::studio) fn resolve_map(
+        &self,
+        root: &Path,
+        stamp: &Option<String>,
+    ) -> Option<PathBuf> {
+        let w = self.worlds.book.recent.iter().find(|w| w.path == root)?;
+        (w.path.is_dir() && super::resume::stamp(&w.path) == *stamp).then(|| w.path.clone())
+    }
     pub(in crate::studio) fn return_from_world(
         &mut self,
         root: &Path,
@@ -147,6 +157,7 @@ impl Home {
     ) {
         self.filter = super::Filter::All;
         self.query.clear();
+        self.world_query.clear();
         self.cursor = None;
         self.reveal_world = true;
         self.worlds.expanded = false;
@@ -247,8 +258,15 @@ impl Shelf {
         });
         match result {
             Ok(book) => {
+                self.offline = book
+                    .recent
+                    .iter()
+                    .filter(|w| !w.path.is_dir())
+                    .map(|w| w.path.clone())
+                    .collect();
                 self.book = book;
                 let next = old.zip(replacement).map(|(mut v, new)| {
+                    self.moved = Some((world.path.clone(), new.clone(), v.digest.clone()));
                     v.path = new;
                     v
                 });
@@ -268,18 +286,31 @@ impl Shelf {
         }
         match Book::read(profile) {
             Ok(book) => {
+                self.offline = book
+                    .recent
+                    .iter()
+                    .filter(|w| !w.path.is_dir())
+                    .map(|w| w.path.clone())
+                    .collect();
                 self.book = book;
                 self.error = None;
             }
             Err(e) => self.error = Some(format!("Historique des mondes · {e}")),
         }
     }
+    pub(super) fn latest(&self) -> Option<&Path> {
+        self.book
+            .recent
+            .iter()
+            .find(|w| !self.offline.contains(&w.path))
+            .map(|w| w.path.as_path())
+    }
     pub(super) fn show(
         &mut self,
         ui: &mut Ui,
         profile: Option<&Path>,
         query: &str,
-        pinned: bool,
+        alphabetical: bool,
         action: &mut Option<Action>,
     ) -> bool {
         if let Some(profile) = profile {
@@ -292,30 +323,31 @@ impl Shelf {
             .book
             .recent
             .iter()
-            .filter(|w| {
-                (!pinned || w.pinned) && w.path.to_string_lossy().to_lowercase().contains(query)
-            })
+            .filter(|w| w.path.to_string_lossy().to_lowercase().contains(query))
             .collect::<Vec<_>>();
         if list.is_empty() {
             return false;
         }
-        if list.len() > 1 {
+        self.covers.pump(ui.ctx());
+        if alphabetical {
+            list.sort_by_key(|w| display_name(&w.path).to_lowercase());
+        } else if list.len() > 1 {
             list[1..].sort_by_key(|w| !w.pinned);
         }
-        ui.horizontal_wrapped(|ui| {
-            ui.strong("Mes cartes");
-            if list.len() > 3
-                && ui
+        if list.len() > 3 {
+            ui.horizontal_wrapped(|ui| {
+                if ui
                     .small_button(if self.expanded {
                         "Réduire".to_owned()
                     } else {
                         format!("Voir les {}", list.len())
                     })
                     .clicked()
-            {
-                self.expanded = !self.expanded;
-            }
-        });
+                {
+                    self.expanded = !self.expanded;
+                }
+            });
+        }
         let mut change = None;
         for w in list
             .into_iter()
@@ -323,34 +355,37 @@ impl Shelf {
         {
             ui.push_id(&w.path, |ui| {
                 let label=display_name(&w.path);
-                let last=self.book.recent.first().is_some_and(|r|r.path==w.path);
-                let accent=crate::studio::theme::accent(ui);
                 egui::Frame::group(ui.style()).inner_margin(10.).show(ui,|ui|{
                     ui.set_min_width(ui.available_width()-2.);
-                    ui.horizontal_wrapped(|ui| {
-                        ui.colored_label(accent,if last {"DERNIÈRE CARTE"} else {"CARTE JAVA"});
-                        ui.label(egui::RichText::new(&label).strong().size(18.));
-                        ui.weak(format!("{} · {} chunks",w.version.as_deref().unwrap_or("Java"),w.chunks));
-                        if w.pinned {ui.strong("Épinglée");}
-                    });
-                    if self.offline.contains(&w.path){ui.colored_label(WARN,"Source indisponible · vérifie le disque ou relie le monde.");}
-                    if let Some(v)=self.views.get(&w.path){
-                        ui.weak(format!("{} · {}",v.dimension,if v.chunks.is_some(){"Sélection provisoire"}else{"Repérage"}));
-                    }
-                    if w.path.parent().is_some() {
-                        ui.add(egui::Label::new(egui::RichText::new(parent_label(&w.path,&self.book)).weak()).truncate())
-                            .on_hover_text(w.path.display().to_string());
-                    }
+                    let offline=self.offline.contains(&w.path);
                     ui.horizontal_wrapped(|ui|{
-                        if ui.add_sized([162.,28.],egui::Button::new("Rouvrir la carte").fill(ui.visuals().selection.bg_fill))
+                        let view=self.views.get(&w.path);
+                        if let Some(v)=view && let Some((id,_))=self.covers.world(ui.ctx(),&w.path,&v.digest){
+                            ui.image((id,egui::vec2(54.,54.)));
+                        }
+                        ui.vertical(|ui|{
+                            ui.set_width((ui.available_width()-395.).clamp(200.,500.));
+                            ui.add(egui::Label::new(egui::RichText::new(&label).strong().size(17.)).truncate())
+                                .on_hover_text(w.path.display().to_string());
+                            let dimension=view.map_or("Java",|v|match v.dimension.as_str(){
+                                "minecraft:overworld"=>"Surface","minecraft:the_nether"=>"Nether","minecraft:the_end"=>"End",s=>s,
+                            });
+                            let line=format!("{dimension}  ·  {}  ·  {} chunks",w.version.as_deref().unwrap_or("Java"),w.chunks);
+                            ui.add(egui::Label::new(egui::RichText::new(line).weak()).truncate())
+                                .on_hover_text(parent_label(&w.path,&self.book));
+                            if offline{ui.colored_label(WARN,"Source indisponible");}
+                            else if view.is_some_and(|v|v.chunks.is_some()){ui.small("Sélection provisoire");}
+                        });
+                        if w.pinned{ui.weak("Épinglé");}
+                        if ui.add_sized([162.,28.],egui::Button::new(crate::studio::theme::label(ui.ctx(), "Rouvrir la carte", "Reopen map")).fill(ui.visuals().selection.bg_fill))
                             .on_hover_text(w.path.display().to_string()).clicked(){
                             *action=Some(Action::ResumeWorld(w.path.clone()));
                         }
-                        if ui.button(if w.pinned {"Détacher"} else {"Épingler dans Projets"})
-                            .on_hover_text("La carte est déjà enregistrée. Épingle-la pour la conserver dans la bibliothèque.").clicked(){
+                        if ui.button(if w.pinned {crate::studio::theme::label(ui.ctx(), "Détacher", "Unpin")} else {crate::studio::theme::label(ui.ctx(), "Épingler le monde", "Pin world")})
+                            .on_hover_text("Conserver ce monde dans la bibliothèque.").clicked(){
                             change=Some((w.clone(),!w.pinned));
                         }
-                        ui.menu_button("…", |ui| {
+                        ui.menu_button(if self.offline.contains(&w.path){"Relier…"}else{"…"}, |ui| {
                             if ui.button("Créer un projet depuis ce monde…").clicked(){
                                 *action=Some(Action::ProjectFrom(w.path.clone()));ui.close();
                             }
@@ -538,7 +573,7 @@ mod tests {
         a.home.filter = super::super::Filter::Archived;
         click(&mut a, &ctx, "Projets");
         assert!(a.at_home);
-        click(&mut a, &ctx, "Épingler dans Projets");
+        click(&mut a, &ctx, "Épingler le monde");
         assert!(Book::read(&profile).unwrap().recent[0].pinned);
         drop(a);
         let (mut b, _) = app(&profile);

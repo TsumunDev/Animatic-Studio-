@@ -3,32 +3,47 @@ use super::{FileDialog, Format, Studio, egui};
 use crate::display_name;
 
 impl Studio {
+    pub(in crate::studio) fn return_to_home(&mut self) {
+        if self.desk.project.is_none()
+            && self.create_at.is_none()
+            && let Some(path) = self.world_root.as_deref()
+            && let Some(dim) = self.dimensions.get(self.active_dimension)
+            && dim.chunk_count > 0
+        {
+            self.home
+                .return_from_world(path, self.world_version.as_deref(), dim.chunk_count);
+            self.persist_scout();
+        }
+        self.at_home = true;
+    }
+
     pub(in crate::studio) fn toolbar(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let idle = !self.world_loading && !self.desk.busy() && !self.exporting;
-        if ui.add_enabled(idle, egui::Button::new("Projets")).clicked() {
-            if self.desk.project.is_none()
-                && self.create_at.is_none()
-                && let Some(path) = self.world_root.as_deref()
-                && let Some(dim) = self.dimensions.get(self.active_dimension)
-                && dim.chunk_count > 0
-            {
-                self.home
-                    .return_from_world(path, self.world_version.as_deref(), dim.chunk_count);
-                self.persist_scout();
-            }
-            self.at_home = true;
+        if ui
+            .add_enabled(
+                idle,
+                egui::Button::new(crate::studio::theme::label(ui.ctx(), "Projets", "Projects")),
+            )
+            .clicked()
+        {
+            self.return_to_home();
         }
-        let ready = idle && self.desk.project.is_some() && self.selected.is_some();
+        let ready = idle && self.world.is_some();
         if ui
             .add_enabled(
                 ready,
-                egui::Button::new("Plateau 3D").fill(ui.visuals().selection.bg_fill),
+                egui::Button::new(crate::studio::theme::label(
+                    ui.ctx(),
+                    "Plateau 3D",
+                    "3D stage",
+                ))
+                .fill(ui.visuals().selection.bg_fill),
             )
-            .on_disabled_hover_text("Ouvre un projet et sélectionne sa zone sur la carte.")
+            .on_disabled_hover_text("Ouvre un monde Java et attends la fin de la lecture.")
             .clicked()
         {
-            self.args.stage = true;
+            self.request_stage();
         }
         let keys = !ctx.egui_wants_keyboard_input()
             && ctx.memory(|m| m.top_modal_layer().is_none())
@@ -39,7 +54,11 @@ impl Studio {
         if ui
             .selectable_label(
                 self.desk.open && !(narrow && self.desk.inspector),
-                if narrow { "Lieux" } else { "Lieux et prises" },
+                if narrow {
+                    crate::studio::theme::label(ui.ctx(), "Lieux", "Places")
+                } else {
+                    crate::studio::theme::label(ui.ctx(), "Lieux et prises", "Places and takes")
+                },
             )
             .on_hover_text(format!(
                 "Afficher ou masquer le repérage · {}",

@@ -1,9 +1,19 @@
-# Geonexis · Start the next discussion
+# Animatic Studio · Resume in a new chat
 
-Use the [creative handoff](HANDOFF/VISION-STUDIO.md) for a new product discussion. For implementation, consult the [current version record](HANDOFF/README.md) and [development prompt](SPRINTS/DEVELOPMENT.md). The text below applies only when asking for a discussion.
+## Resume sprints in a new chat
+
+Paste this prompt when the director wants to start implementation. The [current handoff](HANDOFF/README.md#current-restart) identifies the published roadmap and the starting point.
 
 ```text
-Resume the Geonexis 2.0 brainstorm for my New World workflow. Reply in French. The project is Development/NewWorld/Geonexis under COCOWORLD ERE II. Follow the applicable AGENTS.md files and the New World startup workflow. Read the project README, docs/HANDOFF/README.md, the latest linked evidence, docs/feuille-de-route-java.md, docs/SPRINTS/SPRINT-STUDIO.md in full, docs/SPRINTS/BRAINSTORM-2.0.md and the relevant parts of docs/utilisation.md. Respect any local documentation changes after commit 35007d1.
+Resume Animatic Studio in Development/NewWorld/Geonexis. Read AGENTS.md, docs/HANDOFF/README.md, the roadmap, the sprint index and the current sprint sheet. Use the current handoff to resume the last tested candidate. Finish the active review and follow the sprint index in order for the next authorized increment. Reuse what already works, preserve local changes and run the complete verification yourself on a disposable copy. Reply in French. Commit and push only on my explicit request.
+```
+
+## Resume product discussion
+
+Use the [creative handoff](HANDOFF/VISION-STUDIO.md) for a new product discussion. The text below applies when the director wants to continue the brainstorm.
+
+```text
+Resume the Animatic Studio beta roadmap discussion for my New World workflow. Reply in French. The project is Development/NewWorld/Geonexis under COCOWORLD ERE II. Follow the applicable AGENTS.md files and the New World startup workflow. Read the project README, docs/HANDOFF/README.md, the latest linked evidence, docs/feuille-de-route-java.md, docs/SPRINTS/README.md and docs/SPRINTS/SPRINT-STUDIO.md. Read the applicable numbered sheets and preserve local documentation changes.
 
 Stay in discussion mode. Do not start a development sprint, change a project, build, install, register a connector, commit or push. Verify any technical claim that matters against the current source, installed package and tools actually available. A previous host test does not guarantee access in this chat.
 
@@ -11,7 +21,7 @@ I direct in Geonexis and discuss proposals in Codex. Blockbench owns assets and 
 
 Read docs/HANDOFF/VISION-STUDIO.md in full. I have approved both a visual storyboard before any map or model and direct entry into the 3D stage. Keep both in one project. Explore the application before and after 2.0, through the proposed 3.0 series workflow. Reconcile what is proven, partial, planned, worth rethinking, awaiting my decision or deferred. Check what changed during beta development.
 
-Start with my latest idea. Otherwise show how Tsumun hearing a noise, turning and discovering Lye could become three beats within one shot or three independent shots. Recommend a first interaction and ask one concrete creative question. Continue one decision at a time. Keep the 167/168 timing example for the discussion of acting and cuts. Distinguish your defaults from my decisions.
+Start with my latest idea or the current discussion queue in VISION-STUDIO.md. Use a scene or episode sized example for each meaningful choice. Keep published beta evidence, newly verified behavior, hypotheses and open creative decisions distinct. Use BACKGROUND-WORK.md and TOOL-BRIDGES.md for the current agent, saved-project and integration evidence. Continue routine design decisions without pausing for a choice.
 ```
 
 [Current handoff](HANDOFF/README.md) · [Discussion examples](SPRINTS/BRAINSTORM-2.0.md) · [Sprint and later development](SPRINTS/README.md)

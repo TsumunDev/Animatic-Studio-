@@ -6,9 +6,15 @@ impl Live {
     pub(in crate::stage) fn workspaces(&mut self, ui: &mut Ui) {
         let mode = self.board.mode();
         for (m, name) in [
-            (Mode::Stage, "Plateau 3D"),
+            (
+                Mode::Stage,
+                crate::studio::theme::label(ui.ctx(), "Plateau 3D", "3D stage"),
+            ),
             (Mode::Board, "Storyboard"),
-            (Mode::Film, "Animatique"),
+            (
+                Mode::Film,
+                crate::studio::theme::label(ui.ctx(), "Animatique", "Animatic"),
+            ),
         ] {
             if ui
                 .add_enabled(!self.dirty(), Button::selectable(mode == m, name))
@@ -23,7 +29,7 @@ impl Live {
             if ui
                 .add_enabled(
                     !self.dirty() && self.camera_for_plan().is_some(),
-                    Button::new("+ Plan"),
+                    Button::new(crate::studio::theme::label(ui.ctx(), "+ Plan", "+ Shot")),
                 )
                 .on_hover_text("Ajouter la caméra enregistrée au storyboard")
                 .clicked()
@@ -34,20 +40,29 @@ impl Live {
         } else {
             ui.separator();
             if ui
-                .add_enabled(!self.board.undo.is_empty(), Button::new("Annuler"))
+                .add_enabled(
+                    !self.board.undo.is_empty(),
+                    Button::new(crate::studio::theme::label(ui.ctx(), "Annuler", "Undo")),
+                )
                 .on_hover_text("Ctrl+Z")
                 .clicked()
             {
                 self.board.undo(false)
             }
             if ui
-                .add_enabled(!self.board.redo.is_empty(), Button::new("Rétablir"))
+                .add_enabled(
+                    !self.board.redo.is_empty(),
+                    Button::new(crate::studio::theme::label(ui.ctx(), "Rétablir", "Redo")),
+                )
                 .on_hover_text("Ctrl+Y")
                 .clicked()
             {
                 self.board.undo(true)
             }
-            if ui.button("Enregistrer").clicked() {
+            if ui
+                .button(crate::studio::theme::label(ui.ctx(), "Enregistrer", "Save"))
+                .clicked()
+            {
                 self.board.flush(&self.project);
             }
             self.review_menu(ui);
@@ -60,6 +75,19 @@ impl Live {
     }
     pub(in crate::stage) fn story_message(&mut self, ui: &mut Ui) {
         self.board.shot_dialog(ui.ctx());
+        if let Some((frame, reason)) = self.board.delivery_issue.clone() {
+            egui::Panel::top("visible-issue").show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.colored_label(WARN, reason);
+                    if ui.button("Voir l’image").clicked() {
+                        self.board.seek(frame)
+                    }
+                    if ui.button("Fermer").clicked() {
+                        self.board.delivery_issue = None
+                    }
+                });
+            });
+        }
         if self.board.notice.is_empty() && self.board.audio_error.is_empty() {
             return;
         }
@@ -205,6 +233,7 @@ impl Live {
         let mut choose = None;
         let mut action = None;
         let mut move_to = None;
+        let mut reference = None;
         egui::ScrollArea::vertical()
             .id_salt("shot-grid")
             .show(ui, |ui| {
@@ -247,7 +276,9 @@ impl Live {
                             }
                             let p = ui.painter_at(rect);
                             let active = selected == Some(i);
-                            let hover = response.hovered()
+                            let image=response.dnd_hover_payload::<performance::Resource>().is_some_and(|v|matches!(v.as_ref(),performance::Resource::Media(path) if path.starts_with(&self.project.root) && path.extension().is_some_and(|s|s.eq_ignore_ascii_case("png"))));
+                            if image&&let Some(src)=response.dnd_release_payload::<performance::Resource>()&&let performance::Resource::Media(path)=src.as_ref(){reference=Some((s.id,path.clone()));}
+                            let hover = image||response.hovered()
                                 || response.dnd_hover_payload::<usize>().is_some();
                             let accent = if active {
                                 GOLD
@@ -377,7 +408,7 @@ impl Live {
                             p.rect_stroke(
                                 rect,
                                 0.,
-                                Stroke::new(if active { 2. } else { 1. }, accent),
+                                Stroke::new(if image {3.}else if active { 2. } else { 1. }, if image{GOLD}else{accent}),
                                 egui::StrokeKind::Inside,
                             );
                         }
@@ -385,6 +416,10 @@ impl Live {
                     ui.add_space(6.);
                 }
             });
+        if let Some((id, path)) = reference {
+            self.board.attach_image(&self.project.root, &path, id);
+            return;
+        }
         if let Some((id, op)) = action {
             self.board.shot_action(id, op, &self.project.root);
             return;

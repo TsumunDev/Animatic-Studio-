@@ -10,6 +10,7 @@ from contextlib import ExitStack
 import os
 import zipfile
 from assets import AssetPack, AssetError, _archive_header
+import stage_models
 
 
 def slab(pack, key):
@@ -373,6 +374,8 @@ def main():
         raise ValueError("Invalid texture request")
     limit = 12 << 20
     output = {}
+    animations = {}
+    budget = 256 << 10
     with AssetPack([Path(p) for p in sys.argv[2:]]) as pack:
         for key in keys:
             try:
@@ -397,6 +400,7 @@ def main():
                 if len(names) + len(extra) <= 512:
                     names.extend(extra)
                     models[key] = entry
+        geometry = stage_models.models(pack, request.get("states", []), names)
         for name in names:
             ranks = []
             blob = pack.texture_bytes(name, ranks=ranks)
@@ -405,9 +409,18 @@ def main():
             width, height = struct.unpack_from(">II", blob, 16)
             if width > 512 or height > 4096 or width * height > 512 * 512:
                 continue
+            if "block/" in name:
+                meta = pack.texture_metadata(name, ranks[0])
+                if meta and "animation" in meta:
+                    info = meta["animation"]
+                    size = len(json.dumps(info))
+                    if not isinstance(info, dict) or size > min(budget, 65536):
+                        continue
+                    animations[name] = info
+                    budget -= size
             limit -= len(blob)
             output[name] = [ranks[0], base64.b64encode(blob).decode("ascii")]
-    print(json.dumps(dict(version=1, tiles=output, models=models), separators=(",", ":")))
+    print(json.dumps(dict(version=1, tiles=output, models=models, animations=animations, geometry=geometry), separators=(",", ":")))
 
 
 if __name__ == "__main__":

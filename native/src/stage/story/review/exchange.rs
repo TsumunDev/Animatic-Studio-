@@ -19,7 +19,7 @@ struct Job {
     child: Option<Child>,
     errors: mpsc::Receiver<String>,
     tx: Option<SyncSender<Vec<u8>>>,
-    capture: Option<gpu::Capture>,
+    capture: Option<gpu::Checked>,
     ready: Option<Vec<u8>>,
     waiting: Instant,
 }
@@ -88,6 +88,9 @@ impl Job {
             let mut cues = vec![];
             let mut cursor = 0;
             for shot in &doc.cut.shots {
+                if let Some(take) = &shot.card.accepted {
+                    take.verify(&live.project.root)?;
+                }
                 for cue in &shot.cues {
                     if live.board.audible(cue.track as usize) {
                         cues.push((cue.absolute(cursor), cue.track, cue.file.clone()));
@@ -213,8 +216,8 @@ impl Job {
         if self.sent == self.count {
             return Ok(false);
         }
-        if let Some(capture) = &self.capture
-            && let Some(data) = capture.poll(ctx)?
+        if let Some(capture) = &mut self.capture
+            && let Some(data) = capture.poll(ctx, &live.scene)?
         {
             self.ready = Some(gpu::Capture::encode(capture.size, data).ok_or(FAILED)?);
             self.capture = None;
@@ -236,9 +239,7 @@ impl Job {
             self.tx = None;
         } else if self.capture.is_none() {
             let frame = self.start + self.sent;
-            let (i, local) = doc.cut.locate(frame).ok_or(FAILED)?;
-            doc.cut.cast.draw(&mut live.scene, live.floor.origin, frame);
-            self.capture = Some(live.scene.capture(ctx, doc.cut.shot_view(i, local))?);
+            self.capture = Some(live.delivery_frame(ctx, frame)?);
         }
         Ok(false)
     }
@@ -266,7 +267,6 @@ impl Drop for Job {
 }
 
 impl Live {
-    #[cfg(test)]
     pub(in crate::stage) fn exchange_busy(&self) -> bool {
         self.board.exchange.job.is_some()
     }
@@ -324,7 +324,7 @@ impl Live {
                 return;
             }
         }
-        ui.weak("Images du plateau 3D · rendus liés exclus");
+        ui.weak("Contrôle Java sur chaque image · rendus liés exclus");
         if let Some((folder, rev)) = &self.board.exchange.last {
             let folder = folder.clone();
             let caption = if self.board.pending || *rev != self.board.doc.revision {
@@ -385,6 +385,9 @@ impl Live {
                     return true;
                 }
                 Ok(true) => {
+                    if job.count > 0 {
+                        self.board.delivery_issue = None;
+                    }
                     let current = Document::load(&self.project.root, &self.board.doc.scope)
                         .is_ok_and(|d| d.revision == job.revision && d.cut == self.board.doc.cut);
                     self.board.notice = if current {
@@ -396,6 +399,7 @@ impl Live {
                     self.board.review = Some(job.folder.clone());
                     self.board.exchange.last = Some((job.folder.clone(), job.revision));
                 }
+                Err(e) if job.sent < job.count => self.delivery_error(job.start + job.sent, e),
                 Err(e) => self.board.error(e),
             }
         }

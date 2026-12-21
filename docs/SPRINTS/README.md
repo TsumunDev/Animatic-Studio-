@@ -1,6 +1,6 @@
 # Animatic Studio · Sprint guide
 
-**Next proposed sprint · [2.1.0-beta · Accueil](2.0/HOME-AND-STAGE.md).** [Rehearsal beta evidence](../HANDOFF/2.0.0-beta.md) · [Development workflow](DEVELOPMENT.md) · [Design cases](BRAINSTORM-2.0.md).
+**Current local review · [Fidélité](../HANDOFF/2.1.2-beta.md) and [Animatique](../HANDOFF/2.2.0-beta.md).** [Rehearsal beta evidence](../HANDOFF/2.0.0-beta.md) · [Development workflow](DEVELOPMENT.md) · [Design cases](BRAINSTORM-2.0.md).
 
 The [complete studio sprint](SPRINT-STUDIO.md) is the single working specification. Read it in full before development. The [roadmap](../feuille-de-route-java.md#current-studio-order) sets priority. The [version records](../HANDOFF/README.md#find-the-right-record) contain observations, test commands and exceptions. Use this index to jump to the owner of a decision.
 
@@ -8,7 +8,7 @@ The [complete studio sprint](SPRINT-STUDIO.md) is the single working specificati
 
 **Current phase · Beta 2.0.** The table below assigns planned beta versions. The published rehearsal label and package remain the baseline. [Release qualification](2.0/2.0.0.md) begins when the director chooses the release scope.
 
-The shared [studio specification](SPRINT-STUDIO.md#version-delivery) defines the product rules. Read the current [evidence](../HANDOFF/README.md) before allocating work. The 1.8 and 1.9 sheets preserve the earlier scope and outstanding checks. The rehearsal beta is delivered. Home and stage entry is the next product increment. The version labels below are proposed planning targets. The current qualification checklist applies across all increments, and each actual package number is confirmed from the installed baseline before building.
+The shared [studio specification](SPRINT-STUDIO.md#version-delivery) defines the product rules. Read the current [evidence](../HANDOFF/README.md) before allocating work. The 1.8 and 1.9 sheets preserve the earlier scope and outstanding checks. The rehearsal beta is delivered. [Accueil](../HANDOFF/2.1.0-beta.md) and [Atelier](../HANDOFF/2.1.1-beta.md) have local packages. The current review covers Fidélité and Animatique, including the new-tab button. Subsequent versions remain planning targets. The current qualification checklist applies across all increments, and each actual package number is confirmed from the installed baseline before building.
 
 | Sprint | Axes | First useful result | Exit test |
 |---|---|---|---|

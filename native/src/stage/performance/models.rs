@@ -14,7 +14,7 @@ pub const NAMES: &[&str] = &[
     "Renard des mousses",
     "Caisse à lattes",
     "Arbre",
-    "Lampadaire",
+    "Lampadaire de repérage",
     "Estrade en bois",
 ];
 pub const ACTORS: usize = 3;

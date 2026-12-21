@@ -2,9 +2,11 @@
 mod detail;
 mod fences;
 mod inspect;
+pub(super) mod java_models;
 mod material;
 mod panels;
 mod picker;
+pub(super) mod quality;
 pub(super) use picker::Hit;
 pub(super) mod slabs;
 mod steps;
@@ -55,6 +57,7 @@ use geonexis::{
     mesh::{Mode, Quad, mesh_section},
     world,
 };
+pub(super) use material::JavaState;
 use material::{Material, Palette, Shape};
 use std::{
     path::Path,
@@ -81,6 +84,7 @@ pub(crate) struct Vertex {
 }
 
 pub(crate) struct Mesh {
+    pub quality: quality::Faces,
     pub atlas: Arc<Atlas>,
     pub vertices: Vec<Vertex>,
     pub indices: Vec<u32>,
@@ -250,7 +254,9 @@ impl Source {
             }
         }
         let models = requested.into_iter().map(Some).collect::<Vec<_>>();
-        let mut atlas = Atlas::with_models(p, &self.palette.names, &models).unwrap_or_default();
+        let states = self.palette.stage_states();
+        let mut atlas =
+            Atlas::terrain(p, &self.palette.names, &models, &states).unwrap_or_default();
         atlas.fallback = self
             .palette
             .names
@@ -313,6 +319,7 @@ impl Source {
             .map(|i| slabs::lookup(&self.atlas, palette, i as u16))
             .collect::<Vec<_>>();
         let mut mesh = Mesh {
+            quality: quality::Faces::new(self),
             atlas: self.atlas.clone(),
             vertices: Vec::new(),
             indices: Vec::new(),
@@ -326,7 +333,8 @@ impl Source {
                 Mode::Greedy,
                 |x, y, z| {
                     let id = volume.get([base[0] + x, base[1] + y, base[2] + z]);
-                    if models[id as usize].is_some()
+                    if self.atlas.java.contains_key(&palette.java[id as usize])
+                        || models[id as usize].is_some()
                         || (palette.water[id as usize].is_some()
                             && palette.get(id).shape == Shape::Liquid)
                     {
@@ -338,6 +346,7 @@ impl Source {
                 |quad| mesh.emit(quad, base, origin, palette),
             );
             for (i, &id) in section.iter().enumerate() {
+                let first = mesh.vertices.len();
                 let cell = [i as i32 & 15, i as i32 / 256, (i as i32 / 16) & 15];
                 if let Some(level) = palette.water[id as usize] {
                     let model = models[id as usize];
@@ -354,6 +363,8 @@ impl Source {
                             palette,
                         );
                     }
+                } else if self.atlas.java.contains_key(&palette.java[id as usize]) {
+                    mesh.java_model(add(cell, base), origin, &volume, palette, id);
                 } else if let Some(model) = models[id as usize] {
                     if model.panel {
                         mesh.panel(add(cell, base), origin, model, &volume, palette);
@@ -370,6 +381,7 @@ impl Source {
                         &palette.tile(id as usize, 1, true),
                     );
                 }
+                mesh.quality.record(id, &mesh.vertices[first..]);
             }
             if mesh.vertices.len() >= MAX_QUADS * 4 {
                 return Err(
@@ -444,6 +456,7 @@ impl Mesh {
     }
 
     fn emit(&mut self, quad: Quad, base: [i32; 3], origin: [i32; 3], palette: &Palette) {
+        let first = self.vertices.len();
         let [a, b, c, _] = quad.vertices;
         let axis = (0..3)
             .find(|&i| a[i] == c[i])
@@ -503,6 +516,8 @@ impl Mesh {
             rect,
             uv,
         );
+        self.quality
+            .record(quad.material as u16, &self.vertices[first..]);
     }
 
     fn plant(&mut self, cell: [i32; 3], origin: [i32; 3], mat: &Material, tile: &str) {

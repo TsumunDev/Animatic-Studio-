@@ -1,5 +1,6 @@
 //! The desktop and the stdio server share the same versioned project and job services.
 mod controls;
+mod entry;
 mod preview;
 mod search;
 use crate::{
@@ -16,6 +17,7 @@ use std::{
 };
 
 enum ResultData {
+    Launched,
     Opened(Box<(Project, State, bool)>),
     Preview(Box<Rendered>),
     Saved(Option<Box<Job>>),
@@ -23,6 +25,7 @@ enum ResultData {
 }
 #[derive(Default)]
 pub(crate) struct Desk {
+    entry: Option<entry::Creation>,
     pub(super) open: bool,
     pub(super) welt_open: bool,
     pub(super) inspector: bool,
@@ -58,8 +61,12 @@ impl Studio {
         }
         if let Err(e) = desk.update(self, &ctx) {
             self.args.stage = false;
+            if let Some(entry) = &mut desk.entry {
+                entry.error = Some(e.clone());
+            }
             desk.error(e)
         }
+        desk.creation_dialog(self, &ctx);
         if !self.world_loading
             && let Some((world, root)) = self.create_at.take()
             && self.world.is_some()
@@ -94,6 +101,9 @@ impl Studio {
     }
 }
 impl Desk {
+    pub(super) fn switching_blocked(&self) -> bool {
+        self.entry.is_some() || self.busy() || self.restore.is_some() || self.pending_edit
+    }
     pub(super) fn launch(&mut self, app: &mut Studio) -> R<()> {
         let f = self.frame(app)?;
         let p = self.project.as_ref().ok_or("Projet absent.")?;
@@ -162,16 +172,19 @@ impl Desk {
     }
     pub(super) fn frame(&self, app: &Studio) -> R<Frame> {
         let p = self.project.as_ref().ok_or("Ouvre un projet.")?;
-        let d = app
-            .dimensions
-            .get(app.active_dimension)
-            .ok_or("En attente du monde.")?;
         if app.world_root.as_ref() != Some(&p.binding.world) {
             return Err("Monde différent. Rouvre le projet ou crée un nouveau dossier.".into());
         }
         if app.assets != p.binding.assets || app.first_wins_packs != p.binding.packs {
             return Err("Pour reprendre le plateau, rétablis les ressources du projet dans Export et conflits (F7) · Client et packs.".into());
         }
+        self.selected_frame(app)
+    }
+    fn selected_frame(&self, app: &Studio) -> R<Frame> {
+        let d = app
+            .dimensions
+            .get(app.active_dimension)
+            .ok_or("Dimension absente.")?;
         let preset = app.make_preset();
         if app.crop_y {
             parse_y_bounds(&app.min_y, &app.max_y)?;
@@ -221,12 +234,22 @@ impl Desk {
     }
     fn accept(&mut self, app: &mut Studio, ctx: &egui::Context, r: ResultData) -> R<()> {
         match r {
+            ResultData::Launched => self.note("Prise vérifiée · ouverture dans Blender."),
             ResultData::Opened(opened) => {
                 let (p, s, create) = *opened;
+                if create && self.entry.take().is_some() {
+                    app.args.stage = true;
+                    crate::stage::remember(&p.root, true);
+                }
                 self.revision = s.revision;
                 self.state = s;
                 self.preview = None;
-                self.slate = Slate::default();
+                self.slate = self
+                    .state
+                    .draft
+                    .as_ref()
+                    .map(|f| f.slate.clone())
+                    .unwrap_or_default();
                 self.observed = None;
                 self.ranking = None;
                 self.pending_edit = false;

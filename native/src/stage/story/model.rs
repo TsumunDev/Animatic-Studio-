@@ -165,6 +165,8 @@ pub(in crate::stage) struct Cut {
         skip_serializing_if = "crate::stage::performance::Cast::pristine"
     )]
     pub cast: crate::stage::performance::Cast,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alternate: Option<super::profiles::Alternate>,
     pub next: u64,
     pub shots: Vec<Shot>,
     pub marks: Vec<Mark>,
@@ -173,6 +175,7 @@ impl Default for Cut {
     fn default() -> Self {
         Self {
             cast: Default::default(),
+            alternate: None,
             next: 1,
             shots: Vec::new(),
             marks: Vec::new(),
@@ -204,6 +207,7 @@ impl Cut {
         None
     }
     pub fn validate(&self) -> R<()> {
+        self.check_profiles()?;
         self.cast.validate()?;
         let mut ids = BTreeSet::new();
         if self.next == 0
@@ -286,6 +290,8 @@ impl Cut {
                 .checked_add_signed(step)
                 .ok_or("Début de la source atteint.")?;
         }
+        left.card.revisit();
+        right.card.revisit();
         left.validate()?;
         right.validate()?;
         Ok((left, right))

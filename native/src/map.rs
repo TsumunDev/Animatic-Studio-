@@ -1067,6 +1067,20 @@ impl MapViewport {
     pub fn terrain_stats(&self) -> (usize, usize) {
         self.terrain_last_frame
     }
+    pub(crate) fn home_preview(&self) -> Option<&egui::ColorImage> {
+        self.raster
+            .as_ref()
+            .and_then(|r| r.rendered_image())
+            .or_else(|| {
+                let bounds = self.visible_bounds();
+                self.tiles
+                    .values()
+                    .filter(|t| t.populated > 0 && intersection(t.bounds, bounds).is_some())
+                    .max_by_key(|t| (t.last_used, t.populated))
+                    .and_then(|t| t.image.as_ref())
+            })
+    }
+
     pub fn terrain_tiles_loaded(&self) -> usize {
         self.tiles.len()
     }

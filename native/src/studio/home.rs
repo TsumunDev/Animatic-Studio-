@@ -1,7 +1,7 @@
 //! Project landing page. Opening a project is an explicit desktop action.
 mod actions;
 mod cards;
-mod catalog;
+pub(super) mod catalog;
 mod covers;
 mod details;
 mod duplicate;
@@ -25,6 +25,8 @@ use std::{
 };
 
 pub(crate) enum Action {
+    Session,
+    Shot(PathBuf),
     Open(PathBuf),
     Create,
     World,
@@ -48,9 +50,16 @@ pub(crate) struct Home {
     book: Catalog,
     worlds: worlds::Shelf,
     reveal_world: bool,
-    stamp: Option<String>,
+    pub(super) stamp: Option<String>,
+    pub(super) session_count: usize,
+    pub(super) compact: bool,
+    pub(super) alphabetical: bool,
+    help: bool,
+    world_query: String,
     pub(super) create_from: Option<PathBuf>,
     demos: Vec<Entry>,
+    shots: HashMap<PathBuf, String>,
+    pub(super) last_plan: Option<(PathBuf, Option<String>, String)>,
     availability: HashMap<PathBuf, bool>,
     next_check: Option<Instant>,
     loaded: bool,
@@ -67,6 +76,23 @@ pub(crate) struct Home {
 }
 
 impl Home {
+    pub(super) fn take_relinked_map(&mut self) -> Option<(PathBuf, PathBuf, String)> {
+        self.worlds.moved.take()
+    }
+    pub(super) fn resolve_project(
+        &self,
+        root: &std::path::Path,
+        id: &Option<String>,
+    ) -> Option<PathBuf> {
+        let e = self
+            .book
+            .entries
+            .iter()
+            .find(|e| e.project_id == *id && (id.is_some() || e.root == root))?;
+        (e.available() && catalog::binding(&e.root).is_ok_and(|b| b.world.is_dir()))
+            .then(|| e.root.clone())
+    }
+
     fn init(&mut self) {
         if self.loaded {
             return;
@@ -129,6 +155,13 @@ impl Home {
         }) {
             Ok(book) => {
                 self.book = book;
+                if opened
+                    && !conflict
+                    && let Some(f) = &state.draft
+                    && let Some(e) = self.book.entries.iter().find(|e| e.root == project.root)
+                {
+                    self.covers.prepare(e, project, f);
+                }
                 self.notice=conflict.then(|| "Carte inchangée · identité ou dossier déjà utilisé. Rouvre depuis la bibliothèque.".into());
             }
             Err(error) => self.notice = Some(format!("Bibliothèque non actualisée · {error}")),
@@ -149,6 +182,38 @@ impl Home {
                 .iter()
                 .map(|e| (e.root.clone(), e.available()))
                 .collect();
+            // The first eligible production owns the shortcut. Never read every shot registry per frame.
+            self.shots.clear();
+            if let Some((root, id, caption)) = &self.last_plan
+                && caption.len() <= 1024
+                && let Some(path) = self.resolve_project(root, id)
+                && entries.iter().any(|e| e.root == path && !e.archived)
+            {
+                self.shots.insert(path, caption.clone());
+            }
+            let mut candidates = entries
+                .iter()
+                .filter(|e| {
+                    !e.archived && e.opened > 0 && self.availability.get(&e.root) == Some(&true)
+                })
+                .collect::<Vec<_>>();
+            candidates.sort_by_key(|e| std::cmp::Reverse(e.opened));
+            for e in candidates {
+                if !self.shots.is_empty() {
+                    break;
+                }
+                if catalog::binding(&e.root).is_ok_and(|b| b.world.is_dir())
+                    && let Ok(s) =
+                        catalog::read_json::<State>(&e.root.join("locations.json"), 8 * 1024 * 1024)
+                    && let Some(f) = s.draft
+                {
+                    self.shots.insert(
+                        e.root.clone(),
+                        format!("{} / {}", f.slate.scene, f.slate.shot),
+                    );
+                    break;
+                }
+            }
             self.next_check = Some(now + Duration::from_secs(3));
         }
         entries.sort_by(|a, b| {
@@ -219,12 +284,25 @@ impl Home {
         self.init();
         let mut action = None;
         if ui
-            .add(egui::Button::new("Créer un projet…").fill(ui.visuals().selection.bg_fill))
+            .add(
+                egui::Button::new(crate::studio::theme::label(
+                    ui.ctx(),
+                    "Créer un projet…",
+                    "Create project…",
+                ))
+                .fill(ui.visuals().selection.bg_fill),
+            )
             .clicked()
         {
             action = Some(Action::Create);
         }
-        if ui.button("Ouvrir un projet…").clicked()
+        if ui
+            .button(crate::studio::theme::label(
+                ui.ctx(),
+                "Ouvrir un projet…",
+                "Open project…",
+            ))
+            .clicked()
             && let Some(root) = FileDialog::new()
                 .set_title("Dossier d’un projet Animatic Studio")
                 .pick_folder()
@@ -233,13 +311,55 @@ impl Home {
                 .ok()
                 .and_then(|path| self.choose(path, None));
         }
-        if ui.button("Ouvrir un monde…").clicked() {
+        if ui
+            .button(crate::studio::theme::label(
+                ui.ctx(),
+                "Ouvrir un monde…",
+                "Open world…",
+            ))
+            .clicked()
+        {
             action = Some(Action::World);
         }
-        if ui.button("Bibliothèque de mondes").clicked() {
+        if ui
+            .button(crate::studio::theme::label(
+                ui.ctx(),
+                "Bibliothèque de mondes",
+                "World library",
+            ))
+            .clicked()
+        {
             action = Some(Action::Worlds);
         }
 
+        ui.separator();
+        if ui
+            .link(crate::studio::theme::label(
+                ui.ctx(),
+                "Premiers pas",
+                "Getting started",
+            ))
+            .clicked()
+        {
+            self.help = true;
+        }
+        ui.menu_button(
+            crate::studio::theme::label(ui.ctx(), "Affichage", "View"),
+            |ui| {
+                ui.checkbox(
+                    &mut self.compact,
+                    crate::studio::theme::label(
+                        ui.ctx(),
+                        "Vignettes compactes",
+                        "Compact thumbnails",
+                    ),
+                );
+                ui.checkbox(
+                    &mut self.alphabetical,
+                    crate::studio::theme::label(ui.ctx(), "Ordre alphabétique", "Sort by name"),
+                );
+            },
+        );
         action
     }
 
@@ -268,46 +388,163 @@ impl Home {
         let entries = self.entries();
         let featured = entries
             .iter()
-            .filter(|e| !e.archived && self.availability.get(&e.root) == Some(&true))
+            .filter(|e| {
+                !e.archived
+                    && e.opened > 0
+                    && self.availability.get(&e.root) == Some(&true)
+                    && self.shots.contains_key(&e.root)
+            })
             .max_by_key(|e| e.opened);
-        ui.add_space(6.);
+        ui.add_space(8.);
+        let count = usize::from(featured.is_some())
+            + usize::from(self.worlds.latest().is_some())
+            + usize::from(self.session_count > 0);
+        if count > 0 {
+            ui.scope(|ui| {
+                ui.spacing_mut().item_spacing.x = 12.;
+                let ctx = ui.ctx().clone();
+                ui.columns(count, |cols| {
+                    let mut panels = cols.iter_mut();
+                    if let Some(e) = featured {
+                        let picked = self.feature(panels.next().unwrap(), e);
+                        action = if matches!(picked, CardAction::Open) {
+                            Some(Action::Shot(e.root.clone()))
+                        } else {
+                            self.handle(&ctx, e, picked)
+                        };
+                    }
+                    if let Some(path) = self.worlds.latest() {
+                        let detail = self.worlds.views.get(path).map_or("Carte Java", |view| {
+                            match view.dimension.as_str() {
+                                "minecraft:overworld" => "Surface",
+                                "minecraft:the_nether" => "Nether",
+                                "minecraft:the_end" => "End",
+                                other => other,
+                            }
+                        });
+                        if cards::shortcut(
+                            panels.next().unwrap(),
+                            crate::studio::theme::label(&ctx, "Dernière carte", "Last map"),
+                            &crate::display_name(path),
+                            detail,
+                            featured.is_none(),
+                        )
+                        .clicked()
+                        {
+                            action = Some(Action::ResumeWorld(path.to_owned()));
+                        }
+                    }
+                    if self.session_count > 0 {
+                        let title = if self.session_count == 1 {
+                            crate::studio::theme::label(&ctx, "1 onglet", "1 tab").to_owned()
+                        } else {
+                            format!(
+                                "{} {}",
+                                self.session_count,
+                                super::theme::label(&ctx, "onglets", "tabs")
+                            )
+                        };
+                        if cards::shortcut(
+                            panels.next().unwrap(),
+                            crate::studio::theme::label(
+                                &ctx,
+                                "Reprendre la session",
+                                "Resume session",
+                            ),
+                            &title,
+                            crate::studio::theme::label(&ctx, "Espace de travail", "Workspace"),
+                            false,
+                        )
+                        .clicked()
+                        {
+                            action = Some(Action::Session);
+                        }
+                    }
+                });
+            });
+            ui.add_space(8.);
+        }
+        if self.help {
+            egui::Window::new("Premiers pas").open(&mut self.help).show(ui.ctx(),|ui|{
+                ui.set_max_width(360.);
+                ui.strong("Explorer un monde");
+                ui.label("Ouvre une sauvegarde Java fermée. Trace un rectangle avec le bouton gauche, puis clique sur Plateau 3D pour créer ton projet.");
+                ui.strong("Reprendre un plan");
+                ui.label("Ouvre un projet pour retrouver son espace de travail. Dernière carte reprend le repérage indépendant.");
+                ui.strong("Retrouver les autres onglets");
+                ui.label("Reprendre la session rouvre les cartes et projets. Retour parcourt les vues sans annuler les modifications.");
+            });
+        }
         let mut scroll = egui::ScrollArea::vertical().id_salt("projects-home");
         if std::mem::take(&mut self.reveal_world) {
             scroll = scroll.vertical_scroll_offset(0.);
         }
         scroll.show(ui, |ui| {
-            ui.label(RichText::new("Bibliothèque de projets").size(21.).strong());
-
             if let Some(message) = &self.notice {
                 ui.colored_label(WARN, message);
             }
-
-            let any_world = self.filter != Filter::Archived
-                && self.worlds.show(
-                    ui,
-                    self.profile.as_deref(),
-                    &self.query.trim().to_lowercase(),
-                    self.filter == Filter::Pinned,
-                    &mut action,
-                );
-            ui.add_space(10.);
-            if let Some(e) = featured
-                && ui.available_width() >= 640.
-                && ui.ctx().content_rect().height() >= 590.
-                && self.query.trim().is_empty()
-                && self.filter == Filter::All
-            {
-                let picked = ui
-                    .push_id(("featured", &e.root), |ui| self.feature(ui, e))
-                    .inner;
-                action = self.handle(ui.ctx(), e, picked).or(action.take());
-                ui.add_space(18.);
-            }
-
+            ui.add_space(8.);
+            let mut world_focus = false;
             ui.horizontal_wrapped(|ui| {
-                ui.selectable_value(&mut self.filter, Filter::All, "Tous");
-                ui.selectable_value(&mut self.filter, Filter::Recent, "Récents");
-                ui.selectable_value(&mut self.filter, Filter::Pinned, "Épinglés");
+                ui.label(
+                    RichText::new(crate::studio::theme::label(ui.ctx(), "Mondes", "Worlds"))
+                        .size(21.)
+                        .strong(),
+                );
+                let search = ui.add(
+                    egui::TextEdit::singleline(&mut self.world_query)
+                        .desired_width(200.)
+                        .char_limit(90)
+                        .hint_text(crate::studio::theme::label(
+                            ui.ctx(),
+                            "Rechercher un monde",
+                            "Search worlds",
+                        )),
+                );
+                world_focus = search.has_focus() || search.lost_focus();
+                if (world_focus
+                    && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)))
+                    || (!self.world_query.is_empty() && ui.small_button("Effacer").clicked())
+                {
+                    self.world_query.clear();
+                }
+            });
+            if !self.worlds.show(
+                ui,
+                self.profile.as_deref(),
+                &self.world_query.trim().to_lowercase(),
+                self.alphabetical,
+                &mut action,
+            ) {
+                ui.weak(if self.world_query.is_empty() {
+                    "Ouvre un monde Java pour commencer le repérage."
+                } else {
+                    "Aucun monde correspondant."
+                });
+            }
+            ui.add_space(10.);
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(crate::studio::theme::label(ui.ctx(), "Projets", "Projects"))
+                        .size(21.)
+                        .strong(),
+                );
+                ui.add_space(8.);
+                ui.selectable_value(
+                    &mut self.filter,
+                    Filter::All,
+                    crate::studio::theme::label(ui.ctx(), "Tous", "All"),
+                );
+                ui.selectable_value(
+                    &mut self.filter,
+                    Filter::Recent,
+                    crate::studio::theme::label(ui.ctx(), "Récents", "Recent"),
+                );
+                ui.selectable_value(
+                    &mut self.filter,
+                    Filter::Pinned,
+                    crate::studio::theme::label(ui.ctx(), "Épinglés", "Pinned"),
+                );
                 if entries.iter().any(|e| e.archived) || self.filter == Filter::Archived {
                     ui.selectable_value(&mut self.filter, Filter::Archived, "Archives");
                 }
@@ -321,12 +558,20 @@ impl Home {
                     egui::TextEdit::singleline(&mut self.query)
                         .desired_width(234.)
                         .char_limit(90)
-                        .hint_text("Rechercher · Ctrl+F"),
+                        .hint_text(crate::studio::theme::label(
+                            ui.ctx(),
+                            "Rechercher un projet · Ctrl+F",
+                            "Search projects · Ctrl+F",
+                        )),
                 );
                 if browsing
                     && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::F))
                 {
                     search.request_focus();
+                    self.cursor = None;
+                }
+                if !self.query.is_empty() && ui.small_button("Effacer").clicked() {
+                    self.query.clear();
                     self.cursor = None;
                 }
                 if search.changed() {
@@ -362,8 +607,8 @@ impl Home {
                 visible.sort_by_key(|e| std::cmp::Reverse(e.opened));
                 visible.truncate(12);
             }
-            if any_world && visible.is_empty() {
-                return;
+            if self.alphabetical {
+                visible.sort_by_key(|e| e.title.to_lowercase());
             }
             if visible.is_empty() {
                 ui.add_space(16.);
@@ -379,11 +624,12 @@ impl Home {
 
             let gap = 12.;
             let available = ui.available_width();
-            let columns = ((available + gap) / 230.).floor().clamp(1., 4.) as usize;
+            let unit = if self.compact { 168. } else { 230. };
+            let columns = ((available + gap) / unit).floor().clamp(1., 6.) as usize;
             let width =
                 ((available - gap * (columns.saturating_sub(1)) as f32) / columns as f32).min(350.);
             let mut scroll = false;
-            if browsing {
+            if browsing && !world_focus {
                 let ctx = ui.ctx();
                 let active = ctx.memory(|m| m.focused()).is_none();
                 let key = |k| ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, k));
@@ -427,7 +673,7 @@ impl Home {
                 }
             }
             for row in visible.chunks(columns) {
-                ui.horizontal(|ui| {
+                ui.horizontal_top(|ui| {
                     ui.spacing_mut().item_spacing.x = gap;
                     for e in row {
                         let found = self.availability.get(&e.root) == Some(&true);

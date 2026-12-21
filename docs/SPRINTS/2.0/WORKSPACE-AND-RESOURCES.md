@@ -2,9 +2,11 @@
 
 **Builds on** 2.1.0. **Demonstrable result** Add a real actor, find its source and recover a customized workspace.
 
-**Status · Product design.** [Sprint index](../README.md) · [Roadmap](../../feuille-de-route-java.md#before-stable-20) · [Creative handoff](../../HANDOFF/VISION-STUDIO.md#after-the-rehearsal-beta)
+**Status · Local candidate under verification.** [Observed results and remaining checks](../../HANDOFF/2.1.1-beta.md) · [Sprint index](../README.md) · [Roadmap](../../feuille-de-route-java.md#before-stable-20) · [Creative handoff](../../HANDOFF/VISION-STUDIO.md#after-the-rehearsal-beta)
 
-Open a newly created stage and see where to add the cast, where to inspect it, and where its performance goes in time. Keep that layout useful after the first shot grows into a scene. This sprint covers the visual workspace and its interaction contracts. It does not launch development.
+Open a newly created stage and see where to add the cast, where to inspect it, and where its performance goes in time. Keep that layout useful after the first shot grows into a scene.
+
+The first witness is a Blockbench character on the Baie test crop. Extend the existing stage inspector and layout, Blockbench folder and catalog, placement and timeline. Keep validated asset bytes and clips in the existing scene representation. Board edits own placement and undo. The profile owns browser and display preferences. The source index and placement preview remain disposable. Keep direct import and revision comparison available.
 
 ## Director decisions
 

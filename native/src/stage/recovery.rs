@@ -109,6 +109,14 @@ fn verified(p: &Project, original: &Frame, cancel: &AtomicBool) -> R<Frame> {
                 && f.slate.location == s.location
         })
         .ok_or("Aucune prise de cette scène.")?;
+    checked_take(p, &take, cancel)?;
+    Ok(take.plan.frame)
+}
+pub(crate) fn checked_take(
+    p: &Project,
+    take: &crate::project::Take,
+    cancel: &AtomicBool,
+) -> R<PathBuf> {
     let id = &take.plan.id;
     if id.len() != 64
         || !id.bytes().all(|b| b.is_ascii_hexdigit())
@@ -121,7 +129,7 @@ fn verified(p: &Project, original: &Frame, cancel: &AtomicBool) -> R<Frame> {
     if canonical(&path)? != path || !path.is_file() {
         return Err("Prise introuvable.".into());
     }
-    let mut file = std::fs::File::open(path).map_err(|_| "Prise inaccessible.")?;
+    let mut file = std::fs::File::open(&path).map_err(|_| "Prise inaccessible.")?;
     let mut buf = vec![0; 128 * 1024];
     let mut bytes = 0u64;
     let mut hash = Sha256::new();
@@ -147,7 +155,7 @@ fn verified(p: &Project, original: &Frame, cancel: &AtomicBool) -> R<Frame> {
     {
         return Err("Prise modifiée. Le plateau reste inchangé.".into());
     }
-    Ok(take.plan.frame)
+    Ok(path)
 }
 enum Target {
     Extend(Bounds),

@@ -45,6 +45,82 @@ impl Item {
     }
 }
 impl Cast {
+    // Replace only the clip clock. Preserve the recipient's root motion and hand keys.
+    pub(in crate::stage) fn transfer_clip(
+        &mut self,
+        from: u64,
+        to: u64,
+        at: u32,
+        dest: u32,
+        total: u32,
+    ) -> R<u32> {
+        let find = |id| {
+            self.items
+                .iter()
+                .position(|a| a.id == id && a.actor() && !a.locked && a.link.is_none())
+                .ok_or("Acteur absent ou verrouillé.")
+        };
+        let (a, b) = (find(from)?, find(to)?);
+        let source = &self.items[a];
+        let target = &self.items[b];
+        let idx = source
+            .keys
+            .binary_search_by_key(&at, |k| k.at)
+            .map_err(|_| "Clip déplacé entre-temps.")?;
+        let key = &source.keys[idx];
+        if idx == 0 || at >= total {
+            return Err("La pose initiale reste à l’image zéro.".into());
+        }
+        let end = source.keys.get(idx + 1).map_or(total, |k| k.at.min(total));
+        let stop = dest
+            .checked_add(end - at)
+            .filter(|v| *v <= total)
+            .ok_or("Le clip dépasserait la séquence.")?;
+        if source.key_source() != target.key_source()
+            || !target
+                .clips()
+                .get(key.clip)
+                .is_some_and(|s| *s == source.label(key))
+        {
+            return Err("Modèle ou clip incompatible.".into());
+        }
+        if target
+            .keys
+            .iter()
+            .any(|k| (dest..stop).contains(&k.at) && !(from == to && k.at == at))
+        {
+            return Err("Une clé existe sur la plage de destination.".into());
+        }
+        let mut moved = target.sample(dest);
+        moved.clip = key.clip;
+        moved.speed = key.speed;
+        moved.start = key.start + (dest as i32 - at as i32);
+        let restore =
+            (stop < total && target.keys.iter().all(|k| k.at != stop)).then(|| target.sample(stop));
+        let previous = source.keys[idx - 1].clone();
+        let reset = |k: &mut Keyframe| {
+            k.clip = previous.clip;
+            k.start = previous.start;
+            k.speed = previous.speed;
+        };
+        reset(&mut self.items[a].keys[idx]);
+        if from == to && dest < at && at < stop {
+            let k = &mut self.items[a].keys[idx];
+            k.clip = moved.clip;
+            k.start = moved.start;
+            k.speed = moved.speed;
+        }
+        if let Some(mut tail) = restore {
+            if from == to && (at..end).contains(&stop) {
+                reset(&mut tail)
+            }
+            self.items[b].insert(tail, stop);
+        }
+        self.items[b].insert(moved, dest);
+        Ok(stop)
+    }
+}
+impl Cast {
     pub(in crate::stage) fn move_performance(
         &mut self,
         a: u32,

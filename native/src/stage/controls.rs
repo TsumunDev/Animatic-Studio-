@@ -5,6 +5,10 @@ mod framing;
 use framing::{framing, properties, tag};
 impl Live {
     pub(super) fn ui(&mut self, ui: &mut Ui) -> Option<Destination> {
+        if self.editor.last_selection != self.editor.selected {
+            self.board.remember_actor(self.editor.selected);
+            self.editor.last_selection = self.editor.selected;
+        }
         self.board.poll_sequence(&self.project, ui.ctx());
         if self.exchange_progress(ui) || self.review_progress(ui) {
             return None;
@@ -107,10 +111,22 @@ impl Live {
             let sharing = self.stream.as_ref().map(|_| self.sharing_key().is_some());
             let toggle_share = theme::stage_top(ui, Some(&project_root), sharing, |ui| {
                 let can_leave = self.transfer.is_none() && !self.dirty();
-                if ui.add_enabled(can_leave, Button::new("Projets")).clicked() {
+                if ui
+                    .add_enabled(
+                        can_leave,
+                        Button::new(crate::studio::theme::label(ui.ctx(), "Projets", "Projects")),
+                    )
+                    .clicked()
+                {
                     leave = Some(Destination::Projects);
                 }
-                if ui.add_enabled(can_leave, Button::new("Carte")).clicked() {
+                if ui
+                    .add_enabled(
+                        can_leave,
+                        Button::new(crate::studio::theme::label(ui.ctx(), "Carte", "Map")),
+                    )
+                    .clicked()
+                {
                     leave = Some(Destination::Map);
                 }
                 self.workspaces(ui);
@@ -131,7 +147,11 @@ impl Live {
                 ui.separator();
 
                 if ui
-                    .button("Cadrer")
+                    .button(crate::studio::theme::label(
+                        ui.ctx(),
+                        "Cadrer",
+                        "Frame selection",
+                    ))
                     .on_hover_text(format!(
                         "Sélection ou vue générale · {}",
                         theme::key_label(&ctx, Key::F)
@@ -147,7 +167,7 @@ impl Live {
                         Button::new(if self.solo {
                             "Vue libre"
                         } else {
-                            "Voir caméra"
+                            crate::studio::theme::label(ui.ctx(), "Voir caméra", "Camera view")
                         }),
                     )
                     .on_hover_text(format!(
@@ -161,7 +181,14 @@ impl Live {
                     self.toggle_camera();
                 }
                 if ui
-                    .add_enabled(!self.solo && !self.dirty(), Button::new("+ Caméra"))
+                    .add_enabled(
+                        !self.solo && !self.dirty(),
+                        Button::new(crate::studio::theme::label(
+                            ui.ctx(),
+                            "+ Caméra",
+                            "+ Camera",
+                        )),
+                    )
                     .on_hover_text(format!(
                         "Enregistrer la vue libre · {}",
                         theme::key_label(&ctx, Key::C)
@@ -170,20 +197,42 @@ impl Live {
                 {
                     self.add();
                 }
-                ui.menu_button("Vue", |ui| {
+                ui.menu_button(crate::studio::theme::label(ui.ctx(), "Vue", "View"), |ui| {
                     if ui
-                        .button("Vue générale")
+                        .button(crate::studio::theme::label(
+                            ui.ctx(),
+                            "Vue générale",
+                            "Overview",
+                        ))
                         .on_hover_text(theme::key_label(&ctx, Key::H))
                         .clicked()
                     {
                         self.reset();
                         ui.close();
                     }
-                    ui.checkbox(&mut self.monitor, "Moniteur")
-                        .on_hover_text(theme::key_label(&ctx, Key::M));
-                    ui.checkbox(&mut self.guides, "Tiers")
-                        .on_hover_text(theme::key_label(&ctx, Key::T));
-                    ui.checkbox(&mut self.markers, "Repères");
+                    ui.checkbox(
+                        &mut self.monitor,
+                        crate::studio::theme::label(ui.ctx(), "Moniteur", "Monitor"),
+                    )
+                    .on_hover_text(theme::key_label(&ctx, Key::M));
+                    if ui
+                        .checkbox(
+                            &mut self.detached,
+                            theme::label(&ctx, "Détacher le moniteur", "Detach monitor"),
+                        )
+                        .changed()
+                    {
+                        self.monitor = true;
+                    }
+                    ui.checkbox(
+                        &mut self.guides,
+                        crate::studio::theme::label(ui.ctx(), "Tiers", "Thirds"),
+                    )
+                    .on_hover_text(theme::key_label(&ctx, Key::T));
+                    ui.checkbox(
+                        &mut self.markers,
+                        crate::studio::theme::label(ui.ctx(), "Repères", "Guides"),
+                    );
                     framing::lighting(ui, &mut self.light, &mut self.cast_shadow);
                     self.layout_menu(ui);
                     if ui
@@ -258,7 +307,7 @@ impl Live {
                         ui.label("Copie prête · Blender");
                     }
                     if self.missing > 0 {ui.colored_label(WARN, format!("{} chunks absents", self.missing));}
-                    ui.label(format!("{} éléments",self.board.doc.cut.cast.items.len()))
+                    ui.label(match self.board.doc.cut.cast.items.len(){1=>"1 élément".into(),n=>format!("{n} éléments")})
                         .on_hover_text(format!("{} faces · {}", self.quads, self.scene.material_status()));
                     ui.separator();
                     let [x,y,z]=self.rig.free.eye;
@@ -267,7 +316,7 @@ impl Live {
                     ui.label("Navigation").on_hover_text(format!("Gauche · orbite\nDroit · regard\nMolette · zoom\nMilieu glissé · panoramique\n{} ou clic milieu · pivot",theme::key_label(&ctx,Key::G)));
                 });
             });
-            let side = egui::Panel::right(layout::widget(&ctx, "stage-right"))
+            let side = egui::Panel::left(layout::widget(&ctx, "stage-left"))
                 .default_size(f32::from(self.layout.panel))
                 .max_size((ui.available_width() * 0.55).clamp(272., 720.))
                 .min_size(272.)
@@ -281,11 +330,8 @@ impl Live {
         }
         self.scene.set_light(self.light);
         self.scene.set_cast_shadow(self.cast_shadow);
-        let mut monitor_area = ctx.content_rect();
-        monitor_area.min.y = ui
-            .available_rect_before_wrap()
-            .top()
-            .min(monitor_area.bottom() - 100.);
+        // Floating playback must leave the cast browser and timeline reachable.
+        let monitor_area = ui.available_rect_before_wrap();
         let monitored = self.active_camera();
         if monitored.is_none() {
             self.solo = false;
@@ -414,58 +460,79 @@ impl Live {
             && !self.solo
             && let Some(c) = monitored
         {
-            let title = format!("Moniteur  /  {}", c.name);
-            let mut solo = false;
-            let monitor = egui::Window::new(title)
-                .id(layout::widget(&ctx, "stage-monitor"))
-                .open(&mut self.monitor)
-                .constrain_to(monitor_area)
-                .default_pos(self.layout.position(monitor_area))
-                .min_width(156.)
-                .default_width(f32::from(self.layout.monitor).min(ctx.content_rect().width() * 0.8))
-                .resizable([true, false])
-                .collapsible(true)
-                .show(&ctx, |ui| {
-                    let w = ui.available_width();
-                    let (outer, resp) = ui.allocate_exact_size(
-                        vec2(w, (w / c.view.aspect).min(350.)),
-                        egui::Sense::click(),
-                    );
-                    let inner = motion::fit(outer, c.view.aspect);
-                    ui.painter().rect_filled(outer, 0., C::BLACK);
-                    self.scene.paint(ui, inner, c.view, 1);
-                    framing(ui.painter(), inner, self.guides, self.safe);
-                    solo = resp.double_clicked();
-                    if self.safe {
-                        let lens = if c.view.ortho {
-                            format!("H {:.1} blocs", c.view.scale)
-                        } else {
-                            format!("FOV V {:.1}°", c.view.fov)
-                        };
-                        ui.monospace(format!(
-                            "{}  ·  {}",
-                            story::tc(self.board.doc.pos.head),
-                            lens
-                        ));
-                    }
-                    ui.horizontal_wrapped(|ui| {
-                        ui.monospace(format!("CAM {:02}   r{:02}", c.id, c.revision));
-                        if c.locked {
-                            ui.colored_label(WARN, "Verrouillée");
+            if self.detached && !ctx.embed_viewports() {
+                let close = ctx.show_viewport_immediate(
+                    egui::ViewportId::from_hash_of("studio-camera"),
+                    egui::ViewportBuilder::default()
+                        .with_title(format!("Animatic Studio · {}", c.name))
+                        .with_inner_size([720., 405.])
+                        .with_min_inner_size([180., 120.]),
+                    |ui, _| {
+                        let outer = ui.available_rect_before_wrap();
+                        ui.painter().rect_filled(outer, 0., C::BLACK);
+                        self.scene
+                            .paint(ui, motion::fit(outer, c.view.aspect), c.view, 1);
+                        ui.input(|i| i.viewport().close_requested() || i.key_pressed(Key::Escape))
+                    },
+                );
+                if close {
+                    self.detached = false;
+                    ctx.request_repaint();
+                }
+            } else {
+                let title = format!("Moniteur  /  {}", c.name);
+                let mut solo = false;
+                let monitor = egui::Window::new(title)
+                    .id(layout::widget(&ctx, "stage-monitor"))
+                    .open(&mut self.monitor)
+                    .constrain_to(monitor_area)
+                    .default_pos(self.layout.position(monitor_area))
+                    .min_width(156.)
+                    .default_width(f32::from(self.layout.monitor).min(monitor_area.width() * 0.8))
+                    .resizable([true, false])
+                    .collapsible(true)
+                    .show(&ctx, |ui| {
+                        let w = ui.available_width();
+                        let (outer, resp) = ui.allocate_exact_size(
+                            vec2(w, (w / c.view.aspect).min(350.)),
+                            egui::Sense::click(),
+                        );
+                        let inner = motion::fit(outer, c.view.aspect);
+                        ui.painter().rect_filled(outer, 0., C::BLACK);
+                        self.scene.paint(ui, inner, c.view, 1);
+                        framing(ui.painter(), inner, self.guides, self.safe);
+                        solo = resp.double_clicked();
+                        if self.safe {
+                            let lens = if c.view.ortho {
+                                format!("H {:.1} blocs", c.view.scale)
+                            } else {
+                                format!("FOV V {:.1}°", c.view.fov)
+                            };
+                            ui.monospace(format!(
+                                "{}  ·  {}",
+                                story::tc(self.board.doc.pos.head),
+                                lens
+                            ));
                         }
-                        if ui.small_button("Agrandir").clicked() {
-                            solo = true;
-                        }
+                        ui.horizontal_wrapped(|ui| {
+                            ui.monospace(format!("CAM {:02}   r{:02}", c.id, c.revision));
+                            if c.locked {
+                                ui.colored_label(WARN, "Verrouillée");
+                            }
+                            if ui.small_button("Agrandir").clicked() {
+                                solo = true;
+                            }
+                        });
                     });
-                });
-            if let Some(window) = monitor
-                && window.inner.is_some()
-            {
-                self.layout.track(window.response.rect);
-            }
-            if solo {
-                self.cancel_gizmo();
-                self.solo = true;
+                if let Some(window) = monitor
+                    && window.inner.is_some()
+                {
+                    self.layout.track(window.response.rect);
+                }
+                if solo {
+                    self.cancel_gizmo();
+                    self.solo = true;
+                }
             }
         }
         self.shot_compare_dialog(&ctx);
@@ -556,13 +623,22 @@ impl Live {
     }
     fn side(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
-            if ui.selectable_label(!self.editor.open, "Caméras").clicked() {
+            if ui
+                .selectable_label(
+                    !self.editor.open,
+                    theme::label(ui.ctx(), "Caméras", "Cameras"),
+                )
+                .clicked()
+            {
                 self.editor.open = false;
             }
             if ui
                 .add_enabled(
                     !self.dirty(),
-                    Button::selectable(self.editor.open, "Décor et acteurs"),
+                    Button::selectable(
+                        self.editor.open,
+                        theme::label(ui.ctx(), "Décor et acteurs", "Cast and props"),
+                    ),
                 )
                 .clicked()
             {

@@ -2,9 +2,13 @@
 
 **Builds on** 2.1.1 and 2.1.2. **Demonstrable result** Cut across one continuous performance with matching sound, timing and scene state.
 
-**Status · Product design.** [Sprint index](../README.md) · [Roadmap](../../feuille-de-route-java.md#before-stable-20) · [World and scene coverage](WORLD-AND-SCENE-COVERAGE.md) · [Workspace and resources](WORKSPACE-AND-RESOURCES.md)
+**Status · [Local candidate with open qualification](../../HANDOFF/2.2.0-beta.md).** [Sprint index](../README.md) · [Roadmap](../../feuille-de-route-java.md#before-stable-20) · [World and scene coverage](WORLD-AND-SCENE-COVERAGE.md) · [Workspace and resources](WORKSPACE-AND-RESOURCES.md)
 
 Bring a scene from its known place through staging, framing and a playable animatic. Keep the existing storyboard recognizable. Routine changes should take one understandable action. Advanced precision remains available to the director or to authorized agents without becoming a recurring manual task.
+
+## Implementation boundary
+
+The existing Cut owns profile-specific timing and the shared cast. Board edits, validation, undo and atomic storyboard storage remain the only publication path. Timeline gestures and the inspector use the same roll and key edits. Cards retain references by local frame. The audio reader verifies candidate PCM and the review manifest identifies the active film profile. Personal language settings are separate.
 
 ## Confirmed workflow
 

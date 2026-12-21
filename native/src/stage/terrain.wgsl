@@ -20,8 +20,9 @@ struct Surface {
     @location(2) uv: vec2f,
     @location(3) @interpolate(flat) tile: vec4u,
     @location(4) @interpolate(flat) staged: u32,
+    @location(5) @interpolate(flat) face_id: u32,
 };
-@vertex fn solid(@location(0) p: vec3f, @location(1) color: vec4f, @location(2) uv:vec2f, @location(3) tile:vec4u, @builtin(instance_index) item:u32) -> Surface {
+@vertex fn solid(@location(0) p: vec3f, @location(1) color: vec4f, @location(2) uv:vec2f, @location(3) tile:vec4u, @builtin(instance_index) item:u32, @builtin(vertex_index) vertex:u32) -> Surface {
     let v = p - lens.eye.xyz;
     let z = dot(v, lens.forward.xyz);
     let xy = vec2f(dot(v, lens.right.xyz)*lens.right.w, dot(v, lens.up.xyz)*lens.up.w);
@@ -29,7 +30,7 @@ struct Surface {
     if lens.eye.w > 0.5 {
         clip = vec4f(xy, 1.0 - z/8192.0, 1.0);
     }
-    return Surface(clip,p,color,uv,tile,item);
+    return Surface(clip,p,color,uv,tile,item,select(vertex/4u+1u,8388608u+vertex/3u,item==1u));
 }
 fn sunlight_uv(p: vec3f, bounds: vec4f, spread: vec2f) -> vec3f {
     let v = p - bounds.xyz;
@@ -133,6 +134,10 @@ fn light(color:vec3f, fog:f32, staged:u32, p:vec3f, n:vec3f) -> vec4f {
     }
     return vec4f(mix(color, vec3f(0.77,0.86,0.95),fog),1.);
 }
+// Exact 24-bit surface IDs in RGBA8Unorm, after the same cutout and depth tests.
+fn identify(id:u32) -> vec4f {
+    return vec4f(vec3f(vec3u(id,id>>8u,id>>16u)&vec3u(255u))/255.,1.);
+}
 @fragment fn shade(in: Surface) -> @location(0) vec4f {
     let dx = dpdx(in.pos);
     let dy = dpdy(in.pos);
@@ -142,6 +147,7 @@ fn light(color:vec3f, fog:f32, staged:u32, p:vec3f, n:vec3f) -> vec4f {
     if in.tile.z > 0u {
         let rgba = texel_color(in.tile,in.uv);
         if !covered(rgba.a, in.clip.xy, stained_pane(in.tint.a, in.staged)) {discard;}
+        if lens.forward.w < 0. { return identify(in.face_id); }
         let fog = 0.4 * smoothstep(40.,610.,length(in.pos-lens.eye.xyz));
         // Self-lit texels only. This does not simulate Minecraft block-light propagation.
         let emissive = in.staged == 0u && abs(255. * in.tint.a - 224.5) < 0.75;
@@ -168,6 +174,7 @@ fn light(color:vec3f, fog:f32, staged:u32, p:vec3f, n:vec3f) -> vec4f {
         let edge = grain(vec3f(texel.x, floor(p.y), texel.z));
         if fract(p.y) > 0.80 + 0.18*edge { tint *= vec3f(0.93,1.56,0.87); }
     }
+    if lens.forward.w < 0. { return identify(in.face_id); }
     let color = tint * (1.0 + 0.075*blocks + 0.18*detail);
     let distance = length(in.pos - lens.eye.xyz);
     let haze = smoothstep(40., 610., distance) * 0.4;
@@ -182,6 +189,7 @@ struct Background {
     return Background(vec4f(p,0.,1.),p.y);
 }
 @fragment fn sky(in:Background)->@location(0) vec4f {
+    if lens.forward.w < 0. { return identify(0u); }
     if lens.forward.w > 2.5 {
         let rgb = select(vec3f(0.30,0.54,1.),vec3f(0.79,0.45,0.38),lens.forward.w>3.5);
         return vec4f(display(rgb),1.);

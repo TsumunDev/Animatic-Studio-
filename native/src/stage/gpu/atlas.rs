@@ -63,7 +63,7 @@ impl Sheet {
         }
         (sheet, layout)
     }
-    fn write(&self, s: &RenderState, [x, y, w, h]: Rect, rgba: &[u8]) {
+    pub(super) fn write(&self, s: &RenderState, [x, y, w, h]: Rect, rgba: &[u8]) {
         s.queue.write_texture(
             w::TexelCopyTextureInfo {
                 texture: &self.texture,

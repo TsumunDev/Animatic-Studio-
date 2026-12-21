@@ -19,6 +19,7 @@ impl Live {
         if self.brush.mode != 0 {
             return self.brush_overlay(ui, rect, response);
         }
+        let prefs = theme::workshop(ui.ctx());
         let view = self.rig.free;
         let cast = &self.board.doc.cut.cast;
         let t = self.board.doc.pos.head;
@@ -88,7 +89,36 @@ impl Live {
                 }
                 if selected {
                     painter.circle_stroke(p, 7., egui::Stroke::new(1.8, WARN));
-                    if item.actor() {
+                    if prefs.details && item.actor() {
+                        let key = item.sample(t);
+                        let next = item.sample(t.saturating_add(1));
+                        let motion: [f64; 3] = std::array::from_fn(|i| next.pos[i] - key.pos[i]);
+                        let speed = motion.iter().map(|d| d * d).sum::<f64>().sqrt();
+                        let yaw = f64::from(key.yaw).to_radians();
+                        let arrow = |v: [f64; 3], color| {
+                            if let Some(end) = motion::project(
+                                view,
+                                std::array::from_fn(|i| j[0].p[i] + v[i] * 1.6),
+                                rect,
+                            ) {
+                                painter.arrow(p, end - p, egui::Stroke::new(2., color));
+                            }
+                        };
+                        if prefs.facing {
+                            arrow([-yaw.sin(), 0., -yaw.cos()], theme::accent_over_image(ui));
+                        }
+                        if prefs.travel && speed > 1e-6 {
+                            arrow(motion.map(|v| v / speed), WARN);
+                        }
+                        painter.text(
+                            p + egui::vec2(10., 10.),
+                            egui::Align2::LEFT_TOP,
+                            format!("{:.0}°   {:.2} blocs/s", key.yaw, speed * 24.),
+                            egui::FontId::monospace(13.),
+                            egui::Color32::WHITE,
+                        );
+                    }
+                    if item.actor() && prefs.path {
                         for pair in item.keys.windows(2) {
                             if let Some(a) = motion::project(view, pair[0].pos, rect)
                                 && let Some(b) = motion::project(view, pair[1].pos, rect)

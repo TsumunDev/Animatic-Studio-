@@ -19,6 +19,46 @@ pub(super) struct Covers {
 }
 
 impl Covers {
+    // Generate a disposable fallback only when a project actually opens.
+    // The catalog never needs to index a world to display a card.
+    pub fn prepare(
+        &mut self,
+        entry: &Entry,
+        p: &crate::project::Project,
+        frame: &crate::project::Frame,
+    ) {
+        if self.worker.as_ref().is_some_and(|job| !job.is_finished())
+            || entry.image.is_some()
+            || entry.root.join("cover.png").exists()
+            || custom(entry).is_some_and(|file| file.exists())
+        {
+            return;
+        }
+        let Some(profile) =
+            super::profile().filter(|root| crate::project::canonical(root).as_ref() == Ok(root))
+        else {
+            return;
+        };
+        let name = preview_name(&entry.root.join("cover.png"), &fingerprint(entry));
+        if profile.join(&name).exists() {
+            return;
+        }
+        let project = p.clone();
+        let frame = frame.clone();
+        let source = entry.clone();
+        self.images.retain(|(k, _)| k != Path::new(&name));
+        self.worker = Some(thread::spawn(move || {
+            let image = project.preview(&frame, true).ok().and_then(|(bytes, _)| {
+                let image = pixels(&bytes)?;
+                if !source.available() || project.state().ok()?.draft.as_ref() != Some(&frame) {
+                    return None;
+                }
+                let _ = crate::project::atomic(&profile, &name, &bytes);
+                Some(image)
+            });
+            (PathBuf::from(name), image)
+        }));
+    }
     pub fn pump(&mut self, ctx: &egui::Context) {
         if self.worker.as_ref().is_some_and(|job| job.is_finished())
             && let Some(finished) = self.worker.take()
@@ -44,7 +84,83 @@ impl Covers {
                 .filter(|s| thumbnail_name(s))
                 .unwrap_or("cover.png"),
         );
-        if let Some(i) = self.images.iter().position(|(p, _)| p == &path) {
+        let source = entry.clone();
+        let fingerprint = fingerprint(entry);
+        self.request(ctx, path, &fingerprint, move |path| {
+            let mut candidates = custom(&source).into_iter().collect::<Vec<_>>();
+            if source.available() {
+                candidates.push(path.with_file_name("cover.png"));
+                candidates.push(path.to_owned());
+            }
+            candidates
+        })
+    }
+
+    pub fn remember_map(
+        &mut self,
+        profile: &Path,
+        path: &Path,
+        digest: &str,
+        image: &egui::ColorImage,
+    ) {
+        let [w, h] = image.resolution();
+        let size = w.min(h).min(160);
+        if size == 0 || crate::project::canonical(profile).as_deref() != Ok(profile) {
+            return;
+        }
+        let mut rgb = Vec::with_capacity(3 * size * size);
+        let side = w.min(h);
+        for y in 0..size {
+            for x in 0..size {
+                let p = image.pixels()
+                    [((h - side) / 2 + y * side / size) * w + (w - side) / 2 + x * side / size];
+                rgb.extend_from_slice(&p.to_array()[..3]);
+            }
+        }
+        let mut bytes = Vec::new();
+        let mut encoder = png::Encoder::new(&mut bytes, size as u32, size as u32);
+        encoder.set_color(png::ColorType::Rgb);
+        if encoder
+            .write_header()
+            .and_then(|mut writer| writer.write_image_data(&rgb))
+            .is_ok()
+        {
+            let name = preview_name(&path.join("icon.png"), digest);
+            if crate::project::atomic(profile, &name, &bytes).is_ok() {
+                self.images.retain(|(p, _)| p != Path::new(&name));
+            }
+        }
+    }
+
+    pub fn world(
+        &mut self,
+        ctx: &egui::Context,
+        root: &Path,
+        digest: &str,
+    ) -> Option<(egui::TextureId, egui::Vec2)> {
+        let expected = digest.to_owned();
+        self.request(ctx, root.join("icon.png"), digest, move |path| {
+            let mut candidates = Vec::new();
+            if let Some(profile) = super::profile() {
+                candidates.push(profile.join(preview_name(path, &expected)));
+            }
+            if path.parent().and_then(super::resume::stamp).as_ref() == Some(&expected) {
+                candidates.push(path.to_owned());
+            }
+            candidates
+        })
+    }
+
+    fn request(
+        &mut self,
+        ctx: &egui::Context,
+        path: PathBuf,
+        identity: &str,
+        sources: impl FnOnce(&Path) -> Vec<PathBuf> + Send + 'static,
+    ) -> Option<(egui::TextureId, egui::Vec2)> {
+        let name = preview_name(&path, identity);
+        let key = PathBuf::from(&name);
+        if let Some(i) = self.images.iter().position(|(p, _)| p == &key) {
             let hit = self.images.remove(i).expect("position from this queue");
             let id = hit.1.as_ref().map(|tex| (tex.id(), tex.resolution_vec2()));
             self.images.push_front(hit);
@@ -52,16 +168,24 @@ impl Covers {
         }
         if self.worker.is_none() {
             let wake = ctx.clone();
-            let custom = custom(entry);
             self.worker = Some(thread::spawn(move || {
-                let cover = path.with_file_name("cover.png");
-                let pixels = custom
-                    .as_deref()
-                    .and_then(decode)
-                    .or_else(|| decode(&cover))
-                    .or_else(|| if path == cover { None } else { decode(&path) });
+                let profile =
+                    super::profile().filter(|p| crate::project::canonical(p).as_ref() == Ok(p));
+                let image = sources(&path)
+                    .into_iter()
+                    .find_map(|p| {
+                        let data = read_bytes(&p, 4 * 1024 * 1024).ok()?;
+                        let image = pixels(&data)?;
+                        if let Some(root) = &profile
+                            && !root.join(&name).exists()
+                        {
+                            let _ = crate::project::atomic(root, &name, &data);
+                        }
+                        Some(image)
+                    })
+                    .or_else(|| decode(&profile?.join(&name)));
                 wake.request_repaint();
-                (path, pixels)
+                (key, image)
             }));
         }
         ctx.request_repaint_after(std::time::Duration::from_millis(100));
@@ -69,6 +193,20 @@ impl Covers {
     }
 }
 
+fn fingerprint(entry: &Entry) -> String {
+    format!(
+        "project:{:?}:{}:{:?}",
+        entry.project_id, entry.world_id, entry.image
+    )
+}
+fn preview_name(path: &Path, identity: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    h.update(path.as_os_str().as_encoded_bytes());
+    h.update([0]);
+    h.update(identity.as_bytes());
+    format!("preview-{:x}.png", h.finalize())
+}
 fn custom(e: &Entry) -> Option<PathBuf> {
     use sha2::{Digest, Sha256};
     let root = super::profile()?;

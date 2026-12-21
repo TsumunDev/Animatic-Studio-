@@ -184,17 +184,21 @@ pub fn canonical(p: &Path) -> R<PathBuf> {
     Ok(p)
 }
 pub(crate) fn outside(root: &Path, b: &Binding) -> R<()> {
-    if !root.is_dir()
-        || root.ancestors().any(|d| {
-            d.join("level.dat").exists()
-                || d.join("region").is_dir()
-                || d.file_name().is_some_and(|s| {
-                    ["region", "entities", "dimensions", "poi"]
-                        .iter()
-                        .any(|k| s.eq_ignore_ascii_case(k))
-                })
-        })
-    {
+    if !root.is_dir() {
+        return Err("Dossier de projet introuvable.".into());
+    }
+    check_destination(root, b)
+}
+fn check_destination(root: &Path, b: &Binding) -> R<()> {
+    if root.ancestors().any(|d| {
+        d.join("level.dat").exists()
+            || d.join("region").is_dir()
+            || d.file_name().is_some_and(|s| {
+                ["region", "entities", "dimensions", "poi"]
+                    .iter()
+                    .any(|k| s.eq_ignore_ascii_case(k))
+            })
+    }) {
         return Err("Choisis un dossier de projet hors sauvegarde.".into());
     }
     for input in std::iter::once(&b.world).chain(&b.assets).chain(&b.packs) {
@@ -218,6 +222,16 @@ impl Project {
         packs: &[PathBuf],
         tools: Tools,
     ) -> R<Self> {
+        Self::register(root, world, assets, packs, tools, None)
+    }
+    pub(crate) fn register(
+        root: &Path,
+        world: &Path,
+        assets: Option<&Path>,
+        packs: &[PathBuf],
+        tools: Tools,
+        mut initial: Option<Frame>,
+    ) -> R<Self> {
         let world = canonical(world)?;
         let binding = Binding {
             version: VERSION,
@@ -226,14 +240,41 @@ impl Project {
             assets: assets.map(canonical).transpose()?,
             packs: packs.iter().map(|p| canonical(p)).collect::<R<_>>()?,
         };
+        // Claim a fresh folder exclusively. Never reuse a previous interrupted attempt.
+        if let Some(frame) = &mut initial {
+            frame.normalize()?;
+            let parent = canonical(root.parent().ok_or("Destination absente.")?)?;
+            if parent.join(root.file_name().ok_or("Nom absent.")?) != root {
+                return Err("Destination redirigée.".into());
+            }
+            check_destination(root, &binding)?;
+            fs::create_dir(root).map_err(|e| {
+                if e.kind() == std::io::ErrorKind::AlreadyExists {
+                    "Dossier déjà présent. Ouvre le projet existant ou change de nom."
+                } else {
+                    "Création impossible. Vérifie le dossier et les droits d’écriture."
+                }
+            })?;
+            if canonical(root)? != root {
+                return Err("Destination redirigée.".into());
+            }
+        }
         let root = canonical(root)?;
         outside(&root, &binding)?;
         if fs::read_dir(&root).map_err(io)?.next().is_some() {
             return Err("Le dossier de projet doit être vide.".into());
         }
         let p = Self::bind(root, binding, tools)?;
+        if let Some(frame) = &initial {
+            p.region(&frame.dimension)?;
+        }
+        let state = State {
+            revision: u64::from(initial.is_some()),
+            draft: initial,
+            ..State::default()
+        };
         File::create_new(p.root.join("studio.lock")).map_err(io)?;
-        atomic(&p.root, "locations.json", &encode(&State::default())?)?;
+        atomic(&p.root, "locations.json", &encode(&state)?)?;
         atomic(&p.root, "geonexis.json", &encode(&p.binding)?)?;
         identity::assign(&p.root, &p.binding.world_id, None)?;
         Ok(p)

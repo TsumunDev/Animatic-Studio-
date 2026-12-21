@@ -435,7 +435,7 @@ mod tests {
             for pressed in [true, false] {
                 assert!(matches!(
                     draw(click(
-                        egui::pos2(84., 55.),
+                        egui::pos2(84., if feature { 36. } else { 55. }),
                         egui::PointerButton::Secondary,
                         pressed
                     ))

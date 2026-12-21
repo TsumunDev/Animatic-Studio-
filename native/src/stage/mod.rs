@@ -10,8 +10,13 @@ mod layout;
 mod motion;
 mod performance;
 mod recovery;
+pub(crate) use recovery::checked_take;
 #[cfg(test)]
 mod rehearsal;
+#[cfg(test)]
+pub(crate) fn test_stage() -> Stage {
+    Stage::new(Some(gpu::test_support::renderer()), None)
+}
 mod situation;
 pub(crate) mod smoke;
 mod story;
@@ -48,7 +53,7 @@ pub(crate) fn resume(path: &Path) -> bool {
             .is_ok_and(|m| m.is_file() && m.len() == 0)
     })
 }
-fn remember(path: &Path, stage: bool) {
+pub(crate) fn remember(path: &Path, stage: bool) {
     if let Some(file) = marker(path) {
         if stage {
             if let Some(parent) = file.parent() {
@@ -110,6 +115,7 @@ struct Live {
     missing: usize,
     focus: bool,
     monitor: bool,
+    detached: bool,
     solo: bool,
     camera_keys: camera_keys::CameraKeys,
     situation: Option<situation::Review>,
@@ -138,6 +144,64 @@ impl Stage {
     }
     pub(crate) fn active(&self) -> bool {
         self.live.is_some() || self.pending.is_some() || self.error.is_some()
+    }
+    pub(crate) fn tab_mode(&self) -> Option<Mode> {
+        self.live.as_ref().map(|s| s.board.mode())
+    }
+    pub(crate) fn shot_caption(&self) -> Option<String> {
+        let s = self.live.as_ref()?;
+        let doc = &s.board.doc;
+        let shot = doc.cut.locate(doc.pos.head).map_or_else(
+            || s.frame.slate.shot.clone(),
+            |(i, _)| format!("P{:02}", i + 1),
+        );
+        Some(format!(
+            "{} / {shot} · image {}",
+            s.frame.slate.scene, doc.pos.head
+        ))
+    }
+    #[cfg(test)]
+    pub(crate) fn failed_for_test(&self) -> bool {
+        self.error.is_some()
+    }
+    pub(crate) fn can_navigate(&self) -> bool {
+        self.pending.is_none()
+            && self.error.is_none()
+            && self.live.as_ref().is_none_or(|s| {
+                !s.dirty()
+                    && !s.brush.busy()
+                    && !s.gizmo_active()
+                    && s.transfer.is_none()
+                    && !s.exchange_busy()
+                    && !s.board.saving_media()
+                    && !s.shot_compare_open()
+                    && !s.board.shot_dialog_open()
+                    && s.situation.is_none()
+            })
+    }
+    pub(crate) fn navigate(&mut self, mode: Option<Mode>) -> bool {
+        if !self.can_navigate() {
+            return false;
+        }
+        if let Some(scene) = &mut self.live {
+            if let Some(mode) = mode {
+                scene.board.switch(mode);
+                scene.solo = false;
+                scene.monitor = true;
+                return true;
+            }
+            scene.board.pause();
+            if !scene.board.flush(&scene.project) {
+                return false;
+            }
+            if scene.last_input.is_some() && scene.rig.save().is_err() {
+                return false;
+            }
+            scene.last_input = None;
+        }
+        self.live = None;
+        self.start_mode = mode;
+        true
     }
     pub(crate) fn enter(
         &mut self,
@@ -225,6 +289,7 @@ impl Stage {
                 {
                     editor.select(id);
                 }
+                editor.last_selection = editor.selected;
                 editor
             },
             board,
@@ -242,6 +307,7 @@ impl Stage {
             missing: mesh.missing,
             focus: false,
             monitor: layout.show,
+            detached: false,
             solo: false,
             safe: false,
             guides: layout.guides,
@@ -296,6 +362,8 @@ impl Stage {
                         .color(crate::studio::theme::accent(ui)),
                 );
                 if let Some(e) = &self.error {
+                    ui.label("Projet enregistré · le plateau n’a pas pu être chargé.");
+                    ui.label("Reviens à la carte pour vérifier la sélection et réessayer avec ce projet.");
                     ui.colored_label(crate::WARN, e);
                     smoke::fail(ui.ctx(), e);
                 } else {

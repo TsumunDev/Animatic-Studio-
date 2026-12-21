@@ -312,7 +312,7 @@ fn write_cue(pipe: &mut ChildStdin, wave: &[u8]) -> io::Result<()> {
     pipe.write_all(wave)
 }
 
-fn valid_name(name: &str) -> bool {
+pub(super) fn valid_name(name: &str) -> bool {
     let bytes = name.as_bytes();
     if !(5..=100).contains(&bytes.len())
         || !bytes[0].is_ascii_alphanumeric()
@@ -359,7 +359,7 @@ fn reparse(metadata: &fs::Metadata) -> bool {
     metadata.is_symlink()
 }
 
-fn load_clip(project: &Path, name: &str) -> Option<Vec<u8>> {
+pub(super) fn load_clip(project: &Path, name: &str) -> Option<Vec<u8>> {
     if !local_path(project) || !valid_name(name) {
         return None;
     }
@@ -454,7 +454,7 @@ fn normalize_wave(bytes: &[u8]) -> Option<Vec<u8>> {
     Some(wav(channels, rate, bits, samples))
 }
 
-fn wav(channels: u16, rate: u32, bits: u16, data: &[u8]) -> Vec<u8> {
+pub(super) fn wav(channels: u16, rate: u32, bits: u16, data: &[u8]) -> Vec<u8> {
     let frame = channels * (bits / 8);
     let pad = data.len() % 2;
     let mut wave = Vec::with_capacity(44 + data.len() + pad);

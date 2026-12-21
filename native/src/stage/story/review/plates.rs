@@ -12,16 +12,18 @@ pub(super) struct Plate {
 }
 
 pub(in crate::stage::story) struct Batch {
+    pub(super) probe: Option<u32>,
     pub(super) sheet: Option<bool>,
     revision: u64,
     plates: Vec<Plate>,
-    capture: Option<gpu::Capture>,
+    capture: Option<gpu::Checked>,
 }
 
 impl Batch {
     pub(super) fn new(revision: u64) -> Self {
         Self {
             revision,
+            probe: None,
             sheet: None,
             plates: Vec::new(),
             capture: None,
@@ -38,6 +40,16 @@ impl Batch {
         {
             return Err("Le plateau a changé. Relance la revue.".into());
         }
+        if let Some(at) = self.probe {
+            if let Some(c) = &mut self.capture {
+                if c.poll(ctx, &live.scene)?.is_some() {
+                    return Ok(Some(PathBuf::new()));
+                }
+            } else {
+                self.capture = Some(live.delivery_frame(ctx, at)?);
+            }
+            return Ok(None);
+        }
         let cut = &doc.cut;
         let i = self.plates.len();
         let shot = cut.shots.get(i).ok_or("Plan indisponible.")?;
@@ -47,8 +59,8 @@ impl Batch {
             0
         };
         let frame = cut.start(i) + local;
-        if let Some(capture) = &self.capture {
-            if let Some(pixels) = capture.poll(ctx)? {
+        if let Some(capture) = &mut self.capture {
+            if let Some(pixels) = capture.poll(ctx, &live.scene)? {
                 let size = capture.size;
                 let png = gpu::Capture::encode(size, pixels).ok_or("Encodage PNG impossible.")?;
                 if png.len() > 2 << 20
@@ -83,8 +95,7 @@ impl Batch {
                 }
             }
         } else {
-            cut.cast.draw(&mut live.scene, live.floor.origin, frame);
-            self.capture = Some(live.scene.capture(ctx, cut.shot_view(i, local))?);
+            self.capture = Some(live.delivery_frame(ctx, frame)?);
         }
         ctx.request_repaint_after(std::time::Duration::from_millis(12));
         Ok(None)
@@ -112,12 +123,32 @@ impl Live {
                     self.board.batch = Some(job);
                     return true;
                 }
+                Ok(Some(_)) if job.probe.is_some() => {
+                    self.board.delivery_issue = None;
+                    self.board.notice = format!(
+                        "Image {} · aucune approximation détectée dans le cadre",
+                        self.board.doc.pos.head
+                    );
+                }
                 Ok(Some(dir)) => {
+                    self.board.delivery_issue = None;
                     self.board.notice = format!(
                         "Revue créée · {}",
                         dir.file_name().unwrap_or_default().to_string_lossy()
                     );
                     self.board.review = Some(dir);
+                }
+                Err(e) if job.probe.is_some() => self.delivery_error(job.probe.unwrap(), e),
+                Err(e) if job.plates.len() < self.board.doc.cut.shots.len() => {
+                    let cut = &self.board.doc.cut;
+                    let i = job.plates.len();
+                    let at = cut.start(i)
+                        + if job.sheet.is_some() {
+                            cut.shots[i].poster()
+                        } else {
+                            0
+                        };
+                    self.delivery_error(at, e);
                 }
                 Err(e) => self.board.error(e),
             }

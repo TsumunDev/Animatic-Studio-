@@ -4,9 +4,21 @@
 
 [Documentation](docs/README.md) · [Release history](docs/CHANGELOG.md) · [Benchmarks](benchmarks/README.md) · [Java roadmap](docs/feuille-de-route-java.md) · [MiEx comparison](docs/parite-miex.md)
 
+## Studio 2.2.0-beta · Animatique
+
+The Windows launcher opens the local Animatique candidate with checked native media export, direct camera cuts, separate FR and EN edits and a new-tab button in the project bar. See the [recipe](docs/utilisation.md#edit-an-animatic), [Animatique evidence](docs/HANDOFF/2.2.0-beta.md) and [Fidélité evidence](docs/HANDOFF/2.1.2-beta.md).
+
+## Studio 2.1.1-beta · Atelier
+
+The local Windows candidate includes Accueil and Atelier. Start **Animatic Studio.exe**, open a stage and use **Ajouter un personnage**. See the [workspace guide](docs/utilisation.md#first-actor-and-resources) and [local verification](docs/HANDOFF/2.1.1-beta.md). Keep a project copy when testing new storyboard references with older builds.
+
+## Studio 2.1.0-beta · Accueil
+
+Open a Java world, select a rectangle and choose **Plateau 3D**. The project and the map keep separate entries. See [getting started](docs/utilisation.md#start-on-a-new-map) and [local verification](docs/HANDOFF/2.1.0-beta.md).
+
 ## Studio 2.0.0-beta · Répétition générale
 
-**Current phase: Beta 2.0.** The alpha phase is complete. Beta milestones continue with 2.1, 2.2, 2.3, 2.4 and later versions. The director decides when to begin release qualification.
+**Rehearsal baseline · Beta 2.0.** The alpha phase is complete. Beta milestones continue with 2.1, 2.2, 2.3, 2.4 and later versions. The director decides when to begin release qualification.
 
 Open the local **La rive - Répétition générale** shortcut under `examples/Studio-2.0.0-beta`. The rehearsal uses six shots over 18 seconds. In **Storyboard → Revue → Répétition générale**, go to the line at 168, the chest contact at 240 or the last image at 431. Use **Mémoriser cette reprise** to save the playhead and selection. See the [rehearsal record](docs/HANDOFF/2.0.0-beta.md) for what was verified and what needs director review.
 
@@ -36,7 +48,7 @@ Compare shared sets, locate a moved production by identity and try a different t
 
 [Current studio priorities](docs/feuille-de-route-java.md#current-studio-order) · [Full sprint](docs/SPRINTS/SPRINT-STUDIO.md) · [Next chat](docs/RESTART-STUDIO.md) · [2.0 brainstorm](docs/SPRINTS/BRAINSTORM-2.0.md) · [Resume here](docs/HANDOFF/README.md)
 
-Right-click a project card or use **…** for library actions. Start `releases/2.0.0-beta-animatic-studio/bin/geonexis-native.exe` to browse local projects. Open a project, frame an area on the map and choose **Plateau 3D**. Fly through the Java terrain, press **C** and keep the shot visible in its own monitor. The [stage guide](docs/utilisation.md#project-library-and-3d-stage) covers camera controls and checked Blender copies. The native preview uses simplified block geometry for framing.
+Right-click a project card or use **…** for library actions. Start `releases/2.2.0-beta-animatique-r2/bin/geonexis-native.exe` to browse local projects. Open a project, frame an area on the map and choose **Plateau 3D**. Fly through the Java terrain, press **C** and keep the shot visible in its own monitor. The [stage guide](docs/utilisation.md#project-library-and-3d-stage) covers camera controls and checked Blender copies. The native preview uses simplified block geometry for framing.
 
 Switch to **Décor et acteurs** to [stage a performance](docs/utilisation.md#sets-and-actors). Place props and actors on the terrain, pose bones, attach props, play clips and follow the same frame through the stage monitor and the edit. The preview samples the registered client and packs. Choose a Java skin, archive a textured Blockbench model, brush the surface or reopen a matching Blender set in a fresh copy. The map groups tools by task. Use **Interface** to resize the bar or change the accent colour.
 
@@ -58,7 +70,7 @@ From the repository root, run the following command once.
 .\build-windows.ps1
 ```
 
-The [build script](build-windows.ps1) uses both Cargo lockfiles and puts the engine, native app and Blender bridge in `releases/2.0.0-beta-animatic-studio/`. It refuses to overwrite an existing installation. See the [build guide](docs/architecture-pratique.md) for manual builds.
+The [build script](build-windows.ps1) uses both Cargo lockfiles and puts the engine, native app and Blender bridge in `releases/2.2.0-beta-animatique-r2/`. It refuses to overwrite an existing installation. See the [build guide](docs/architecture-pratique.md) for manual builds.
 
 Run `Animatic Studio.exe` for [saved creatures and Blender skeletons](docs/utilisation.md#saved-creatures), [visible equipment and motion](docs/utilisation.md#equipment-and-motion), [USD exchange](docs/utilisation.md#usd-exchange), [saved entity anchors](docs/utilisation.md#saved-entity-anchors), [aligned regions and viewport relief](docs/utilisation.md#regions-and-viewport-relief), [texture conflicts](docs/utilisation.md#texture-priority), [filters](docs/utilisation.md#filters-and-occlusion), [water and biomes](docs/utilisation.md#water-and-biomes), [precise selection](docs/utilisation.md#map-and-selection) and [interrupted exports](docs/HANDOFF/RIVAGE.md#rivage-recovery).
 

@@ -10,7 +10,7 @@ pub(in crate::stage) enum Sight {
     Unknown,
 }
 
-fn simple_block(name: &str) -> bool {
+pub(super) fn simple_block(name: &str) -> bool {
     let Some(id) = name.strip_prefix("minecraft:") else {
         return false;
     };

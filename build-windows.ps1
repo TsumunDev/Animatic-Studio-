@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 Push-Location -LiteralPath $PSScriptRoot
 try {
     $releases = Join-Path $PSScriptRoot 'releases'
-    $release = '2.0.0-beta-animatic-studio'
+    $release = '2.2.0-beta-animatique-r2'
     $dest = Join-Path $releases $release
     $launcher = Join-Path $PSScriptRoot 'Animatic Studio.exe'
     $backup = Join-Path $PSScriptRoot 'target'
@@ -34,7 +34,7 @@ try {
     Copy-Item -LiteralPath "$build/geonexis.exe" -Destination "$stage/bin/geonexis-studio.exe"
     Copy-Item -LiteralPath "$build/geonexis-native.exe" -Destination "$stage/bin/geonexis-native.exe"
     foreach ($file in 'assemble_tiles.py','assets.py','blender_compact.py','blender_navigation.py','blender_import.py',
-        'blender_scene_preset.py','blender_textured.py','compact_palette.py','compact_effects.py','compact_recovery.py','map_palette.py','stage_textures.py',
+        'blender_scene_preset.py','blender_textured.py','compact_palette.py','compact_effects.py','compact_recovery.py','map_palette.py','stage_textures.py','stage_models.py',
         'pipeline.py','tiled_export.py','vanilla_defaults.py','vanilla_model_defaults.json','compact_entities.py',
         'mob_shapes.py','mob_rig.py','mob_motion.py',
         'entity_models.py','entity_materials.py','entity_armor.py','entity_motion.py','block_motion.py','usd_shot.py','export_usd.py') {

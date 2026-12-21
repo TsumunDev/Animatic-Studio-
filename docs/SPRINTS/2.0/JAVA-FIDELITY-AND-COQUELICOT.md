@@ -2,7 +2,11 @@
 
 **Builds on** 2.1.0. **Demonstrable result** Make the native stage and animatic look like Minecraft Java on the Coquelicot witness scene, and verify its separate cinematic finish in Blender.
 
-**Status · Product design.** [Sprint index](../README.md) · [Roadmap](../../feuille-de-route-java.md#before-stable-20) · [Shared fidelity requirements](../SPRINT-STUDIO.md)
+**Status · [Local candidate with open visual qualification](../../HANDOFF/2.1.2-beta.md).** [Sprint index](../README.md) · [Roadmap](../../feuille-de-route-java.md#before-stable-20) · [Shared fidelity requirements](../SPRINT-STUDIO.md)
+
+## Implementation boundary
+
+The existing terrain mesh records resource identity per quad. The stage GPU and cast own visibility and pose at the requested frame. Review plates and exchange consume checked readbacks before publication. Working viewports and reference captures stay inspectable. The registered pack reader and stage atlas own animated texture playback. No save migration or new client settings.
 
 ## Director decision
 

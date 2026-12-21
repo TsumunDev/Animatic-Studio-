@@ -321,7 +321,8 @@ impl Desk {
                     let launch = ui
                         .add_enabled(
                             export,
-                            Button::new("Exporter la prise").fill(ui.visuals().selection.bg_fill),
+                            Button::new("Exporter une prise Blender…")
+                                .fill(ui.visuals().selection.bg_fill),
                         )
                         .clicked();
                     if (launch || save)
@@ -342,90 +343,82 @@ impl Desk {
             ui,
             &format!(
                 "PRISES   {:02}    /    LIEUX   {:02}",
-                self.state
-                    .history
-                    .iter()
-                    .filter(|t| t.plan.frame.slate.series == self.slate.series)
-                    .count(),
+                self.state.history.len(),
                 self.state.locations.len()
             ),
         );
-        for (i, t) in self
-            .state
-            .history
-            .iter()
-            .enumerate()
-            .rev()
-            .filter(|(_, t)| t.plan.frame.slate.series == self.slate.series)
-        {
-            let s = &t.plan.frame.slate;
-            ui.horizontal(|ui| {
-                if ui
-                    .add_enabled(
-                        ready,
-                        Button::new(format!(
-                            "#{:<02}   {}  /  {}  /  {}",
-                            i + 1,
-                            s.episode,
-                            s.scene,
-                            s.shot
-                        )),
-                    )
-                    .on_hover_text(&s.location)
-                    .clicked()
-                {
-                    restore = Some(t.plan.frame.clone())
+        let mut places = std::collections::BTreeMap::new();
+        for plan in self.state.locations.iter().rev() {
+            let s = &plan.frame.slate;
+            places
+                .entry((&s.series, &s.location))
+                .or_insert_with(|| (Vec::new(), Vec::new()))
+                .0
+                .push(plan);
+        }
+        for (i, take) in self.state.history.iter().enumerate().rev() {
+            let s = &take.plan.frame.slate;
+            places
+                .entry((&s.series, &s.location))
+                .or_insert_with(|| (Vec::new(), Vec::new()))
+                .1
+                .push((i, take));
+        }
+        let mut open = None;
+        for ((series, location), (frames, takes)) in places {
+            let label = format!("{series} · {location} ({})", takes.len());
+            egui::CollapsingHeader::new(label).id_salt((series,location)).show(ui,|ui|{
+                for p in frames{
+                    let s=&p.frame.slate;
+                    let response=ui.add_enabled(ready,Button::new(format!("Rappeler · {} / {}",s.scene,s.shot)).truncate());
+                    if response.clicked(){restore=Some(p.frame.clone());}
+                    response.context_menu(|ui|{
+                        let bounds=format!("{:?}",p.frame.bounds());
+                        ui.monospace(&bounds);
+                        if ui.button("Copier les bornes").clicked(){ui.ctx().copy_text(bounds);ui.close();}
+                    });
                 }
-                if ui
-                    .small_button("Chemin")
-                    .on_hover_text("Copier le chemin du .blend")
-                    .clicked()
-                    && t.plan.id.len() == 64
-                    && t.plan.id.bytes().all(|c| c.is_ascii_hexdigit())
-                {
-                    ui.ctx().copy_text(
-                        self.project
-                            .as_ref()
-                            .unwrap()
-                            .root
-                            .join("takes")
-                            .join(&t.plan.id)
-                            .join("scene.blend")
-                            .display()
-                            .to_string(),
-                    );
+                for (i,t) in takes{
+                    let s=&t.plan.frame.slate;
+                    ui.push_id(i,|ui|{
+                        ui.separator();
+                        if ui.add_enabled(ready,Button::new(format!("Prise {:02} · {} / {} / {}",i+1,s.episode,s.scene,s.shot)).truncate()).clicked(){
+                            restore=Some(t.plan.frame.clone());
+                        }
+                        ui.small(format!("{} · {:?}",t.plan.frame.dimension,t.plan.frame.bounds()));
+                        ui.horizontal_wrapped(|ui|{
+                            if ui.add_enabled(ready, Button::new("Ouvrir dans Blender")).on_hover_text("Vérifier les sources et le fichier de cette prise avant ouverture").clicked(){
+                                open=Some(t.clone());
+                            }
+                            if ui.small_button("Chemin").clicked() && t.plan.id.len()==64 && t.plan.id.bytes().all(|c|c.is_ascii_hexdigit()) && let Some(p)=&self.project {
+                                ui.ctx().copy_text(p.root.join("takes").join(&t.plan.id).join("scene.blend").display().to_string());
+                            }
+                        });
+                    });
                 }
             });
         }
-        ui.collapsing("Tous les lieux", |ui| {
-            for p in self.state.locations.iter().rev() {
-                let s = &p.frame.slate;
-                let response = ui.add_enabled(
-                    ready,
-                    Button::new(format!(
-                        "{}   /   {}   /   {}",
-                        s.series, s.location, s.shot
-                    ))
-                    .truncate(),
-                );
-                if response.clicked() {
-                    restore = Some(p.frame.clone())
-                }
-                response.context_menu(|ui| {
-                    ui.strong(&s.location);
-                    let bounds = format!("{:?}", p.frame.bounds());
-                    ui.monospace(&bounds);
-                    if ui.button("Rappeler ce lieu").clicked() {
-                        restore = Some(p.frame.clone());
-                        ui.close();
-                    }
-                    if ui.button("Copier les bornes").clicked() {
-                        ui.ctx().copy_text(bounds);
-                        ui.close();
-                    }
-                });
-            }
-        });
+        if let Some(t) = open
+            && let Some(p) = self.project.clone()
+            && !self.busy()
+        {
+            self.note("Vérification de la prise…");
+            self.worker = Some(thread::spawn(move || {
+                let current = p
+                    .state()?
+                    .history
+                    .into_iter()
+                    .find(|v| v.plan.id == t.plan.id && v.result == t.result)
+                    .ok_or("Prise modifiée. Prépare à nouveau le plan.")?;
+                let path = crate::stage::checked_take(
+                    &p,
+                    &current,
+                    &std::sync::atomic::AtomicBool::new(false),
+                )?;
+                p.tools.open_blender(&path)?;
+                Ok(ResultData::Launched)
+            }));
+        }
         if let Some(f) = restore {
             match self.apply(app, ui.ctx(), &f) {
                 Ok(()) => self.note("Lieu rappelé. Prépare le plan pour vérifier ses sources."),

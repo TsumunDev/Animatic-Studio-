@@ -18,6 +18,8 @@ mod library;
 mod models;
 mod overlay;
 mod placement;
+mod resources;
+pub(in crate::stage) use resources::Resource;
 mod pose;
 mod poses;
 #[cfg(test)]
@@ -380,9 +382,19 @@ impl Cast {
         preview: Option<RootPreview<'_>>,
     ) {
         let mut vertices = Vec::new();
+        scene.animate_tiles(frame);
+        scene.actors.clear();
         for item in self.items.iter().filter(|s| s.visible_in(self)) {
             let (model, joints) = self.evaluate_preview(item, frame, preview);
-            if appearance::draw(item, &model, &joints, scene, origin, &mut vertices) {
+            let textured = appearance::draw(item, &model, &joints, scene, origin, &mut vertices);
+            let name = if item.name.is_empty() {
+                item.title().to_string()
+            } else {
+                item.name.clone()
+            };
+            let proxy = !textured || (item.asset.is_none() && item.model > 2);
+            scene.actors.push((vertices.len(), name, proxy));
+            if textured {
                 continue;
             }
             for c in model.cubes {
@@ -391,6 +403,7 @@ impl Cast {
                 let local = std::array::from_fn(|i| c.center[i] - pivot[i]);
                 j.draw(&mut vertices, origin, local, c.size, c.color);
             }
+            scene.actors.last_mut().unwrap().0 = vertices.len();
         }
         scene.set_dynamic(&vertices)
     }
@@ -400,6 +413,7 @@ pub(super) struct Editor {
     pub open: bool,
     pub link_terrain: bool,
     pub(super) selected: Option<u64>,
+    pub(super) last_selection: Option<u64>,
     pub place: bool,
     pub resume: Option<std::path::PathBuf>,
     pub(super) production: super::transfer::production::Panel,
@@ -413,6 +427,8 @@ pub(super) struct Editor {
     pending_model: Option<(blockbench::Catalog, Option<Point>)>,
     replacement: Option<blockbench::Replacement>,
     model_folder: blockbench::Folder,
+    browser: bool,
+    drag_preview: Option<([u8; 32], blockbench::Turntable)>,
     deferred_drop: Option<std::path::PathBuf>,
     gizmo: gizmo::Gizmo,
 }

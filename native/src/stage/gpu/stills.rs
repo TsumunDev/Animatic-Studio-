@@ -52,6 +52,17 @@ impl Stills {
         hash.update((mesh.vertices.len() as u64).to_le_bytes());
         hash.update(bytemuck::cast_slice(&mesh.vertices));
         hash.update(bytemuck::cast_slice(&mesh.indices));
+        for (name, cycle) in &mesh.atlas.cycles {
+            hash.update(name);
+            hash.update([u8::from(cycle.blend)]);
+            for (end, index) in &cycle.ends {
+                hash.update(end.to_le_bytes());
+                hash.update(index.to_le_bytes());
+            }
+            for data in &cycle.frames {
+                hash.update(data);
+            }
+        }
         for tile in mesh.atlas.images.values() {
             hash.update(&tile.rgba);
         }
@@ -84,6 +95,7 @@ impl Stills {
         for extent in size {
             hash.update(extent.to_le_bytes());
         }
+        hash.update(draw.tick.to_le_bytes());
         hash.update([draw.light as u8, draw.cast_shadow]);
         if let Some((dynamic, materials)) = draw.dynamic {
             hash.update(dynamic);
@@ -222,7 +234,7 @@ fn row_stride(width: u32) -> u32 {
 }
 
 fn render_still(render: &mut TerrainRender, ctx: &egui::Context, shot: Shot) -> Pending {
-    let (buffer, result) = readback(render, ctx, shot.view, shot.size);
+    let (buffer, result) = readback(render, ctx, shot.view, shot.size, false);
     Pending::Gpu(shot, buffer, result)
 }
 
@@ -231,6 +243,7 @@ pub(super) fn readback(
     ctx: &egui::Context,
     view: View,
     size: [u32; 2],
+    identify: bool,
 ) -> (w::Buffer, Receiver<bool>) {
     let s = &render.state;
     let [width, height] = size;
@@ -243,7 +256,7 @@ pub(super) fn readback(
         mapped_at_creation: false,
     });
     let mut encoder = s.device.create_command_encoder(&Default::default());
-    render.draw(&mut encoder, &surface, view);
+    render.draw(&mut encoder, &surface, view, identify);
     encoder.copy_texture_to_buffer(
         surface.color.as_image_copy(),
         w::TexelCopyBufferInfo {

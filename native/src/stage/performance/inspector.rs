@@ -4,7 +4,7 @@ use egui::{Button, DragValue, RichText, Ui};
 impl Editor {
     pub(in crate::stage) fn open(cast: &Cast) -> Self {
         Self {
-            open: !cast.items.is_empty(),
+            open: true,
             selected: cast.items.first().map(|s| s.id),
             ..Default::default()
         }
@@ -48,6 +48,28 @@ impl Live {
         }
         true
     }
+    pub(in crate::stage) fn story_resources(&mut self, ui: &mut Ui) {
+        self.editor.model_folder.pump(ui.ctx());
+        ui.weak("Glisse un PNG sur un plan, un WAV du dossier audio sur une piste son ou une animation sur un personnage.");
+        if self.editor.model_folder.panel(ui).is_some() {
+            self.board
+                .error("Pour placer un modèle, utilise le plateau 3D.".into());
+        }
+    }
+    fn actor_source(&mut self, ui: &mut Ui) {
+        if let Some(asset) = self
+            .board
+            .doc
+            .cut
+            .cast
+            .items
+            .iter()
+            .find(|i| Some(i.id) == self.editor.selected)
+            .and_then(|i| i.asset.as_ref())
+        {
+            self.editor.model_folder.source(ui, asset);
+        }
+    }
     pub(in crate::stage) fn cast_panel(&mut self, ui: &mut Ui) {
         if self.review_saved_pose(ui) {
             return;
@@ -55,38 +77,122 @@ impl Live {
         let t = self.board.doc.pos.head;
         let mut pick = None;
         let mut imported = None;
-        theme::strip(ui, "SCÈNE    /    MISE EN PLACE");
-        ui.horizontal_wrapped(|ui| {
-            ui.menu_button("Figurants", |ui| {
-                ui.weak("Modèles de repérage");
-                for (n, name) in NAMES.iter().take(ACTORS).enumerate() {
-                    if ui.button(*name).clicked() {
-                        pick = Some(n);
-                        ui.close();
+        if self.editor.browser || !self.board.doc.cut.cast.items.is_empty() {
+            self.editor.model_folder.pump(ui.ctx());
+        }
+        let empty = self.board.doc.cut.cast.items.is_empty();
+        theme::strip(ui, theme::label(ui.ctx(), "DISTRIBUTION", "CAST"));
+        if empty && !self.editor.browser && self.editor.pending_model.is_none() {
+            ui.add_space(6.);
+            ui.strong(theme::label(
+                ui.ctx(),
+                "Le plateau est prêt",
+                "The stage is ready",
+            ));
+            ui.weak(theme::label(
+                ui.ctx(),
+                "Choisis un modèle, puis place-le sur le terrain.",
+                "Choose a model and place it on the ground.",
+            ));
+        }
+        let add = theme::label(ui.ctx(), "Ajouter un personnage", "Add a character");
+        if ui
+            .add_sized(
+                [ui.available_width(), 30.],
+                Button::new(if self.editor.browser {
+                    theme::label(ui.ctx(), "Fermer la bibliothèque", "Close library")
+                } else {
+                    add
+                })
+                .selected(empty && !self.editor.browser),
+            )
+            .clicked()
+        {
+            self.editor.browser = !self.editor.browser;
+            if self.editor.browser {
+                self.editor.pending_model = None;
+            }
+        }
+        if self.editor.browser {
+            ui.weak(theme::label(ui.ctx(),"Glisse un modèle sur le sol ou un clip sur une piste. Un clic sur le clip l’applique à l’image courante.","Drag a model to the ground or a clip to a track. Click a clip to apply it at the playhead."));
+            if let Some(file) = self.editor.model_folder.panel(ui) {
+                match file.open() {
+                    Ok(mut catalog) => {
+                        if let Some(i) = file.clip {
+                            if let Some(id) = self.editor.selected {
+                                let resource = Resource::Clip {
+                                    path: file.path,
+                                    digest: file.digest,
+                                    name: catalog.names()[i].clone(),
+                                };
+                                self.board.insert_clip(&resource, id, t);
+                                return;
+                            }
+                            match catalog.import(Some(i)) {
+                                Ok(asset) => {
+                                    catalog.preview = Some(blockbench::Turntable::new(asset))
+                                }
+                                Err(e) => {
+                                    self.board.error(e);
+                                    return;
+                                }
+                            }
+                        }
+                        self.editor.as_prop = file.prop;
+                        self.editor.pending_model = Some((catalog, None));
+                        self.editor.browser = false;
                     }
+                    Err(e) => self.board.error(e),
+                }
+            }
+            ui.horizontal_wrapped(|ui| {
+                ui.menu_button(
+                    crate::studio::theme::label(ui.ctx(), "Figurants", "Extras"),
+                    |ui| {
+                        ui.weak(crate::studio::theme::label(
+                            ui.ctx(),
+                            "Modèles de repérage",
+                            "Stand-ins",
+                        ));
+                        for (n, name) in NAMES.iter().take(ACTORS).enumerate() {
+                            if ui.button(*name).clicked() {
+                                pick = Some(n);
+                                ui.close();
+                            }
+                        }
+                    },
+                );
+                if ui
+                    .button("+ Blockbench…")
+                    .on_hover_text(
+                        "Modèle .bbmodel · textures PNG intégrées, cubes, maillages et animations",
+                    )
+                    .clicked()
+                    && let Some(file) = rfd::FileDialog::new()
+                        .add_filter("Blockbench", &["bbmodel"])
+                        .pick_file()
+                {
+                    self.begin_model_import(&file, None);
+                }
+                if ui
+                    .button(crate::studio::theme::label(ui.ctx(), "Annuler", "Undo"))
+                    .on_hover_text("Ctrl+Z")
+                    .clicked()
+                {
+                    self.board.undo(false)
+                }
+                if ui
+                    .button(crate::studio::theme::label(ui.ctx(), "Rétablir", "Redo"))
+                    .on_hover_text("Ctrl+Y")
+                    .clicked()
+                {
+                    self.board.undo(true)
                 }
             });
-            if ui
-                .button("+ Blockbench…")
-                .on_hover_text(
-                    "Modèle .bbmodel · textures PNG intégrées, cubes, maillages et animations",
-                )
-                .clicked()
-                && let Some(file) = rfd::FileDialog::new()
-                    .add_filter("Blockbench", &["bbmodel"])
-                    .pick_file()
-            {
-                self.begin_model_import(&file, None);
+            if let Some(a) = self.models_panel(ui) {
+                imported = Some(a);
+                pick = Some(0);
             }
-            if ui.button("Annuler").on_hover_text("Ctrl+Z").clicked() {
-                self.board.undo(false)
-            }
-            if ui.button("Rétablir").on_hover_text("Ctrl+Y").clicked() {
-                self.board.undo(true)
-            }
-        });
-        if let Some(file) = self.editor.model_folder.panel(ui) {
-            self.begin_model_import(&file, None);
         }
         if self.editor.pending_model.is_some() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             self.editor.pending_model = None;
@@ -121,6 +227,12 @@ impl Live {
                 let position = *target;
                 match result {
                     Ok(asset) => {
+                        if asset.is_some()
+                            && let Err(e) = catalog.verify()
+                        {
+                            self.board.error(e);
+                            return;
+                        }
                         self.editor.pending_model = None;
                         if let Some(asset) = asset {
                             let model = if std::mem::take(&mut self.editor.as_prop) {
@@ -136,14 +248,17 @@ impl Live {
                 }
             }
         }
-        let brush = ui.collapsing("Blocs Minecraft · pinceau", |ui| self.terrain_panel(ui));
+        let brush = ui.collapsing(
+            crate::studio::theme::label(
+                ui.ctx(),
+                "Blocs Minecraft · pinceau",
+                "Minecraft blocks · brush",
+            ),
+            |ui| self.terrain_panel(ui),
+        );
         if brush.body_returned.is_none() {
             self.brush.mode = 0;
             self.brush.compare = false;
-        }
-        if let Some(a) = self.models_panel(ui) {
-            imported = Some(a);
-            pick = Some(0);
         }
         if let Some(model) = pick {
             self.add_stage_model(model, imported, None, (0., 0));
@@ -223,10 +338,24 @@ impl Live {
                 Ok(())
             });
         }
-        ui.collapsing("Lieux · états et continuité", |ui| {
-            self.set_library(ui);
-            self.extend_location(ui);
-        });
+        ui.collapsing(
+            crate::studio::theme::label(
+                ui.ctx(),
+                "Lieux · états et continuité",
+                "Places · states and continuity",
+            ),
+            |ui| {
+                self.set_library(ui);
+                self.extend_location(ui);
+            },
+        );
+        if self.board.doc.cut.cast.items.is_empty() {
+            return;
+        }
+        if self.editor.selected.is_some() {
+            theme::details(ui);
+        }
+        self.actor_source(ui);
         if self.replacement_panel(ui) {
             return;
         }
@@ -286,8 +415,8 @@ impl Live {
             }
             if item.link.is_none(){
                 ui.horizontal_wrapped(|ui|{
-                    if ui.toggle_value(&mut self.editor.place,"Placer au clic").clicked(){self.solo=false;}
-                    if ui.button("Poser au sol").clicked(){
+                    if ui.toggle_value(&mut self.editor.place,crate::studio::theme::label(ui.ctx(), "Placer au clic", "Place on click")).clicked(){self.solo=false;}
+                    if ui.button(crate::studio::theme::label(ui.ctx(), "Poser au sol", "Ground")).clicked(){
                         if let Some(h)=self.floor.ground(key.pos[0],key.pos[2]){key.pos[1]=h;}
                         else {self.notice="Aucun sol dans cette colonne.".into();self.failed=true;}
                     }
@@ -416,6 +545,7 @@ impl Live {
                         return Err("Détache d’abord les accessoires de cet acteur.".into());
                     }
                     items.retain(|i| i.id != item.id);
+                    pos.focus = items.first().map(|s| s.id);
                 } else if let Some(slot) = items.iter_mut().find(|i| i.id == item.id) {
                     *slot = item;
                 }

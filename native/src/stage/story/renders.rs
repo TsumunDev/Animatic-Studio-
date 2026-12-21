@@ -158,7 +158,7 @@ fn local_path(root: &Path, relative: &Path) -> Result<PathBuf, String> {
     Ok(root.join(relative))
 }
 
-fn discover(root: &Path, selected: &Path, sequence: bool) -> Result<Source, String> {
+pub(super) fn discover(root: &Path, selected: &Path, sequence: bool) -> Result<Source, String> {
     let relative = selected.strip_prefix(root).map_err(|_| INVALID_PATH)?;
     let path = relative
         .iter()
@@ -245,6 +245,15 @@ impl Renders {
         }
     }
 
+    pub(super) fn paint_reference(
+        &mut self,
+        ui: &egui::Ui,
+        rect: egui::Rect,
+        root: &Path,
+        source: &Source,
+    ) -> Result<bool, String> {
+        self.paint(ui, rect, root, source, 0, [None, None])
+    }
     fn paint(
         &mut self,
         ui: &egui::Ui,

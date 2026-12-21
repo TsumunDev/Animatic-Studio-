@@ -33,7 +33,7 @@ pub(super) const NAMES: [&str; terrain::BLOCKS.len()] = [
 type Rebuild = JoinHandle<R<(terrain::Mesh, performance::Floor)>>;
 pub struct Brush {
     pub source: Arc<Source>,
-    applied: Vec<Change>,
+    pub(super) applied: Vec<Change>,
     job: Option<(Vec<Change>, Rebuild)>,
     pub mode: usize,
     material: u8,

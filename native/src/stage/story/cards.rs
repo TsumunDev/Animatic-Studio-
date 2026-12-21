@@ -11,16 +11,97 @@ pub(in crate::stage) struct Card {
     pub line: String,
     pub gaze: String,
     pub continuity: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) reference: Option<super::renders::Source>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) candidate: Option<super::profiles::Take>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) accepted: Option<super::profiles::Take>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) pins: BTreeMap<u32, super::renders::Source>,
     pub drawings: [Option<[u8; 32]>; 2],
     approvals: [Option<[u8; 32]>; 2],
     flagged: bool,
 }
 impl Card {
+    pub(super) fn split_at(&mut self, right: &mut Self, offset: u32) {
+        for (before, after) in [
+            (&mut self.candidate, &mut right.candidate),
+            (&mut self.accepted, &mut right.accepted),
+        ] {
+            if let Some(take) = after
+                && take.at >= offset
+            {
+                take.at -= offset;
+                *before = None;
+            } else {
+                *after = None;
+            }
+        }
+        if !self.pins.is_empty() {
+            right.pins = self
+                .pins
+                .split_off(&offset)
+                .into_iter()
+                .map(|(at, v)| (at - offset, v))
+                .collect();
+            for side in [&mut *self, &mut *right] {
+                if !side
+                    .pins
+                    .values()
+                    .any(|v| Some(v) == side.reference.as_ref())
+                {
+                    side.reference = side.pins.values().next().cloned();
+                }
+            }
+        }
+        if self.frame >= offset {
+            right.frame -= offset;
+            self.frame = 0;
+            self.drawings = [None; 2];
+        } else {
+            right.frame = 0;
+            right.drawings = [None; 2];
+        }
+        self.revisit();
+        right.revisit();
+    }
+    pub(super) fn new_translation(&mut self) {
+        self.approvals = [None; 2];
+        self.candidate = None;
+        self.accepted = None;
+        self.flagged = false;
+    }
+    pub(super) fn revisit(&mut self) {
+        if self.approvals.iter().any(Option::is_some) {
+            self.flagged = true;
+        }
+    }
+    #[cfg(test)]
+    pub(in crate::stage) fn has_reference(&self) -> bool {
+        self.reference.is_some()
+    }
     pub fn empty(&self) -> bool {
         self == &Self::default()
     }
     pub fn valid(&self) -> bool {
-        self.frame < MAX_LEN
+        self.reference
+            .as_ref()
+            .is_none_or(|s| s.validate().is_ok() && s.frames().is_none())
+            && self
+                .candidate
+                .as_ref()
+                .is_none_or(super::profiles::Take::valid)
+            && self
+                .accepted
+                .as_ref()
+                .is_none_or(super::profiles::Take::valid)
+            && self.pins.len() <= 16
+            && self
+                .pins
+                .iter()
+                .all(|(at, src)| *at < MAX_LEN && src.validate().is_ok() && src.frames().is_none())
+            && self.frame < MAX_LEN
             && [&self.intent, &self.line, &self.gaze, &self.continuity]
                 .iter()
                 .all(|v| v.len() <= 1024)

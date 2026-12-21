@@ -1,5 +1,13 @@
 //! Only the local client and registered overlays supply Minecraft images.
-use super::{Project, R, terrain::slabs::Model};
+mod animation;
+use super::{
+    Project, R,
+    terrain::{
+        JavaState,
+        java_models::{self, Groups},
+        slabs::Model,
+    },
+};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
@@ -13,9 +21,12 @@ pub fn skin(i: usize) -> String {
 pub const FOX: &str = "entity/fox/fox";
 #[derive(Default)]
 pub struct Atlas {
+    pub cycles: BTreeMap<String, animation::Cycle>,
     pub images: BTreeMap<String, Tile>,
     pub fallback: usize,
     pub models: BTreeMap<String, Model>,
+    pub java: BTreeMap<u16, Groups>,
+    pub solid: BTreeMap<u16, bool>,
 }
 pub struct Tile {
     pub rank: u8,
@@ -27,15 +38,24 @@ impl Atlas {
         self.images.get(name).map_or([0; 4], |t| t.rect)
     }
     pub fn read(p: &Project, names: &[String]) -> R<Self> {
-        Self::with_models(p, names, &[])
+        Self::terrain(p, names, &[], &[])
     }
-    pub fn with_models(p: &Project, names: &[String], states: &[Option<String>]) -> R<Self> {
+    pub fn terrain(
+        p: &Project,
+        names: &[String],
+        states: &[Option<String>],
+        geometry: &[JavaState],
+    ) -> R<Self> {
         #[derive(serde::Deserialize)]
         #[serde(deny_unknown_fields)]
         struct Response {
             version: u8,
+            #[serde(default)]
+            animations: BTreeMap<String, serde_json::Value>,
             tiles: BTreeMap<String, (u8, String)>,
             models: BTreeMap<String, Model>,
+            #[serde(default)]
+            geometry: BTreeMap<u16, Groups>,
         }
         let slabs = states
             .iter()
@@ -48,7 +68,7 @@ impl Atlas {
         let mut requested = (0..SKINS.len()).map(skin).collect::<Vec<_>>();
         requested.push(FOX.into());
         let mut seen = BTreeSet::new();
-        let mut budget = 10000;
+        let mut budget = 7000;
         for name in [
             "grass_block_top",
             "grass_block_side",
@@ -90,7 +110,7 @@ impl Atlas {
             .into_iter()
             .flatten()
             {
-                if !seen.insert(n.clone()) || requested.len() >= 512 || budget < n.len() + 10 {
+                if !seen.insert(n.clone()) || requested.len() >= 320 || budget < n.len() + 10 {
                     continue;
                 }
                 budget -= n.len() + 10;
@@ -101,16 +121,24 @@ impl Atlas {
             crate::backend::quiet_command(p.tools.python.as_deref().ok_or("Python absent")?);
         cmd.args(["-B", "-X", "utf8"])
             .arg(p.tools.pipeline.with_file_name("stage_textures.py"))
-            .arg(serde_json::json!({"version":1,"tiles":requested,"slabs":slabs}).to_string())
+            .arg(
+                serde_json::json!({"version":1,"tiles":requested,"slabs":slabs,"states":geometry})
+                    .to_string(),
+            )
             .arg(client)
             // The project lists the winner first. AssetPack searches from the end.
             .args(p.binding.packs.iter().rev());
-        let raw = crate::backend::run_inner(cmd, "Textures du plateau", 17 << 20, None)?;
+        let raw = crate::backend::run_inner(cmd, "Textures du plateau", 23 << 20, None)?;
         let response: Response = serde_json::from_slice(&raw).map_err(|_| "Textures invalides")?;
-        if response.version != 1 || response.tiles.len() > 512 || response.models.len() > 64 {
+        if response.version != 1
+            || response.tiles.len() > 512
+            || response.models.len() > 64
+            || response.geometry.len() > 192
+        {
             return Err("Réponse du lecteur de modèles invalide.".into());
         }
         let mut data = response.tiles;
+        let mut budget = 16usize << 20;
         let mut atlas = Self::default();
         for (key, model) in response.models {
             if slabs.contains(&&key) && model.valid(&key) {
@@ -120,6 +148,20 @@ impl Atlas {
                     }
                 }
                 atlas.models.insert(key, model);
+            }
+        }
+        for (i, groups) in response.geometry {
+            if geometry.iter().any(|(id, _, _)| *id == i) && java_models::valid(&groups) {
+                for name in groups
+                    .iter()
+                    .flatten()
+                    .flat_map(|v| v.faces.iter().map(|f| &f.tile))
+                {
+                    if !requested.contains(name) {
+                        requested.push(name.clone());
+                    }
+                }
+                atlas.java.insert(i, groups);
             }
         }
         let (mut x, mut y, mut h) = (0, 0, 0);
@@ -136,12 +178,25 @@ impl Atlas {
             let Some((w, height, mut rgba)) = decode(&bytes) else {
                 continue;
             };
-            let height = if name.starts_with("block/") {
-                height.min(w)
+            let (w, height, cycle) = if let Some(value) = response.animations.get(&name) {
+                let Ok(meta) = serde_json::from_value::<animation::Meta>(value.clone()) else {
+                    continue;
+                };
+                if rgba.len() > budget {
+                    continue;
+                }
+                let Some((fw, fh, cycle)) = meta.split(w, height, &rgba) else {
+                    continue;
+                };
+                budget -= rgba.len();
+                rgba = cycle.sample(0).into_owned();
+                (fw, fh, Some(cycle))
             } else {
-                height
+                (w, height, None)
             };
-            rgba.truncate(usize::from(w) * usize::from(height) * 4);
+            if height > 2048 {
+                continue;
+            }
             if x + w > 4096 {
                 x = 0;
                 y += h;
@@ -153,6 +208,9 @@ impl Atlas {
             let rect = [x, y, w, height];
             x += w;
             h = h.max(height);
+            if let Some(cycle) = cycle {
+                atlas.cycles.insert(name.clone(), cycle);
+            }
             atlas.images.insert(name, Tile { rect, rgba, rank });
         }
         atlas.models.retain(|_, model| {
@@ -161,6 +219,16 @@ impl Atlas {
                 .iter()
                 .all(|f| atlas.images.contains_key(&f.tile))
         });
+        atlas.java.retain(|_, g| {
+            g.iter()
+                .flatten()
+                .all(|v| v.faces.iter().all(|f| atlas.images.contains_key(&f.tile)))
+        });
+        atlas.solid = atlas
+            .java
+            .iter()
+            .map(|(i, g)| (*i, java_models::solid(g, &atlas)))
+            .collect();
         Ok(atlas)
     }
 }

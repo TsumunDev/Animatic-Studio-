@@ -28,6 +28,7 @@ fn pixel(bytes: &[u8], view: View, [x, z]: [f32; 2]) -> [u8; 3] {
 fn gpu_capture_tracks_alpha_cutout_and_moving_cast() {
     let indices = [0, 1, 2, 1, 3, 2];
     let mesh = Mesh {
+        quality: Default::default(),
         atlas: Default::default(),
         vertices: plane(12., 0., 0., [0; 4]).into(),
         indices: indices.into(),
@@ -128,6 +129,7 @@ fn gpu_stained_pane_coverage_is_limited_to_marked_terrain() {
     }
     vertices.extend(plane(1., -2., 4., rect));
     let mesh = Mesh {
+        quality: Default::default(),
         atlas: atlas.into(),
         vertices,
         indices: vec![0, 1, 2, 1, 3, 2, 4, 5, 6, 5, 7, 6],

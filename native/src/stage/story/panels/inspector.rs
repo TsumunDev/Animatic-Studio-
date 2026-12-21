@@ -30,6 +30,8 @@ fn cameras(ui: &mut Ui, rig: &Rig, label: &str, current: Option<&Camera>) -> Opt
 }
 impl Live {
     pub(super) fn inspector(&mut self, ui: &mut Ui) {
+        ui.collapsing("Ressources du projet", |ui| self.story_resources(ui));
+        self.board.film_selector(ui);
         theme::strip(ui, "SÉQUENCE   /   24 i/s");
         if let Some(c) = cameras(ui, &self.rig, "+ Ajouter depuis une caméra", None) {
             self.board.append(c);
@@ -90,7 +92,7 @@ impl Live {
                 }
             });
         }
-        if let Some(j) = self.board.cut {
+        if let Some(j) = self.board.cut.filter(|&j| j > 0 && j < count) {
             self.cut_inspector(ui, j);
         }
         if self.board.doc.cut.shots.get(i) != Some(&original) {
@@ -295,6 +297,26 @@ impl Live {
                     Err(error) => { ui.colored_label(WARN,format!("{error} · cadrage natif affiché.")); }
                 }
             }
+            if !s.card.pins.is_empty(){
+                ui.horizontal_wrapped(|ui|{
+                    ui.label("Images épinglées");
+                    for (&at,src) in &s.card.pins{
+                        if ui.add_enabled(at<s.frames,Button::selectable(s.card.reference.as_ref()==Some(src),format!("i{at}"))).on_hover_text(src.label()).clicked(){
+                            self.board.seek(start+at);
+                            s.card.reference=Some(src.clone());
+                        }
+                    }
+                });
+            }
+            if let Some(src)=&s.card.reference{
+                ui.label(format!("Référence · {}",src.label()));
+                let (rect,_)=ui.allocate_exact_size(vec2(ui.available_width(),105.),egui::Sense::hover());
+                if let Err(e)=self.board.renders.paint_reference(ui,rect,&self.project.root,src){ui.colored_label(WARN,e);}
+                if ui.small_button("Retirer la référence").clicked(){
+                    s.card.pins.retain(|_,v|v!=src);
+                    s.card.reference=None;
+                }
+            }
             ui.collapsing("Rendu Blender   /   PNG", |ui| {
                 ui.weak("Choisir un fichier sous le dossier du projet.");
                 ui.horizontal_wrapped(|ui| {
@@ -349,6 +371,7 @@ impl Live {
                 }
             });
             self.sound_fields(ui, &mut s, start, local);
+            s.sync_voice(start);
             if ui.small_button("Retirer le plan…").clicked() {
                 self.board
                     .shot_action(s.id, actions::Action::Remove, &self.project.root);
@@ -359,7 +382,7 @@ impl Live {
                 && (ui.ctx().egui_wants_keyboard_input() || ui.input(|i| i.pointer.any_down()));
             self.board.edit(grouping, |cut, pos| {
                 if cut.shots.get(i).is_some_and(|v| v.id == s.id) {
-                    pos.head = start + local.min(s.frames - 1);
+                    pos.head = start + pos.head.saturating_sub(start).min(s.frames - 1);
                     cut.shots[i] = s;
                 }
                 Ok(())
@@ -368,12 +391,18 @@ impl Live {
         self.mark_fields(ui);
     }
     fn sound_fields(&mut self, ui: &mut Ui, s: &mut Shot, start: u32, local: u32) {
-        egui::CollapsingHeader::new(format!("Sons témoins   /   {}", s.cues.len()))
+        let heading = if s.card.candidate.is_some() {
+            "Voix à examiner".to_string()
+        } else {
+            format!("Sons témoins   /   {}", s.cues.len())
+        };
+        egui::CollapsingHeader::new(heading)
             .id_salt("sounds")
             .show(ui, |ui| {
                 ui.weak(
                     "Fichier WAV dans audio/ ou clic témoin. [V] fixe le son à son image absolue.",
                 );
+                s.voice_panel(ui, &self.project.root, &self.board.doc.cut, start, local);
                 let mut remove = None;
                 for (n, c) in s.cues.iter_mut().enumerate() {
                     ui.push_id(n, |ui| {
@@ -468,7 +497,8 @@ impl Live {
         }
     }
     fn cut_inspector(&mut self, ui: &mut Ui, i: usize) {
-        let at = self.board.doc.cut.start(i);
+        let preview = self.board.preview_roll(i);
+        let at = preview.as_ref().unwrap_or(&self.board.doc.cut).start(i);
         theme::strip(ui, &format!("RACCORD   /   {}", tc(at)));
         let w = (ui.available_width() - 6.) / 2.;
         ui.horizontal(|ui| {
@@ -476,14 +506,16 @@ impl Live {
                 let (r, response) =
                     ui.allocate_exact_size(vec2(w, w * 0.63 + 19.), egui::Sense::click());
                 let rect = Rect::from_min_size(r.min, vec2(w, w * 0.63));
-                let (j, t) = self.board.doc.cut.locate(frame).unwrap();
-                let v = self.board.doc.cut.shot_view(j, t);
+                let cut = preview.as_ref().unwrap_or(&self.board.doc.cut);
+                let (j, t) = cut.locate(frame).unwrap();
+                let v = cut.shot_view(j, t);
                 ui.painter().rect_filled(rect, 0., C::BLACK);
-                if !self
-                    .board
-                    .renders
-                    .paint_plan(ui, rect, &self.project.root, &self.board.doc, j, t)
-                    .unwrap_or(false)
+                if preview.is_some()
+                    || !self
+                        .board
+                        .renders
+                        .paint_plan(ui, rect, &self.project.root, &self.board.doc, j, t)
+                        .unwrap_or(false)
                 {
                     self.board
                         .doc
@@ -505,6 +537,10 @@ impl Live {
                 }
             }
         });
+        ui.weak("Glisser la coupe · Alt + ← / → pour une image");
+        if preview.is_some() {
+            return;
+        }
         ui.collapsing("Décalage précis", |ui| {
             let cut = &self.board.doc.cut;
             let left = &cut.shots[i - 1];

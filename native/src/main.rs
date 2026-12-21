@@ -232,6 +232,7 @@ fn clients_in(appdata: &Path) -> Vec<(String, PathBuf)> {
 struct Studio {
     home: studio::home::Home,
     at_home: bool,
+    session: studio::Session,
     stage: stage::Stage,
     create_at: Option<(PathBuf, PathBuf)>,
     desk: studio::Desk,
@@ -370,6 +371,7 @@ impl Studio {
         };
         let mut app = Self {
             home: Default::default(),
+            session: Default::default(),
             at_home: args.project.is_none()
                 && args.scene.is_none()
                 && args.sectors.is_none()
@@ -496,7 +498,7 @@ impl Studio {
     }
 }
 
-const STUDIO_VERSION: &str = "2.0.0-beta";
+const STUDIO_VERSION: &str = "2.1.0-beta";
 fn display_name(path: &Path) -> String {
     path.file_name()
         .unwrap_or(path.as_os_str())
@@ -599,7 +601,7 @@ fn main() -> eframe::Result<()> {
             .with_inner_size([1420.0, 850.0])
             .with_min_inner_size([820.0, 550.0])
             .with_app_id("Geonexis · Studio natif")
-            .with_title("Animatic Studio   /   2.0.0-beta   /   Répétition générale"),
+            .with_title("Animatic Studio   /   2.1.0-beta   /   Accueil"),
         ..Default::default()
     };
     eframe::run_native(

@@ -18,6 +18,33 @@ const fn sample(frame: u32) -> u64 {
     frame as u64 * SAMPLE_RATE as u64 / FPS as u64
 }
 
+impl Live {
+    fn delivery_error(&mut self, frame: u32, reason: String) {
+        if let Some((i, _)) = self.board.doc.cut.locate(frame) {
+            let id = self.board.doc.cut.shots[i].id;
+            self.board.seek(frame);
+            self.board.cut = None;
+            self.board.delivery_issue = Some((
+                frame,
+                format!("Contrôle Java · P{id:02} · image {frame} · {reason}"),
+            ));
+        } else {
+            self.board.error(reason)
+        }
+    }
+    fn delivery_frame(&mut self, ctx: &egui::Context, frame: u32) -> R<gpu::Checked> {
+        let cut = &self.board.doc.cut;
+        let (i, local) = cut.locate(frame).ok_or("Plan indisponible")?;
+        if self.missing != 0 {
+            return Err("Chunks Java manquants · recharge le terrain".into());
+        }
+        if cut.cast.patch(Some(cut.shots[i].id)).as_ref() != self.brush.applied {
+            return Err("Sol différent du plateau chargé · vérifie les calques du plan".into());
+        }
+        cut.cast.draw(&mut self.scene, self.floor.origin, frame);
+        self.scene.checked(ctx, cut.shot_view(i, local))
+    }
+}
 struct Report {
     decisions: Vec<u8>,
     edl: String,
@@ -64,6 +91,8 @@ fn report(doc: &Document, plates: Vec<Plate>) -> R<Report> {
             "to_camera":s.end,"camera_path":s.path,"tracking":s.tracking,"interpolation":s.interpolation,"source":s.source,"trim":s.trim,"frames":s.frames,"in":cursor,"out_exclusive":end,
             "sample_in":sample(cursor),"sample_out_exclusive":sample(end),
             "blender_first":cursor+1,"blender_last":end,"cues":cues,"actors":keyframes}));
+        list[i]["dialogue"] =
+            json!({"line":s.card.line,"accepted":s.card.accepted,"references":s.card.pins});
         if let Some(c) = s.composition {
             list[i]["composition"] = json!(c);
         }
@@ -87,10 +116,12 @@ fn report(doc: &Document, plates: Vec<Plate>) -> R<Report> {
         cursor = end;
     }
     let bytes = serde_json::to_vec(cut).map_err(|_| "Séquence invalide.")?;
-    let decisions = serde_json::to_vec_pretty(&json!({"version":1,"fps":FPS,"scope":doc.scope,
+    let decisions = serde_json::to_vec_pretty(
+        &json!({"version":1,"fps":FPS,"scope":doc.scope,"film_language":cut.language(),
         "revision":doc.revision,"edit_sha256":format!("{:x}",Sha256::digest(bytes)),
         "audio_timeline":{"sample_rate":SAMPLE_RATE,"samples_per_frame":SAMPLE_RATE/FPS,
-            "samples":sample(cursor)},"frames":cursor,"shots":list,"markers":cut.marks}))
+            "samples":sample(cursor)},"frames":cursor,"shots":list,"markers":cut.marks}),
+    )
     .map_err(|_| "Liste des plans invalide.")?;
     Ok(Report {
         decisions,
@@ -166,6 +197,18 @@ impl Live {
     pub(super) fn review_menu(&mut self, ui: &mut Ui) {
         ui.menu_button("Revue", |ui| {
             self.rehearsal_menu(ui);
+            let head=self.board.doc.pos.head;
+            if ui.add_enabled(self.board.current().is_some() && !self.brush.busy() && !self.brush.compare,
+                Button::new("Vérifier cette image")).on_hover_text("Contrôle des ressources visibles dans le cadre du plan, sans créer de fichier.").clicked(){
+                self.board.pause();
+                if self.board.flush(&self.project){
+                    self.board.delivery_issue=None;
+                    let mut batch=Batch::new(self.board.doc.revision);
+                    batch.probe=Some(head);
+                    self.board.batch=Some(batch);
+                }
+                ui.close();
+            }
             let cut = &self.board.doc.cut;
             let length = cut.total();
             ui.label(format!(

@@ -2,6 +2,35 @@
 
 [Documentation](README.md) · [English translations of historical commits](#historical-commit-messages)
 
+## 2.2.0-beta Animatique r2 · Local candidate
+
+- Read Java blockstates and per-face textures for more plateau blocks, including the stalk and foliage parts of bamboo, the calcite cube and jungle logs and leaves.
+- Show a red close control on tab hover. Label the legacy lamp prop as a scouting stand-in.
+
+## 2.2.0-beta Animatique · Local candidate
+
+- Open Home with **+** while keeping the current project tab in the session.
+- Drag a cut with both neighbouring views in the inspector, nudge by one frame, and undo the edit in one step. Keep locked cues on the scene clock.
+- Move actor clip intervals across compatible lanes and keep several image references at distinct frames in one shot.
+- Keep separate FR and EN edits with reviewed voice takes and the same cast. Record the active language in the exported review.
+
+## 2.1.2-beta Fidélité · Local candidate
+
+- Check each exported image for known visible proxy geometry or unavailable textures, using the requested camera and crop.
+- Sample the registered Java texture animations from the scene clock. Keep existing exports available if the new transfer is refused.
+
+## 2.1.1-beta Atelier · Local candidate
+
+- Start with a cast panel and a timeline on the empty stage. Drop an indexed Blockbench model, check its source and apply its pinned clips.
+- Attach project PNG references and shot-relative WAV cues. Keep editing guides in the free view.
+- Adjust track size, placement and motion. Search shortcuts by action. English labels cover the main navigation and workspace controls, with French retained on specialist panels.
+
+## 2.1.0-beta Accueil · Local candidate
+
+- Create a project and open its native stage from the selected Java map crop.
+- Find worlds and projects separately. Resume a shot, the last map or the open tabs. Use view history without undoing edits.
+- Expand a location and verify an existing take before opening it in Blender.
+
 ## 2.0.0-beta Répétition générale · Local review
 
 - Navigate the rehearsal by shot, cut, marker or cue. Save the active selection and playhead.

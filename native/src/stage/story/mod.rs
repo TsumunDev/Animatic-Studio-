@@ -7,12 +7,15 @@ mod audio;
 mod audition;
 pub(in crate::stage) use audition::Audition;
 mod cards;
+mod gestures;
 mod key_edit;
 mod mixdesk;
 mod model;
 mod panels;
+mod profiles;
 mod renders;
 pub(crate) mod rescue;
+mod resource_drop;
 mod retime;
 mod review;
 mod shot_edit;
@@ -23,10 +26,10 @@ mod timeline;
 mod transport;
 #[cfg(test)]
 pub(super) use model::Cue as TestCue;
-pub(in crate::stage) use model::MAX_LEN;
 pub(crate) use model::Mode;
 pub(super) use model::{CameraKey, Cut, Follow, Interpolation, MAX_KEYS, Tracking, tc};
-use model::{Cue, FPS, MAX_SHOTS, Mark, Position, Shot};
+use model::{Cue, MAX_SHOTS, Mark, Position, Shot};
+pub(in crate::stage) use model::{FPS, MAX_LEN};
 pub(super) use shot_edit::{CameraMove, ShotEdit};
 use storage::Document;
 const TRACKS: [&str; 3] = ["Voix", "Effets", "Ambiance"];
@@ -49,6 +52,7 @@ pub(super) struct Board {
     pub(super) pending: bool,
     review: Option<PathBuf>,
     batch: Option<review::Batch>,
+    delivery_issue: Option<(u32, String)>,
     exchange: review::Exchange,
     changed: Option<Instant>,
     group: Option<Instant>,
@@ -56,6 +60,7 @@ pub(super) struct Board {
     notice: String,
     pub(super) playing: Option<(Instant, u32)>,
     cut: Option<usize>,
+    rolling: Option<gestures::Drag>,
     confirm: Option<u64>,
     timeline_target: Option<(u64, u32)>,
     duration_draft: Option<(u64, u32)>,
@@ -72,6 +77,9 @@ pub(super) struct Board {
     pub(super) pick_actor: Option<u64>,
 }
 impl Board {
+    pub(super) fn saving_media(&self) -> bool {
+        self.batch.is_some() || self.renders.sequence_busy()
+    }
     #[cfg(test)]
     pub(super) fn mute_for_test(&mut self, track: usize) {
         self.muted[track] = true;
@@ -103,6 +111,15 @@ impl Board {
     fn current(&self) -> Option<(usize, u32)> {
         self.doc.cut.locate(self.doc.pos.head)
     }
+    pub(super) fn remember_actor(&mut self, selected: Option<u64>) {
+        if let Some(id) = selected
+            && self.doc.pos.focus != Some(id)
+            && self.doc.cut.cast.items.iter().any(|a| a.id == id)
+        {
+            self.doc.pos.focus = Some(id);
+            self.touch();
+        }
+    }
     fn touch(&mut self) {
         self.pending = true;
         self.changed = Some(Instant::now())
@@ -132,7 +149,7 @@ impl Board {
         if next == self.doc.cut {
             return Ok(None);
         }
-        if next.cast.items.iter().any(|i| i.imported())
+        if (next.alternate.is_some() || next.cast.items.iter().any(|i| i.imported()))
             && serde_json::to_vec(&next).map_or(true, |v| v.len() > 4 * 1024 * 1024 - 1024)
         {
             return Err("Scène trop lourde pour le registre de 4 Mio. Réduis le nombre ou la taille des textures.".into());
@@ -255,7 +272,7 @@ impl Board {
             Ok(())
         })
     }
-    fn switch(&mut self, mode: Mode) {
+    pub(super) fn switch(&mut self, mode: Mode) {
         if mode == self.mode() {
             return;
         }

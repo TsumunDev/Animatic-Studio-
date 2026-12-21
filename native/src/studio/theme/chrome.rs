@@ -15,7 +15,64 @@ use std::{
     time::{Duration, Instant},
 };
 
-const FILE: &str = "interface-v3.json";
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct Workshop {
+    pub track: u16,
+    pub still: bool,
+    pub precision: bool,
+    pub snap: bool,
+    pub yaw: i16,
+    pub details: bool,
+    pub facing: bool,
+    pub travel: bool,
+    pub path: bool,
+    pub english: bool,
+}
+impl Default for Workshop {
+    fn default() -> Self {
+        Self {
+            track: 24,
+            still: false,
+            precision: false,
+            snap: false,
+            yaw: 0,
+            details: false,
+            facing: true,
+            travel: true,
+            path: true,
+            english: false,
+        }
+    }
+}
+pub(crate) fn workshop(ctx: &egui::Context) -> Workshop {
+    ctx.data(|d| d.get_temp::<Chrome>(state_id()))
+        .map(|s| s.prefs.workshop)
+        .unwrap_or_default()
+}
+pub(crate) fn label(ctx: &egui::Context, fr: &'static str, en: &'static str) -> &'static str {
+    if workshop(ctx).english { en } else { fr }
+}
+pub(crate) fn details(ui: &mut egui::Ui) {
+    let mut prefs = workshop(ui.ctx());
+    if ui
+        .checkbox(
+            &mut prefs.details,
+            label(ui.ctx(), "Détails techniques", "Technical details"),
+        )
+        .changed()
+    {
+        ui.ctx().data_mut(|d| {
+            if let Some(mut chrome) = d.get_temp::<Chrome>(state_id()) {
+                chrome.prefs.workshop.details = prefs.details;
+                chrome.due = Some(Instant::now() + SAVE_DELAY);
+                d.insert_temp(state_id(), chrome);
+            }
+        });
+        ui.ctx().request_repaint();
+    }
+}
+const FILE: &str = "interface-v4.json";
 const MIN_HEIGHT: u16 = 35;
 const MAX_HEIGHT: u16 = 150;
 const SAVE_DELAY: Duration = Duration::from_millis(350);
@@ -29,6 +86,7 @@ pub(super) struct Preferences {
     zoom: u16,
     pub(super) roomy: bool,
     bindings: Bindings,
+    pub(super) workshop: Workshop,
 }
 
 impl Default for Preferences {
@@ -40,6 +98,7 @@ impl Default for Preferences {
             zoom: 100,
             roomy: false,
             bindings: Bindings::default(),
+            workshop: Workshop::default(),
         }
     }
 }
@@ -47,7 +106,11 @@ impl Default for Preferences {
 impl Preferences {
     fn read(root: &Path) -> Option<Self> {
         let mut path = root.join(FILE);
-        for legacy in ["interface-v2.json", "interface-v1.json"] {
+        for legacy in [
+            "interface-v3.json",
+            "interface-v2.json",
+            "interface-v1.json",
+        ] {
             if path.try_exists().ok()? {
                 break;
             }
@@ -68,6 +131,8 @@ impl Preferences {
         let mut prefs: Self = serde_json::from_slice(&bytes).ok()?;
         prefs.height = prefs.height.clamp(MIN_HEIGHT, MAX_HEIGHT);
         prefs.zoom = prefs.zoom.clamp(80, 150);
+        prefs.workshop.track = prefs.workshop.track.clamp(22, 52);
+        prefs.workshop.yaw = prefs.workshop.yaw.clamp(-180, 180);
         prefs.bindings.validate();
         Some(prefs)
     }
@@ -279,7 +344,14 @@ pub(crate) fn stage_top(
             ui.horizontal_wrapped(|ui| {
                 ui.set_max_width(row_width);
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                if ui.button("Paramètres").clicked() {
+                if ui
+                    .button(if chrome.prefs.workshop.english {
+                        "Settings"
+                    } else {
+                        "Paramètres"
+                    })
+                    .clicked()
+                {
                     chrome.tab = Some(dialog::Tab::Interface);
                 }
                 ui.separator();
@@ -334,6 +406,7 @@ pub(crate) fn stage_top(
         if chrome.prefs.rgb != old.rgb
             || chrome.prefs.light != old.light
             || chrome.prefs.roomy != old.roomy
+            || chrome.prefs.workshop.still != old.workshop.still
         {
             install(&ctx, chrome.prefs);
         }
@@ -524,6 +597,15 @@ mod tests {
             height: 94,
             roomy: true,
             zoom: 125,
+            workshop: Workshop {
+                track: 39,
+                english: true,
+                still: true,
+                snap: true,
+                yaw: 90,
+                details: true,
+                ..Workshop::default()
+            },
             ..Preferences::default()
         };
         custom.save(&root).unwrap();
@@ -534,6 +616,7 @@ mod tests {
         assert_eq!(fs::read(v2).unwrap(), previous);
         install(&ctx, loaded);
         assert!(!ctx.global_style().visuals.dark_mode);
+        assert_eq!(ctx.global_style().animation_time, 0.);
         Preferences {
             height: 900,
             ..custom

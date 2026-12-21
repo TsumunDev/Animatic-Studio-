@@ -228,7 +228,7 @@ impl Server {
                     .filter(|s| supported.contains(s))
                     .unwrap_or(supported[0]);
                 self.ready = true;
-                json!({"protocolVersion":version,"capabilities":{"tools":{}},"serverInfo":{"name":"geonexis","version":"2.0.0-beta"}})
+                json!({"protocolVersion":version,"capabilities":{"tools":{}},"serverInfo":{"name":"geonexis","version":crate::STUDIO_VERSION}})
             }
             "ping" => json!({}),
             _ if !self.ready => return Some(error(id, -32002, "Initialize first")),

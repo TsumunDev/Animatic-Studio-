@@ -4,7 +4,7 @@
 
 ## Current studio order
 
-**Release phase · Beta.** Beta 2.0 is the current baseline. 2.1, 2.2, 2.3, 2.4 and later milestones remain in beta until the director opens [release qualification](SPRINTS/2.0/2.0.0.md). The path to 3.0 describes product capabilities, with release timing decided separately.
+**Release phase · Beta.** Beta 2.0 is the rehearsal baseline. [2.1.2-beta · Fidélité](HANDOFF/2.1.2-beta.md) and [2.2.0-beta · Animatique](HANDOFF/2.2.0-beta.md) are in joint local review. 2.1, 2.2, 2.3, 2.4 and later milestones remain in beta until the director opens [release qualification](SPRINTS/2.0/2.0.0.md). The path to 3.0 describes product capabilities, with release timing decided separately.
 
 **Director decision • 20 December 2026.** Geonexis connects the director's creative tools around a Minecraft animatic. Codex is the conversational workspace. The native studio owns the visible project, staging, camera and timing decisions. Blockbench remains the model and rig editor. Blender remains the production and final rendering application. Keep detailed editing and finishing external. No fixed 30 fps target. Measure responsiveness at a stated quality.
 
@@ -142,7 +142,7 @@ Follow one short episode through the entire numbered beta plan. Use a valid bran
 
 | Workflow boundary | What the existing design or evidence covers | Gap to close in the sprint |
 |---|---|---|
-| Workspace → project → source | Map and project resume, scoped resources and a planned direct stage entry | Confirm one recoverable project and linked sources after interrupted creation, relinking and reopening. [Accueil](SPRINTS/2.0/HOME-AND-STAGE.md) · [Atelier](SPRINTS/2.0/WORKSPACE-AND-RESOURCES.md) |
+| Workspace → project → source | Map and project resume, scoped resources and direct stage entry | Confirm one recoverable project and linked sources after interrupted creation, relinking and reopening. [Accueil](SPRINTS/2.0/HOME-AND-STAGE.md) · [Atelier](SPRINTS/2.0/WORKSPACE-AND-RESOURCES.md) |
 | Script → map → set | Explicit script handoff, optional timed writing preview, annotated episode routes and crop-based sets | Before an agent starts, identify missing cast, clips, dialogue, scene coverage and required variants. Keep the affected portion actionable while independent scenes proceed. [Orchestre](SPRINTS/2.0/EPISODE-ORCHESTRATION.md) · [Décor](SPRINTS/2.0/WORLD-AND-SCENE-COVERAGE.md) · [Welt](SPRINTS/2.0/WELT-IN-CARTE.md) |
 | Blockbench → native stage → animatic → Blender | Actual rig, clip, prop and contact imports have selected rehearsal evidence. Blender receives sampled motion on a new transfer. | Verify authored motion across the cut, then qualify a dedicated Blender production rig without changing approved contact timing. Review series-specific physics as a deliberate refinement. [Jeu](SPRINTS/2.0/ACTING-AND-MOTION.md) · [Passerelles](SPRINTS/2.0/TOOL-BRIDGES.md#blender-production-rigs-and-series-physics) |
 | Java assets and pilot look → approved image | The ordinary Minecraft view and cinematic Coquelicot V11 are distinct references. Beta evidence lists visible residual differences. | Compare in-game appearance to the native stage and animatic, then the cinematic finish to Blender. Use shared framing, source assets and poses for still and moving comparisons in both aspects. [Fidélité](SPRINTS/2.0/JAVA-FIDELITY-AND-COQUELICOT.md) |

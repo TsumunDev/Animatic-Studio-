@@ -44,6 +44,7 @@ fn entries<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<&'de RawValue>,
 
 pub(in crate::stage::performance) struct Catalog {
     name: String,
+    path: Option<std::path::PathBuf>,
     bytes: Vec<u8>,
     rows: Vec<(Header, Range<usize>)>,
     base_size: usize,
@@ -53,9 +54,28 @@ pub(in crate::stage::performance) struct Catalog {
 }
 
 impl Catalog {
+    pub(in crate::stage::performance) fn digest(&self) -> [u8; 32] {
+        use sha2::{Digest, Sha256};
+        Sha256::digest(&self.bytes).into()
+    }
+    pub(in crate::stage::performance) fn names(&self) -> Vec<String> {
+        self.rows.iter().map(|(h, _)| h.name.clone()).collect()
+    }
+
     pub(in crate::stage::performance) fn open(path: &Path) -> Result<Self, String> {
         let (name, bytes) = source::read(path)?;
-        Self::from_bytes(name, bytes)
+        let mut catalog = Self::from_bytes(name, bytes)?;
+        catalog.path = Some(path.to_owned());
+        Ok(catalog)
+    }
+
+    pub(in crate::stage::performance) fn verify(&self) -> Result<(), String> {
+        if let Some(path) = &self.path
+            && source::read(path)?.1 != self.bytes
+        {
+            return Err("Le fichier a changé depuis l’aperçu. Rouvre la source.".into());
+        }
+        Ok(())
     }
 
     pub(super) fn from_bytes(name: &str, bytes: Vec<u8>) -> Result<Self, String> {
@@ -90,6 +110,7 @@ impl Catalog {
         }
         Ok(Self {
             name: name.into(),
+            path: None,
             bytes,
             rows,
             base_size,

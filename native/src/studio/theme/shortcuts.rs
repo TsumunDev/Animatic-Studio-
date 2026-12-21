@@ -140,12 +140,27 @@ impl Bindings {
     }
 
     pub(super) fn show(&mut self, ui: &mut egui::Ui) {
+        let id = ui.scope_id().with("filter-actions");
+        let mut query = ui
+            .ctx()
+            .data(|d| d.get_temp::<String>(id))
+            .unwrap_or_default();
+        ui.add(
+            egui::TextEdit::singleline(&mut query)
+                .hint_text("Rechercher une action")
+                .char_limit(64),
+        );
+        let filter = query.trim().to_lowercase();
+        ui.ctx().data_mut(|d| d.insert_temp(id, query));
         ui.weak("Les touches de déplacement restent réservées. Une touche par action.");
         egui::Grid::new("keys")
             .striped(true)
             .spacing([25., 5.])
             .show(ui, |ui| {
                 for (i, (_, name)) in ACTIONS.iter().enumerate() {
+                    if !name.to_lowercase().contains(&filter) {
+                        continue;
+                    }
                     ui.label(*name);
                     egui::ComboBox::from_id_salt(i)
                         .width(108.)

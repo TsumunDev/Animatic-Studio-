@@ -1,7 +1,9 @@
 //! Run the full editor on a real GPU, without touching the desktop or a source project.
 use super::*;
+mod delivery;
 mod river_groups;
 mod river_review;
+mod workshop;
 use eframe::egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rect, vec2};
 use gpu::test_support::{capture_frame, renderer};
 use std::{env, fs};

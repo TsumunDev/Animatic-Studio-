@@ -49,11 +49,9 @@ impl Studio {
         });
         egui::CentralPanel::default().show(ui, |ui| action = self.home.show(ui).or(action.take()));
         match action {
-            Some(Action::Open(root)) => {
-                self.at_home = false;
-                self.args.stage = crate::stage::resume(&root);
-                self.args.project = Some(root);
-            }
+            Some(Action::Open(root)) => self.open_tab_project(root, false),
+            Some(Action::Shot(root)) => self.open_tab_project(root, true),
+            Some(Action::Session) => self.restore_tabs(&ctx),
             Some(Action::Create) => {
                 if let Some(world) = FileDialog::new()
                     .set_title("1 / 3   Monde Java fermé")

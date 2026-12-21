@@ -269,10 +269,11 @@ fn stage_texture_priority_matches_take() {
         project.binding.packs.push(root);
     }
     for color in [11, 22] {
-        let atlas = Atlas::with_models(
+        let atlas = Atlas::terrain(
             &project,
             &[],
             &[Some("minecraft:red_stained_glass_pane/0101".into())],
+            &[],
         )
         .unwrap();
         assert_eq!(atlas.images["block/red_stained_glass"].rank, 1);
@@ -1109,4 +1110,176 @@ fn valley_river_door_and_east_extension_retain_the_source() {
     let mut extended = frame.bounds();
     extended[2] += 1;
     assert_eq!(first, observe(&load(extended)));
+}
+
+#[test]
+#[ignore = "Requires a GPU"]
+fn delivery_rechecks_moving_crop_and_hidden_texels() {
+    use crate::stage::{View, gpu, textures::Tile};
+    let region = RegionPair::new();
+    let cancel = AtomicBool::new(false);
+    let mut source = read(
+        &region.0,
+        [-1, 0, 0, 0],
+        Some([-1, 0, 0, 0]),
+        Some([15, 16]),
+        [0; 3],
+        &MaterialColors::default(),
+        &cancel,
+    )
+    .unwrap();
+    let edits = [([0, 15, 0], 5)];
+    let state = gpu::test_support::renderer();
+    let ctx = eframe::egui::Context::default();
+    for repaired in [false, true] {
+        let atlas = Arc::get_mut(&mut source.atlas).unwrap();
+        let name = if repaired {
+            "block/oak_planks"
+        } else {
+            "block/stone"
+        };
+        atlas.images.insert(
+            name.into(),
+            Tile {
+                rank: 0,
+                rect: [u16::from(repaired), 0, 1, 1],
+                rgba: vec![255; 4],
+            },
+        );
+        let mesh = source.mesh(&edits, &cancel).unwrap();
+        let mut scene = gpu::Scene::upload(state.clone(), &mesh, [0; 3]).unwrap();
+        let mut check = |x, aspect| {
+            let view = View {
+                eye: [x, 20., 0.5],
+                ortho: true,
+                pitch: 90.,
+                scale: 1.,
+                aspect,
+                ..Default::default()
+            };
+            let mut c = scene.checked(&ctx, view).unwrap();
+            loop {
+                match c.poll(&ctx, &scene) {
+                    Ok(None) => std::thread::sleep(std::time::Duration::from_millis(2)),
+                    Ok(Some(pixels)) => break Ok(pixels),
+                    Err(e) => break Err(e),
+                }
+            }
+        };
+        assert!(check(-0.5, 0.5625).is_ok());
+        let visible = check(-0.5, 16. / 9.);
+        let first = (0..=10).find(|i| check(-0.5 + f64::from(*i) * 0.05, 0.5625).is_err());
+        if repaired {
+            assert!(visible.is_ok());
+            assert_eq!(first, None)
+        } else {
+            assert!(visible.unwrap_err().contains("oak_planks"));
+            assert_eq!(first, Some(5))
+        }
+    }
+}
+
+#[test]
+#[ignore = "Requires a Java 26.3 client project, current Python reader and GPU"]
+fn client_models_replace_bamboo_and_calcite_proxies() {
+    let dir = std::env::var_os("GX_CAST_DEMO").unwrap();
+    let tools = crate::Tools::discover(
+        None,
+        None,
+        None,
+        std::env::var_os("GX_PIPELINE").map(Into::into),
+    )
+    .unwrap();
+    let p = Project::open(Path::new(&dir), tools).unwrap();
+    let region = RegionPair::new();
+    let cancel = AtomicBool::new(false);
+    let mut source = read(
+        &region.0,
+        [-1, 0, 0, 0],
+        Some([-3, 0, 3, 4]),
+        Some([13, 19]),
+        [0; 3],
+        &Default::default(),
+        &cancel,
+    )
+    .unwrap();
+    let state = |p: &mut Palette, name, props: &[(&str, &str)]| {
+        p.state(
+            name,
+            Some("minecraft:jungle"),
+            &props
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect::<Vec<_>>(),
+        )
+        .unwrap()
+    };
+    let bamboo = state(
+        &mut source.palette,
+        "minecraft:bamboo",
+        &[("age", "1"), ("leaves", "large"), ("stage", "0")],
+    );
+    let stone = state(&mut source.palette, "minecraft:calcite", &[]);
+    let log = state(
+        &mut source.palette,
+        "minecraft:jungle_log",
+        &[("axis", "y")],
+    );
+    let leaf = state(
+        &mut source.palette,
+        "minecraft:jungle_leaves",
+        &[
+            ("distance", "1"),
+            ("persistent", "false"),
+            ("waterlogged", "false"),
+        ],
+    );
+    source.volume.put([-1, 16, 2], bamboo);
+    source.volume.put([-1, 17, 2], bamboo);
+    source.volume.put([0, 16, 2], stone);
+    source.volume.put([2, 16, 2], log);
+    source.volume.put([2, 17, 2], leaf);
+    source.load(&p);
+    for id in [bamboo, stone, log, leaf] {
+        let key = source.palette.java[id as usize];
+        assert!(
+            source.atlas.java.contains_key(&key),
+            "{}",
+            source.palette.names[id as usize]
+        );
+    }
+    let inspect = source.inspect([-1, 16, 2], &[]);
+    assert!(
+        inspect.contains("bamboo_stalk.png") && inspect.contains("bamboo_large_leaves.png"),
+        "{inspect}"
+    );
+    assert!(
+        source
+            .inspect([0, 16, 2], &[])
+            .contains("block/calcite.png")
+    );
+    assert!(
+        source
+            .inspect([2, 16, 2], &[])
+            .contains("jungle_log_top.png")
+    );
+    let mesh = source.mesh(&[], &cancel).unwrap();
+    let mut scene = crate::stage::gpu::Scene::upload(
+        crate::stage::gpu::test_support::renderer(),
+        &mesh,
+        [0; 3],
+    )
+    .unwrap();
+    let view = crate::stage::View {
+        eye: [0., 19.5, -4.],
+        yaw: 0.,
+        pitch: 18.,
+        fov: 51.,
+        aspect: 16. / 9.,
+        ..Default::default()
+    };
+    let (size, pixels) =
+        crate::stage::gpu::test_support::capture_frame(&mut scene, &Default::default(), view);
+    let png = crate::stage::gpu::Capture::encode(size, pixels).unwrap();
+    fs::write(Path::new(&dir).join("java-models.png"), png).unwrap();
 }

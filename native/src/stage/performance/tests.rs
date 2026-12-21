@@ -99,6 +99,7 @@ fn attachments_follow_joint_and_invalid_references_fail_closed() {
 #[test]
 fn aim_and_placement_share_the_camera_projection() {
     let mut mesh = Mesh {
+        quality: Default::default(),
         atlas: Default::default(),
         vertices: vec![],
         indices: vec![],

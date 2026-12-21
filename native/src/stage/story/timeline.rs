@@ -1,8 +1,22 @@
 use super::*;
-pub(super) const LANE: f32 = 24.;
+
 impl Live {
     pub(in crate::stage) fn timeline(&mut self, ui: &mut Ui) {
         if self.board.doc.cut.duration() == 0 {
+            egui::Panel::bottom("empty-stage-time").show(ui, |ui| {
+                ui.add_space(5.);
+                ui.horizontal_wrapped(|ui| {
+                    ui.strong(theme::label(ui.ctx(), "Chronologie", "Timeline"));
+                    ui.separator();
+                    ui.monospace("00:00:00");
+                    ui.weak(theme::label(
+                        ui.ctx(),
+                        "Les pistes apparaîtront ici avec le premier personnage ou plan.",
+                        "Add a character or shot to see its tracks here.",
+                    ));
+                });
+                ui.add_space(5.);
+            });
             return;
         }
         let panel = self
@@ -32,12 +46,13 @@ impl Board {
         rect
     }
     fn timeline_content(&mut self, ui: &mut Ui, root: &Path) {
+        let lane = f32::from(theme::workshop(ui.ctx()).track);
         let total = self.doc.cut.duration();
         let lanes = self.doc.cut.cast.items.iter().filter(|s| s.actor()).count();
         ui.horizontal_wrapped(|ui| {
             self.transport_controls(ui, root, total);
         });
-        let height = 68. + (lanes + if self.tracks { TRACKS.len() } else { 0 }) as f32 * LANE;
+        let height = 68. + (lanes + if self.tracks { TRACKS.len() } else { 0 }) as f32 * lane;
         egui::ScrollArea::vertical()
             .id_salt("timeline-lanes")
             .min_scrolled_height(0.)
@@ -58,13 +73,20 @@ impl Board {
                             ui.add_sized(
                                 vec2(86., 22.),
                                 egui::Label::new(
-                                    RichText::new("TEMPS").monospace().color(theme::accent(ui)),
+                                    RichText::new(crate::studio::theme::label(
+                                        ui.ctx(),
+                                        "TEMPS",
+                                        "TIME",
+                                    ))
+                                    .monospace()
+                                    .color(theme::accent(ui)),
                                 ),
                             );
                             ui.add_sized(
                                 vec2(86., 46.),
                                 egui::Label::new(match self.doc.cut.shots.len() {
-                                    1 => "1 plan".into(),
+                                    1 => crate::studio::theme::label(ui.ctx(), "1 plan", "1 shot")
+                                        .into(),
                                     n => format!("{n} plans"),
                                 }),
                             );
@@ -80,7 +102,7 @@ impl Board {
                             {
                                 let button = ui
                                     .add_sized(
-                                        vec2(86., LANE),
+                                        vec2(86., lane),
                                         Button::new(
                                             RichText::new(&s.name).color(theme::accent(ui)),
                                         )
@@ -100,7 +122,7 @@ impl Board {
                                 for (i, label) in TRACKS.iter().enumerate() {
                                     if ui
                                         .add_sized(
-                                            vec2(86., LANE),
+                                            vec2(86., lane),
                                             Button::selectable(!self.muted[i], *label),
                                         )
                                         .on_hover_text("Activer ou couper cette piste témoin")
@@ -150,9 +172,9 @@ impl Board {
                 Button::new(if running {
                     "Pause"
                 } else if !self.doc.pos.repeat && head == total - 1 {
-                    "Rejouer"
+                    crate::studio::theme::label(ui.ctx(), "Rejouer", "Replay")
                 } else {
-                    "Lecture"
+                    crate::studio::theme::label(ui.ctx(), "Lecture", "Play")
                 })
                 .fill(ui.visuals().selection.bg_fill),
             )
@@ -219,7 +241,10 @@ impl Board {
                 Ok(())
             });
         }
-        ui.toggle_value(&mut self.tracks, "Pistes");
+        ui.toggle_value(
+            &mut self.tracks,
+            crate::studio::theme::label(ui.ctx(), "Pistes", "Tracks"),
+        );
         self.mix_panel(ui, root);
         self.key_panel(ui, total);
         if ui
@@ -247,7 +272,15 @@ impl Board {
             self.touch();
         }
     }
-    fn track_strip(&mut self, ui: &mut Ui, root: &Path, total: u32, w: f32, height: f32) {
+    pub(super) fn track_strip(
+        &mut self,
+        ui: &mut Ui,
+        root: &Path,
+        total: u32,
+        w: f32,
+        height: f32,
+    ) {
+        let lane = f32::from(theme::workshop(ui.ctx()).track);
         let (r, response) = ui.allocate_exact_size(vec2(w, height), egui::Sense::click_and_drag());
         let p = ui.painter_at(r);
         let lanes = self.doc.cut.cast.items.iter().filter(|s| s.actor()).count();
@@ -280,14 +313,14 @@ impl Board {
                 return;
             }
         }
-        let editing = self.key_drag(ui, &response, y, &time);
+        let editing = self.roll_drag(ui, &response, &x) || self.key_drag(ui, &response, y, &time);
         if !editing
             && let Some(pt) = response.interact_pointer_pos()
             && (response.clicked() || response.dragged_by(egui::PointerButton::Primary))
         {
             let mut at = time(pt);
-            if response.clicked() && pt.y >= y + 68. && pt.y < y + 68. + lanes as f32 * LANE {
-                let idx = ((pt.y - y - 68.) / LANE) as usize;
+            if response.clicked() && pt.y >= y + 68. && pt.y < y + 68. + lanes as f32 * lane {
+                let idx = ((pt.y - y - 68.) / lane) as usize;
                 if let Some(s) = self
                     .doc
                     .cut
@@ -417,7 +450,7 @@ impl Board {
             if self.tracks {
                 for c in &s.cues {
                     let cx = x(c.absolute(start));
-                    let cy = y + 68. + lanes as f32 * LANE + c.track as f32 * LANE;
+                    let cy = y + 68. + lanes as f32 * lane + c.track as f32 * lane;
                     let col = if !self.audible(c.track as usize) {
                         C::GRAY
                     } else if c.locked {
@@ -452,7 +485,7 @@ impl Board {
                             );
                         }
                     }
-                    p.vline(cx, cy..=cy + LANE - 1., Stroke::new(2., col));
+                    p.vline(cx, cy..=cy + lane - 1., Stroke::new(2., col));
                     p.text(
                         pos2(cx + 4., cy + 9.),
                         Align2::LEFT_CENTER,
@@ -475,8 +508,8 @@ impl Board {
             .take(lanes)
             .enumerate()
         {
-            let cy = y + 68. + (row as f32 + 0.5) * LANE;
-            if cy + LANE * 0.5 < p.clip_rect().top() || cy - LANE * 0.5 > p.clip_rect().bottom() {
+            let cy = y + 68. + (row as f32 + 0.5) * lane;
+            if cy + lane * 0.5 < p.clip_rect().top() || cy - lane * 0.5 > p.clip_rect().bottom() {
                 continue;
             }
             p.rect_filled(
@@ -523,7 +556,7 @@ impl Board {
                         }
                     }
                     if let Some(pt) = response.hover_pos()
-                        && (pt.y - cy).abs() < LANE * 0.5
+                        && (pt.y - cy).abs() < lane * 0.5
                         && (cx..stop).contains(&pt.x)
                     {
                         let state = if time(pt) >= finish {
@@ -578,6 +611,19 @@ impl Board {
             0.,
             GOLD,
         );
+        if let Some(pointer) = ui.input(|i| i.pointer.hover_pos())
+            && response.contains_pointer()
+            && self.resource_drop(
+                ui,
+                root,
+                &response,
+                time(pointer),
+                ((pointer.y - y - 68.) / lane).floor() as i32,
+                lanes,
+            )
+        {
+            return;
+        }
         if let Some(pt) = response.hover_pos() {
             let text = clip_hint.unwrap_or_else(|| {
                 if (y + 22. ..y + 68.).contains(&pt.y)
@@ -597,7 +643,7 @@ impl Board {
                         String::new()
                     };
                     format!(
-                        "P{:02} · {}\n{} · {} images{movement}\nClic droit · actions du plan",
+                        "P{:02} · {}\n{} · {} images{movement}\nGlisser le bord · régler la coupe\nClic droit · actions du plan",
                         shot.id,
                         shot.action,
                         tc(time(pt)),

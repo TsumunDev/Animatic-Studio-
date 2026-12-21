@@ -1,6 +1,6 @@
 use crate::map::{MaterialColors, stage_swatch};
 use geonexis::mesh::Block;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum Shape {
@@ -19,6 +19,7 @@ pub(super) struct Material {
     pub side: [u8; 3],
 }
 
+pub(in crate::stage) type JavaState = (u16, String, BTreeMap<String, String>);
 type StateKey = (String, Option<String>, Vec<(String, String)>);
 pub(super) struct Palette {
     pub names: Vec<String>,
@@ -26,6 +27,9 @@ pub(super) struct Palette {
     ids: HashMap<StateKey, u16>,
     pub descriptions: Vec<String>,
     pub axes: Vec<usize>,
+    pub java: Vec<u16>,
+    biome: Vec<Option<String>>,
+    java_ids: HashMap<(String, Vec<(String, String)>), u16>,
     pub model_keys: Vec<Option<String>>,
     pub water: Vec<Option<u8>>,
     pub upper: Vec<bool>,
@@ -44,6 +48,9 @@ impl Palette {
             descriptions: vec![String::new()],
             axes: vec![1],
             model_keys: vec![None],
+            java: vec![0],
+            biome: vec![None],
+            java_ids: HashMap::new(),
             water: vec![None],
             upper: vec![false],
             geometry: vec![0],
@@ -144,6 +151,12 @@ impl Palette {
             matches!(id, "minecraft:tall_grass" | "minecraft:large_fern")
                 && properties.iter().any(|(k, v)| k == "half" && v == "upper"),
         );
+        let variation = *self
+            .java_ids
+            .entry((id.to_owned(), properties.to_vec()))
+            .or_insert(index);
+        self.java.push(variation);
+        self.biome.push(biome.map(str::to_owned));
         self.model_keys.push(model);
         let mut info = properties
             .iter()
@@ -157,6 +170,67 @@ impl Palette {
         self.names.push(id.into());
         self.materials.push(mat);
         Ok(index)
+    }
+
+    pub fn stage_states(&self) -> Vec<JavaState> {
+        // Spend available payload on geometries the cube renderer cannot express.
+        let mut states = self
+            .java_ids
+            .iter()
+            .filter(|((name, _), i)| {
+                let i = usize::from(**i);
+                self.water[i].is_none()
+                    && self.model_keys[i].is_none()
+                    && name.len() <= 180
+                    && (self.materials[i].shape != Shape::Liquid)
+            })
+            .map(|((name, props), id)| {
+                let rank = match name.as_str() {
+                    "minecraft:bamboo"
+                    | "minecraft:bamboo_sapling"
+                    | "minecraft:calcite"
+                    | "minecraft:cocoa"
+                    | "minecraft:sugar_cane"
+                    | "minecraft:grass_block" => 0,
+                    n if n.ends_with("_leaves") || n.ends_with("_log") || n.ends_with("_wood") => 1,
+                    n if !super::visibility::simple_block(n) => 2,
+                    _ => 3,
+                };
+                (rank, *id, name, props)
+            })
+            .collect::<Vec<_>>();
+        states.sort_unstable_by(|a, b| (a.0, a.2, a.3).cmp(&(b.0, b.2, b.3)));
+        let mut bytes = 0;
+        states
+            .into_iter()
+            .filter_map(|(_, id, name, props)| {
+                let value = (
+                    id,
+                    name.clone(),
+                    props.iter().cloned().collect::<BTreeMap<_, _>>(),
+                );
+                bytes += serde_json::to_string(&value).ok()?.len() + 1;
+                (bytes < 12500).then_some(value)
+            })
+            .take(192)
+            .collect()
+    }
+    pub fn tint(&self, id: u16) -> [u8; 3] {
+        let i = usize::from(id);
+        let name = &self.names[i];
+        match name.as_str() {
+            "minecraft:spruce_leaves" => [97, 153, 97],
+            "minecraft:birch_leaves" => [128, 167, 85],
+            _ => stage_swatch(
+                if self.get(id).shape == Shape::Leaves {
+                    "leaves"
+                } else {
+                    "grass"
+                },
+                Some(name),
+                self.biome[i].as_deref(),
+            ),
+        }
     }
 
     pub fn tile(&self, i: usize, axis: usize, front: bool) -> String {

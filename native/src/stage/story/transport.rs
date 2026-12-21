@@ -221,6 +221,16 @@ impl Board {
             } else {
                 1
             };
+            if let Some(i) = self.cut
+                && ctx.input(|k| k.modifiers.alt)
+            {
+                for (key, sign) in [(Key::ArrowLeft, -1), (Key::ArrowRight, 1)] {
+                    if ctx.input(|k| k.key_pressed(key)) {
+                        self.roll(i, sign * step as i32);
+                        return;
+                    }
+                }
+            }
             if ctx.input(|i| i.key_pressed(Key::ArrowLeft)) {
                 self.seek(head.saturating_sub(step))
             }

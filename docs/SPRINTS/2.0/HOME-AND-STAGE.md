@@ -2,9 +2,15 @@
 
 **Builds on** 2.0.0-beta. **Demonstrable result** Create and resume a native stage from a new world.
 
-**Status · Product design in progress.** [Sprint index](../README.md) · [Roadmap](../../feuille-de-route-java.md#before-stable-20) · [Existing library and interaction contract](../SPRINT-STUDIO.md#a-project-library-and-daily-interaction)
+**Status · Local candidate under verification.** [Observed results and remaining checks](../../HANDOFF/2.1.0-beta.md) · [Sprint index](../README.md) · [Roadmap](../../feuille-de-route-java.md#before-stable-20) · [Existing library and interaction contract](../SPRINT-STUDIO.md#a-project-library-and-daily-interaction)
 
 Open an unfamiliar Java world, choose a location and start directing in the native 3D stage. On the next visit, the home screen makes it clear how to resume the project or explore its source world. This sheet is the written record of the current brainstorm.
+
+## Implementation on 21 December 2026
+
+The map toolbar and director use the same normalized frame as the project draft and native stage. Project registration claims a new child directory exclusively. Existing project creation still accepts an explicitly selected empty directory. The welcome page reads the existing catalogs and scout views. Profile-only workspace records hold open tabs and navigation history. The board and camera registry continue to own edits and playback state. Map previews use the available raster or terrain tile and fall back to the world icon. The location dock validates an explicit take with the existing source and file checks before opening Blender.
+
+Keep the existing sector preset. On the tested crop 8 × 8 exported faster in a single run, while 2 × 2 reached its first measured draw sooner and had steadier navigation. See the [paired observations](../../HANDOFF/2.1.0-beta.md#blender-comparison).
 
 ## Director decisions
 
@@ -38,7 +44,7 @@ Keep editable project data, browsing state and creative version recovery indepen
 
 ## From a new world to a stage
 
-The current map toolbar enables **Plateau 3D** only with an open project and a selected area. The existing native stage already loads the selected terrain directly from the Java source.
+The map toolbar accepts a standalone world or an existing project. The native stage loads selected terrain directly from the Java source.
 
 1. Open a Java world with the map's current navigation and selection behavior. If no area is selected, **Plateau 3D** gives a direct selection instruction.
 2. With a selection in a standalone world, **Plateau 3D** opens a single creation step. Prefill the editable project name from the world name. Show the selected area and dimension, and choose a destination outside the save. Reuse the current client and pack bindings when valid. Bring a missing requirement into this step only if it blocks creation or the stage.

@@ -47,13 +47,16 @@ impl Capture {
 
 impl Scene {
     pub(in crate::stage) fn capture(&mut self, ctx: &egui::Context, view: View) -> R<Capture> {
+        self.read_frame(ctx, view, false)
+    }
+    fn read_frame(&mut self, ctx: &egui::Context, view: View, identify: bool) -> R<Capture> {
         view.validate()?;
         let size = if view.aspect >= 1. {
             [640, (640. / view.aspect).round() as u32]
         } else {
             [(640. * view.aspect).round() as u32, 640]
         };
-        let (buffer, result) = stills::readback(&mut self.render, ctx, view, size);
+        let (buffer, result) = stills::readback(&mut self.render, ctx, view, size, identify);
         Ok(Capture {
             device: self.render.state.device.clone(),
             started: Instant::now(),
@@ -61,5 +64,74 @@ impl Scene {
             result,
             size,
         })
+    }
+}
+
+/// Read both passes before another frame can replace the dynamic buffers.
+pub(in crate::stage) struct Checked {
+    pub size: [u32; 2],
+    ids: Option<Capture>,
+    color: Capture,
+}
+impl Checked {
+    pub(in crate::stage) fn poll(
+        &mut self,
+        ctx: &egui::Context,
+        scene: &Scene,
+    ) -> R<Option<Vec<u8>>> {
+        if let Some(ids) = &self.ids {
+            let Some(data) = ids.poll(ctx)? else {
+                return Ok(None);
+            };
+            scene.check_visible(&data)?;
+            self.ids = None;
+        }
+        self.color.poll(ctx)
+    }
+}
+
+impl Scene {
+    pub(in crate::stage) fn checked(&mut self, ctx: &egui::Context, view: View) -> R<Checked> {
+        if self.actors.last().map_or(0, |v| v.0) != self.render.dynamic.vertices().len() {
+            return Err("Géométrie des acteurs incomplète".into());
+        }
+        let ids = self.read_frame(ctx, view, true)?;
+        let color = self.capture(ctx, view)?;
+        Ok(Checked {
+            size: color.size,
+            ids: Some(ids),
+            color,
+        })
+    }
+
+    fn check_visible(&self, data: &[u8]) -> R<()> {
+        let mut previous = 0;
+        for pixel in data.as_chunks::<4>().0 {
+            let id = usize::from(pixel[0])
+                | (usize::from(pixel[1]) << 8)
+                | (usize::from(pixel[2]) << 16);
+            if id == 0 || id == previous {
+                continue;
+            }
+            previous = id;
+            if id < 1 << 23 {
+                self.quality.check(id - 1)?;
+            } else {
+                let v = (id - (1 << 23)) * 3;
+                let i = self.actors.partition_point(|a| a.0 <= v);
+                let (_, name, proxy) = self.actors.get(i).ok_or("Acteur non identifié")?;
+                if *proxy
+                    || self
+                        .render
+                        .dynamic
+                        .vertices()
+                        .get(v)
+                        .is_none_or(|p| p.rect[2] == 0)
+                {
+                    return Err(format!("{name} · modèle simplifié ou texture absente"));
+                }
+            }
+        }
+        Ok(())
     }
 }

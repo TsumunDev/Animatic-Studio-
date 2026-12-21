@@ -443,7 +443,13 @@ impl eframe::App for Studio {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
+        self.workspace_ui(ui);
+    }
+}
+impl Studio {
+    pub(in crate::studio) fn workspace_ui(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
+        self.session_bar(ui);
         if !self.at_home && ctx.input(|i| i.viewport().close_requested()) {
             self.persist_scout();
         }

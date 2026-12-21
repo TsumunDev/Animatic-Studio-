@@ -132,6 +132,7 @@ impl Live {
             d.insert_temp(key, n.wrapping_add(1))
         });
         self.layout = v;
+        self.detached = false;
         self.guides = v.guides;
         self.markers = v.markers;
         self.monitor = v.show;

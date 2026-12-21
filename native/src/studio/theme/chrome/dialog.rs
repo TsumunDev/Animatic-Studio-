@@ -3,12 +3,22 @@ use super::*;
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Tab {
     Interface,
+    Workshop,
     Keys,
     Connectors,
 }
 
 fn interface(ui: &mut egui::Ui, prefs: &mut Preferences) {
-    ui.strong("Taille de l’interface");
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Interface");
+        ui.selectable_value(&mut prefs.workshop.english, false, "Français");
+        ui.selectable_value(&mut prefs.workshop.english, true, "English");
+    });
+    ui.strong(if prefs.workshop.english {
+        "Interface size"
+    } else {
+        "Taille de l’interface"
+    });
     ui.horizontal_wrapped(|ui| {
         // Changing the scale while dragging moves the track under the pointer.
         // Keep the draft in widget state until release, including a release outside.
@@ -53,6 +63,7 @@ fn interface(ui: &mut egui::Ui, prefs: &mut Preferences) {
     if ui.button("Rétablir l’apparence").clicked() {
         *prefs = Preferences {
             bindings: prefs.bindings,
+            workshop: prefs.workshop,
             ..Preferences::default()
         };
     }
@@ -105,14 +116,15 @@ pub(super) fn show(ctx: &egui::Context, chrome: &mut Chrome, sharing: Option<boo
     let Some(mut tab) = chrome.tab else {
         return false;
     };
+    let en = chrome.prefs.workshop.english;
     let mut toggle = false;
     let rect = ctx.content_rect();
     let result = egui::Modal::new(egui::Id::unique("gx-settings")).show(ctx, |ui| {
         ui.set_width((rect.width() - 45.).clamp(280., 475.));
         ui.horizontal(|ui| {
-            ui.heading("Paramètres");
+            ui.heading(if en { "Settings" } else { "Paramètres" });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("Fermer").clicked() {
+                if ui.button(if en { "Close" } else { "Fermer" }).clicked() {
                     ui.close_kind(egui::UiKind::Modal);
                 }
             });
@@ -120,8 +132,21 @@ pub(super) fn show(ctx: &egui::Context, chrome: &mut Chrome, sharing: Option<boo
         ui.separator();
         ui.horizontal_wrapped(|ui| {
             ui.selectable_value(&mut tab, Tab::Interface, "Interface");
-            ui.selectable_value(&mut tab, Tab::Keys, "Touches");
-            ui.selectable_value(&mut tab, Tab::Connectors, "Connecteurs");
+            ui.selectable_value(
+                &mut tab,
+                Tab::Workshop,
+                if en { "Workspace" } else { "Atelier" },
+            );
+            ui.selectable_value(
+                &mut tab,
+                Tab::Keys,
+                if en { "Shortcuts" } else { "Touches" },
+            );
+            ui.selectable_value(
+                &mut tab,
+                Tab::Connectors,
+                if en { "Connectors" } else { "Connecteurs" },
+            );
         });
         ui.separator();
         egui::ScrollArea::vertical()
@@ -131,6 +156,53 @@ pub(super) fn show(ctx: &egui::Context, chrome: &mut Chrome, sharing: Option<boo
                 ui.set_min_width(ui.available_width());
                 match tab {
                     Tab::Interface => interface(ui, &mut chrome.prefs),
+                    Tab::Workshop => {
+                        let w = &mut chrome.prefs.workshop;
+                        let tr = |fr, en_text| if en { en_text } else { fr };
+                        ui.strong(tr("Chronologie et gestes", "Timeline and gestures"));
+                        ui.add(
+                            egui::Slider::new(&mut w.track, 22..=52)
+                                .text(tr("Hauteur des pistes", "Track height")),
+                        );
+                        ui.checkbox(
+                            &mut w.still,
+                            tr(
+                                "Réduire les animations de l’interface",
+                                "Reduce interface motion",
+                            ),
+                        );
+                        ui.checkbox(
+                            &mut w.precision,
+                            tr("Confirmer après le dépôt", "Confirm after dropping"),
+                        );
+                        ui.checkbox(
+                            &mut w.snap,
+                            tr("Centrer sur le bloc", "Snap to block centre"),
+                        );
+                        ui.add(
+                            egui::Slider::new(&mut w.yaw, -180..=180)
+                                .suffix("°")
+                                .text(tr("Orientation au dépôt", "Drop orientation")),
+                        );
+                        ui.separator();
+                        ui.strong(tr("Vue libre", "Free view"));
+                        ui.checkbox(
+                            &mut w.details,
+                            tr("Détails techniques", "Technical details"),
+                        );
+                        ui.checkbox(&mut w.facing, tr("Orientation", "Facing"));
+                        ui.checkbox(&mut w.travel, tr("Déplacement", "Travel"));
+                        ui.checkbox(&mut w.path, tr("Trajectoire", "Path"));
+                        if ui
+                            .button(tr("Réinitialiser l’atelier", "Reset workspace controls"))
+                            .clicked()
+                        {
+                            *w = Workshop {
+                                english: en,
+                                ..Default::default()
+                            };
+                        }
+                    }
                     Tab::Keys => chrome.prefs.bindings.show(ui),
                     Tab::Connectors => toggle = connectors(ui, chrome, sharing),
                 }

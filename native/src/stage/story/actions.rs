@@ -110,6 +110,7 @@ impl Cut {
         {
             right.trim += offset;
         }
+        left.card.split_at(&mut right.card, offset);
         left.cues.retain(|c| c.absolute(start) < frame);
         right.cues.retain_mut(|cue| {
             if cue.absolute(start) < frame {

@@ -123,7 +123,7 @@ pub(super) fn read_bytes(path: &Path, max: u64) -> io::Result<Vec<u8>> {
     Ok(data)
 }
 
-pub(super) fn read_json<T: DeserializeOwned>(path: &Path, max: u64) -> io::Result<T> {
+pub(in crate::studio) fn read_json<T: DeserializeOwned>(path: &Path, max: u64) -> io::Result<T> {
     serde_json::from_slice(&read_bytes(path, max)?).map_err(|_| invalid())
 }
 
@@ -208,7 +208,7 @@ impl Catalog {
     }
 }
 
-pub(super) fn edit_profile<T: Serialize>(
+pub(in crate::studio) fn edit_profile<T: Serialize>(
     profile: &Path,
     name: &str,
     lock_name: &str,

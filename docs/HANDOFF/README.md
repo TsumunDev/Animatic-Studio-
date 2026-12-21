@@ -1,12 +1,16 @@
-# Geonexis · Resume here
+# Animatic Studio · Resume here
 
-**21 December 2026 · 2.0.0-beta Répétition générale · Local director review**
+## Current restart
 
-[Open the audit and test record](2.0.0-beta.md) · [Sprint and decisions](../SPRINTS/SPRINT-STUDIO.md) · [Roadmap](../feuille-de-route-java.md#current-studio-order) · [Development workflow](../SPRINTS/DEVELOPMENT.md)
+**[2.2.0-beta · Animatique](2.2.0-beta.md) and [2.1.2-beta · Fidélité](2.1.2-beta.md) are in joint local review.** The current roadmap and integration audits were published in [`41e421b`](https://github.com/TsumunDev/Animatic-Studio-/commit/41e421bf265e794e93bd3d94a41dbdebde15f36f). That publication was documentation-only. Use the [version plan](../SPRINTS/README.md#version-plan) as the sprint order. Recheck Git status, the installed package and the live entry points when resuming. Preserve pending local supporting docs and existing project work.
 
-The director approved the overall 2.0 direction and requested implementation, starting with workspace clarity, reliable export and a simple storyboard. Keep the shot, scene and locked cue clocks distinct. Preserve a minimal path from map to camera to Blender. Test the toolbar, grip, focus and transfer on a disposable copy. The next physical gate is a real project move across two display scales. Continue the independent engineering work in sprint order.
+[Rehearsal evidence](2.0.0-beta.md) · [Shared specification](../SPRINTS/SPRINT-STUDIO.md) · [Roadmap](../feuille-de-route-java.md#current-studio-order) · [Development workflow](../SPRINTS/DEVELOPMENT.md) · [Prompt for a new chat](../RESTART-STUDIO.md#resume-sprints-in-a-new-chat)
 
-The local baseline on main was 35007d1 plus the documentation reorganization. The current package uses the root launcher. Keep 1.5.1 available to active clients. Archival packages moved to `_archive/`. Do not assume a new desktop automatically replaces any running host. No publication authorization.
+Resume on the [Animatique recipe](../utilisation.md#edit-an-animatic) and check the remaining [Coquelicot qualification](2.1.2-beta.md#evidence-and-gaps). Keep the [Accueil](2.1.0-beta.md) and [Atelier](2.1.1-beta.md) packages for comparison. The director paused after Animatique for this review. [Plateau et Blender](../SPRINTS/2.0/STAGE-AND-BLENDER.md) follows it in the roadmap. Keep **Navigation 8 × 8** optional.
+
+The agent runs the complete sprint recipe and records the evidence. Keep later integration work in its assigned sprint and keep commit, push and release tied to explicit authorization for the current change.
+
+**Historical context.** The rehearsal build used the root launcher. Earlier beta work covered workspace clarity, storyboard timing and recoverable Blender transfer. The earlier package locations and checks below remain available as comparison and rollback references.
 
 ## Creative agreement
 
@@ -46,12 +50,14 @@ In an isolated 1.6.0 host the studio inventory was `scene_context`, `list_camera
 - From the ERE II workspace enter `Development/NewWorld/Geonexis`. Read applicable instructions and [the repository guide](../../README.md). Check `git status -sb` and `git log -1 --oneline` before assuming the baseline is unchanged. The documentation reorganization follows the published code commit. Preserve pending local edits.
 - Previous Windows entry point was `releases/1.5.1-plateau/bin/geonexis-native.exe`. Its SHA-256 starts with `41CECA85`. The engine starts with `0F58DBE7`. Both matched on the documentation pass. See [full hashes, invocation and opt-ins](1.5.1.md#source-cleanup-and-publication-checks).
 - Use `releases/1.5.1-plateau/Shortcuts/Gizmos 1.5.1 - Repetition.lnk` on the rehearsal project. Keep the original Vallée draft and all source assets intact. The launchers, client, saves, private demos and QA captures are local. A fresh clone needs its own resources.
-- Use `Animatic Studio.exe` for the renamed build in `releases/2.0.0-beta-animatic-studio`. The original rehearsal package is in `releases/2.0.0-beta-repetition`, and the river exercise lives in `examples/Studio-2.0.0-beta`.
+- The previous renamed build remains in `releases/2.0.0-beta-animatic-studio`. The original rehearsal package is in `releases/2.0.0-beta-repetition`, and the river exercise lives in `examples/Studio-2.0.0-beta`.
 - Robustesse remains in `releases/1.9.4-robustesse`. Its example is in `examples/Studio-1.9.4`. Keep the separate 1.8.5 launcher and example for the director. Use separate copies for rollback. Older readers reject new editorial records. Preserve 1.8.1 Poursuite and the original `examples/Studio-1.8.0`. Keep `releases/1.7.0-mouvement` and its own example for the director’s ongoing test. Keep `releases/1.6.0-contrechamp` for the parallel director test. Keep `releases/1.5.3-reperes` as rollback. Keep `releases/1.5.2-atelier` and the director’s edited 1.5.2 example separate. The static two-shot rehearsal lives in `examples/Studio-1.6.0`. Preserve the 1.5.3 demo.
 - Atelier rollback is `releases/1.5.1-plateau`. Preserve the Java baseline and the archived 1.4 builds. Check running host paths before assuming the newest package is the one in use. Do not terminate an existing session for a brainstorm.
 - The publication run passed 92 engine/CLI and 173 desktop tests by default, plus 65 Python tests. The default runs skipped 31 desktop and 21 Python tests. Selected GPU, connector and Blender paths ran separately. These results belong to the [published build](1.5.1.md), with human checks still open.
 
 ## Find the right record
+
+For Codex, read the [local live and saved-project audit](../SPRINTS/2.0/BACKGROUND-WORK.md#what-exists-today) and [integration evidence matrix](../SPRINTS/2.0/TOOL-BRIDGES.md#integration-audit). They identify the installed rehearsal package, the available tools in the audited host and the remaining work for closed-window production.
 
 | Need | Read |
 |---|---|

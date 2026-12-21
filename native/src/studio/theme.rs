@@ -2,7 +2,7 @@
 mod chrome;
 mod font;
 mod shortcuts;
-pub(crate) use chrome::{settings_open, stage_top, tool_status, top};
+pub(crate) use chrome::{details, label, settings_open, stage_top, tool_status, top, workshop};
 use eframe::egui::{self, Color32 as C, Stroke, vec2};
 pub(crate) use shortcuts::{key, key_label};
 pub(crate) fn init(ctx: &egui::Context) {
@@ -119,7 +119,7 @@ fn install(ctx: &egui::Context, preferences: chrome::Preferences) {
         s.spacing.interact_size = vec2(38., 20. + extra * 2.);
         s.spacing.window_margin = 7.into();
         s.spacing.indent = 13.;
-        s.animation_time = 0.07;
+        s.animation_time = if preferences.workshop.still { 0. } else { 0.07 };
     });
 }
 fn accent_text(color: C, light: bool) -> C {

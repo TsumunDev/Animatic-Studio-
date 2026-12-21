@@ -7,7 +7,7 @@ mod sunlight;
 #[cfg(test)]
 pub(super) mod test_support;
 
-pub(super) use capture::Capture;
+pub(super) use capture::{Capture, Checked};
 
 pub(super) const DEFAULT_CAST_SHADOW: u8 = 100;
 
@@ -64,6 +64,7 @@ struct Target {
 
 #[derive(Clone, Copy, PartialEq)]
 struct DrawKey {
+    tick: u32,
     dynamic: Option<(ContentKey, [u8; 32])>,
     light: Light,
     cast_shadow: u8,
@@ -146,11 +147,14 @@ impl Target {
 
 pub(super) struct Scene {
     render: TerrainRender,
+    quality: super::terrain::quality::Faces,
+    pub(super) actors: Vec<(usize, String, bool)>,
     targets: [Option<Target>; 6],
     stills: Stills,
 }
 
 struct TerrainRender {
+    tick: u32,
     light: Light,
     cast_shadow: u8,
     state: RenderState,
@@ -279,6 +283,7 @@ impl TerrainRender {
             state: s,
             vertices,
             indices,
+            tick: 0,
             light: Light::Day,
             cast_shadow: DEFAULT_CAST_SHADOW,
             dynamic: Dynamic::default(),
@@ -296,6 +301,7 @@ impl TerrainRender {
     fn draw_key(&self) -> DrawKey {
         let dynamic = self.dynamic.key().map(|key| (key, self.sheet.signature));
         DrawKey {
+            tick: self.tick,
             dynamic,
             light: self.light,
             cast_shadow: if self.light.uses_sun() && dynamic.is_some() {
@@ -306,7 +312,7 @@ impl TerrainRender {
         }
     }
 
-    fn draw(&mut self, encoder: &mut w::CommandEncoder, t: &Surface, camera: View) {
+    fn draw(&mut self, encoder: &mut w::CommandEncoder, t: &Surface, camera: View, identify: bool) {
         let s = &self.state;
         self.dynamic.upload(s);
         let [r, u, f] = basis(camera);
@@ -337,7 +343,11 @@ impl TerrainRender {
             f[0],
             f[1],
             f[2],
-            self.light as u8 as f32,
+            if identify {
+                -1.
+            } else {
+                self.light as u8 as f32
+            },
         ];
         s.queue
             .write_buffer(&t.uniform, 0, bytemuck::cast_slice(&transform));
@@ -381,6 +391,24 @@ impl TerrainRender {
 }
 
 impl Scene {
+    pub(super) fn animate_tiles(&mut self, frame: u32) {
+        let render = &mut self.render;
+        if render.atlas.cycles.is_empty() {
+            return;
+        }
+        let tick = frame.saturating_mul(20) / super::story::FPS;
+        if tick == render.tick {
+            return;
+        }
+        for (name, cycle) in &render.atlas.cycles {
+            render.sheet.write(
+                &render.state,
+                render.atlas.images[name].rect,
+                &cycle.sample(tick),
+            );
+        }
+        render.tick = tick;
+    }
     pub fn set_light(&mut self, light: Light) {
         self.render.light = light;
     }
@@ -391,6 +419,8 @@ impl Scene {
     pub fn upload(s: RenderState, mesh: &Mesh, origin: [i32; 3]) -> R<Self> {
         Ok(Self {
             render: TerrainRender::upload(s, mesh, origin)?,
+            quality: mesh.quality.clone(),
+            actors: vec![],
             targets: std::array::from_fn(|_| None),
             stills: Stills::new(mesh, origin),
         })
@@ -443,7 +473,7 @@ impl Scene {
         let key = (camera, self.render.draw_key());
         if t.last != Some(key) {
             let mut encoder = s.device.create_command_encoder(&Default::default());
-            self.render.draw(&mut encoder, &t.surface, camera);
+            self.render.draw(&mut encoder, &t.surface, camera, false);
             self.render.state.queue.submit([encoder.finish()]);
             t.last = Some(key);
         }

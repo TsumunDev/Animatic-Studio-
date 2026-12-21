@@ -15,6 +15,19 @@ impl Source {
     pub(in crate::stage) fn issue(&self, hit: Hit, applied: &[Change]) -> Option<&'static str> {
         let id = self.applied_id(hit.cell, applied).0;
         let i = usize::from(id);
+        if !self.atlas.java.contains_key(&self.palette.java[i])
+            && super::slabs::lookup(&self.atlas, &self.palette, id).is_none()
+            && self
+                .atlas
+                .rect(&self.palette.tile(i, hit.side / 2, hit.side % 2 == 1))[2]
+                == 0
+        {
+            return Some("PNG absent · teinte de secours");
+        }
+        self.resource_issue(id)
+    }
+    pub(super) fn resource_issue(&self, id: u16) -> Option<&'static str> {
+        let i = usize::from(id);
         let name = &self.palette.names[i];
         if self.palette.water[i].is_some() {
             return Some("Eau · niveaux plans et trame");
@@ -24,6 +37,18 @@ impl Source {
         }
         if name.ends_with("torch") || name.ends_with("lamp") {
             return Some("Lumière · sans propagation");
+        }
+        if let Some(g) = self.atlas.java.get(&self.palette.java[i]) {
+            if self.palette.descriptions[i].contains("waterlogged=true") {
+                return Some("Bloc immergé · eau du modèle non représentée");
+            }
+            if g.iter()
+                .flatten()
+                .any(|v| v.faces.iter().any(|f| f.has_tint()))
+            {
+                return Some("Teinte · sans interpolation des biomes voisins");
+            }
+            return None;
         }
         if super::slabs::lookup(&self.atlas, &self.palette, id).is_some() {
             return None;
@@ -45,17 +70,12 @@ impl Source {
         {
             return Some("Forme Java simplifiée");
         }
-        if self
-            .atlas
-            .rect(&self.palette.tile(i, hit.side / 2, hit.side % 2 == 1))[2]
-            == 0
-        {
-            return Some("PNG absent · teinte de secours");
-        }
         match self.palette.get(id).shape {
             Shape::Leaves => Some("Feuillage · sans lissage de biome"),
             Shape::Glass => Some("Verre · découpe alpha"),
             Shape::Liquid => Some("Liquide simplifié"),
+            Shape::Plant => Some("Plante · géométrie croisée simplifiée"),
+            _ if !super::visibility::simple_block(name) => Some("Modèle Java non vérifié"),
             _ => None,
         }
     }
@@ -120,6 +140,27 @@ impl Source {
         let i = usize::from(id);
         let name = &self.palette.names[i];
         lines.push(name.clone());
+        if let Some(g) = self.atlas.java.get(&self.palette.java[i]) {
+            for variant in super::java_models::variants(g, pos) {
+                lines.push(format!("Modèle Java · {}", variant.name));
+                let tiles = variant
+                    .faces
+                    .iter()
+                    .map(|f| f.tile.as_str())
+                    .collect::<std::collections::BTreeSet<_>>();
+                for tile in tiles {
+                    let rank = self.atlas.images[tile].rank;
+                    lines.push(format!(
+                        "{tile}.png · {}",
+                        if rank == 0 {
+                            "client".into()
+                        } else {
+                            format!("pack n°{rank}")
+                        }
+                    ));
+                }
+            }
+        }
         let info = &self.palette.descriptions[i];
         if !info.is_empty() {
             lines.push(info.clone());

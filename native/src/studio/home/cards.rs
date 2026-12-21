@@ -5,90 +5,78 @@ use eframe::egui::{
     vec2,
 };
 
+/// All shortcuts have the same baseline. The entire surface is a keyboard-focusable button.
+pub(super) fn shortcut(
+    ui: &mut Ui,
+    label: &str,
+    title: &str,
+    detail: &str,
+    primary: bool,
+) -> egui::Response {
+    let width = ui.available_width();
+    let (rect, response) = ui.allocate_exact_size(vec2(width, 80.), Sense::click());
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::Role::Button,
+            ui.is_enabled(),
+            format!("{label} · {title}"),
+        )
+    });
+    let active = response.hovered() || response.has_focus();
+    let accent = crate::studio::theme::accent(ui);
+    let visual = ui.style().interact(&response);
+    let bg = if active {
+        visual.bg_fill
+    } else if primary {
+        ui.visuals().selection.bg_fill.gamma_multiply(0.48)
+    } else {
+        ui.visuals().faint_bg_color
+    };
+    let stroke = if active {
+        Stroke::new(1.5, accent)
+    } else {
+        ui.visuals().window_stroke
+    };
+    let p = ui.painter();
+    p.rect(rect, 4., bg, stroke, StrokeKind::Inside);
+    let fg = ui.visuals().strong_text_color();
+    for (text, y, size, color) in [
+        (label, 8., 13., accent),
+        (title, 27., 19., fg),
+        (detail, 55., 12., ui.visuals().text_color()),
+    ] {
+        let mut job = egui::text::LayoutJob::simple_singleline(
+            text.to_owned(),
+            FontId::proportional(size),
+            color,
+        );
+        job.wrap.max_width = (width - 26.).max(20.);
+        job.wrap.max_rows = 1;
+        job.wrap.break_anywhere = true;
+        let galley = p.layout_job(job);
+        p.galley(rect.min + vec2(13., y), galley, color);
+    }
+    response.on_hover_text(format!("{label} · {title}\n{detail}"))
+}
+
 impl Home {
     pub(super) fn feature(&mut self, ui: &mut Ui, entry: &Entry) -> CardAction {
-        let width = ui.available_width();
-        let picture = vec2((width * 0.53).min(565.), 226.);
-        let texture = self.covers.get(ui.ctx(), entry);
-        let frame = egui::Frame::NONE
-            .fill(ui.visuals().widgets.noninteractive.bg_fill)
-            .stroke(ui.visuals().window_stroke)
-            .show(ui, |ui| {
-                ui.set_min_width(width - 2.);
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 0.;
-                    let (rect, clicked) = ui.allocate_exact_size(picture, Sense::click());
-                    paint_cover(ui, rect, texture, true);
-                    ui.allocate_ui_with_layout(
-                        vec2((width - picture.x - 26.).max(200.), picture.y),
-                        egui::Layout::top_down(egui::Align::Min),
-                        |ui| {
-                            ui.add_space(19.);
-                            ui.horizontal(|ui| {
-                                ui.add_space(18.);
-                                ui.vertical(|ui| {
-                                    ui.set_width((width - picture.x - 42.).max(176.));
-                                    ui.label(
-                                        RichText::new(if entry.opened == 0 {
-                                            "PROJET DE DÉMONSTRATION"
-                                        } else {
-                                            "DERNIER PROJET"
-                                        })
-                                        .monospace()
-                                        .color(crate::studio::theme::accent(ui)),
-                                    );
-                                    ui.add(
-                                        egui::Label::new(
-                                            RichText::new(&entry.title).size(29.).strong(),
-                                        )
-                                        .truncate(),
-                                    )
-                                    .on_hover_text(&entry.title);
-                                    ui.add(
-                                        egui::Label::new(RichText::new(&entry.subtitle).weak())
-                                            .truncate(),
-                                    )
-                                    .on_hover_text(&entry.subtitle);
-                                    ui.add_space(8.);
-                                    let workspace = if crate::stage::resume(&entry.root) {
-                                        "Plateau 3D / Storyboard"
-                                    } else {
-                                        "Carte"
-                                    };
-                                    ui.label(workspace);
-                                    ui.add_space(12.);
-                                    ui.add(
-                                        Button::new(if entry.opened == 0 {
-                                            "Ouvrir la démonstration"
-                                        } else {
-                                            "Reprendre"
-                                        })
-                                        .min_size(vec2(145., 32.))
-                                        .fill(ui.visuals().selection.bg_fill),
-                                    )
-                                    .clicked()
-                                })
-                                .inner
-                            })
-                            .inner
-                        },
-                    )
-                    .inner
-                        || clicked.on_hover_text(&entry.title).clicked()
-                })
-                .inner
-            });
-        let mut action = if frame.inner {
+        let shot = self.shots.get(&entry.root).unwrap_or(&entry.subtitle);
+        let response = shortcut(
+            ui,
+            crate::studio::theme::label(ui.ctx(), "Reprendre mon plan", "Resume shot"),
+            &entry.title,
+            shot,
+            true,
+        );
+        let mut picked = if response.clicked() {
             CardAction::Open
         } else {
             CardAction::None
         };
-        frame
-            .response
-            .container_context_menu(|ui| actions(ui, entry, true, &mut action));
-        action
+        response.context_menu(|ui| actions(ui, entry, true, &mut picked));
+        picked
     }
-
     pub(super) fn card(
         &mut self,
         ui: &mut Ui,
@@ -126,12 +114,19 @@ impl Home {
                     } else {
                         CardAction::None
                     };
-                    ui.add(egui::Label::new(RichText::new(&entry.title).strong()).truncate())
-                        .on_hover_text(&entry.title);
+                    ui.add_space(3.);
+                    ui.add(
+                        egui::Label::new(RichText::new(&entry.title).size(16.).strong()).truncate(),
+                    )
+                    .on_hover_text(&entry.title);
                     let caption = if found {
                         &entry.subtitle
                     } else {
-                        "Dossier introuvable"
+                        crate::studio::theme::label(
+                            ui.ctx(),
+                            "Dossier introuvable",
+                            "Folder missing",
+                        )
                     };
                     ui.add(
                         egui::Label::new(RichText::new(caption).small().color(if found {
@@ -143,23 +138,27 @@ impl Home {
                     );
                     ui.horizontal_wrapped(|ui| {
                         if ui
-                            .small_button(if found { "Ouvrir" } else { "Localiser…" })
+                            .small_button(if !found {
+                                crate::studio::theme::label(ui.ctx(), "Relier…", "Relink…")
+                            } else if crate::stage::resume(&entry.root) {
+                                crate::studio::theme::label(
+                                    ui.ctx(),
+                                    "Reprendre · Plateau",
+                                    "Resume · Stage",
+                                )
+                            } else {
+                                crate::studio::theme::label(
+                                    ui.ctx(),
+                                    "Ouvrir · Carte",
+                                    "Open · Map",
+                                )
+                            })
                             .clicked()
                         {
                             action = CardAction::Open;
                         }
-                        if ui
-                            .selectable_label(
-                                entry.pinned,
-                                if entry.pinned {
-                                    "Épinglé"
-                                } else {
-                                    "Épingler"
-                                },
-                            )
-                            .clicked()
-                        {
-                            action = CardAction::Pin;
+                        if entry.pinned {
+                            ui.weak(crate::studio::theme::label(ui.ctx(), "Épinglé", "Pinned"));
                         }
                         ui.menu_button("…", |ui| actions(ui, entry, found, &mut action))
                             .response

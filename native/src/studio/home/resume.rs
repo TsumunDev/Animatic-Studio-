@@ -115,7 +115,15 @@ impl Studio {
             return;
         }
         match Views::edit(profile, &path, Some(record)) {
-            Ok(book) => self.home.worlds.views = book,
+            Ok(book) => {
+                self.home.worlds.views = book;
+                if let Some(image) = self.viewport.home_preview() {
+                    self.home
+                        .worlds
+                        .covers
+                        .remember_map(profile, &path, digest, image);
+                }
+            }
             Err(_) => self
                 .home
                 .problem("Vue de repérage non enregistrée. Vérifie le profil local."),

@@ -60,8 +60,92 @@ impl Live {
         free: bool,
     ) -> bool {
         let files = ui.input_mut(|input| std::mem::take(&mut input.raw.dropped_files));
-        let local = response.dnd_release_payload::<blockbench::LocalModel>();
-        if files.is_empty() && local.is_none() && !self.editor.awaiting_drop() {
+        let hover = response.dnd_hover_payload::<blockbench::LocalModel>();
+        let released = response.dnd_release_payload::<blockbench::LocalModel>();
+        if let Some(file) = released.as_ref().or(hover.as_ref()) {
+            let cursor = ui.input(|i| i.pointer.hover_pos());
+            let prefs = crate::studio::theme::workshop(ui.ctx());
+            let pos = ground_target(&self.floor, self.rig.free, rect, cursor).map(|mut p| {
+                if prefs.snap {
+                    p[0] = p[0].floor() + 0.5;
+                    p[2] = p[2].floor() + 0.5;
+                }
+                p
+            });
+            let valid = free
+                && !self.dirty()
+                && !self.gizmo_active()
+                && self.pose_preview().is_none()
+                && !self.editor.delete
+                && self.editor.pending_model.is_none()
+                && self.editor.replacement.is_none()
+                && !self.editor.poses.comparing()
+                && !crate::studio::theme::settings_open(ui.ctx())
+                && !ui.input(|i| i.key_pressed(egui::Key::Escape));
+            if let Some(p) = pos.filter(|_| valid && file.clip.is_none()) {
+                if !self
+                    .editor
+                    .drag_preview
+                    .as_ref()
+                    .is_some_and(|(id, _)| id == &file.digest)
+                {
+                    match file.open().and_then(|c| c.import(None)) {
+                        Ok(asset) => {
+                            let mut model = blockbench::Turntable::new(asset);
+                            model.item.keys[0].clip = 0;
+                            model.item.keys[0].yaw = f32::from(prefs.yaw);
+                            self.editor.drag_preview = Some((file.digest, model));
+                        }
+                        Err(e) => {
+                            self.board.error(e);
+                            return true;
+                        }
+                    }
+                }
+                if let Some((_, model)) = &self.editor.drag_preview {
+                    model.ghost(ui, rect, self.rig.free, p);
+                    if let Some(point) = motion::project(self.rig.free, p, rect) {
+                        ui.painter_at(rect).circle_stroke(
+                            point,
+                            6.,
+                            egui::Stroke::new(2., crate::WARN),
+                        );
+                    }
+                }
+                if released.is_some() {
+                    self.editor.drag_preview = None;
+                    match file.open() {
+                        Ok(mut c) => match c.import(None) {
+                            Ok(asset) if prefs.precision => {
+                                let mut model = blockbench::Turntable::new(asset);
+                                model.item.keys[0].clip = 0;
+                                model.item.keys[0].yaw = f32::from(prefs.yaw);
+                                c.preview = Some(model);
+                                self.editor.as_prop = file.prop;
+                                self.editor.pending_model = Some((c, Some(p)));
+                                self.editor.browser = false;
+                            }
+                            Ok(asset) => self.add_stage_model(
+                                if file.prop { ACTORS } else { 0 },
+                                Some(asset),
+                                Some(p),
+                                (f32::from(prefs.yaw), 0),
+                            ),
+                            Err(e) => self.board.error(e),
+                        },
+                        Err(e) => self.board.error(e),
+                    }
+                }
+            } else {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::NotAllowed);
+                if released.is_some() {
+                    self.board.error("Dépôt impossible. Vise le sol en vue libre ou la piste de l’acteur pour une animation.".into());
+                }
+            }
+            return true;
+        }
+        self.editor.drag_preview = None;
+        if files.is_empty() && !self.editor.awaiting_drop() {
             if free
                 && let Some((catalog, target)) = &mut self.editor.pending_model
                 && let Some(model) = &catalog.preview
@@ -94,9 +178,7 @@ impl Live {
         let (path, point) = match external(&files) {
             Ok(Some(path)) => (path, ui.input(|i| fresh_pointer(&i.events))),
             Ok(None) => {
-                if let Some(payload) = local {
-                    (payload.0.clone(), ui.input(|i| i.pointer.hover_pos()))
-                } else if let Some(path) = waiting {
+                if let Some(path) = waiting {
                     if ui.input(|i| {
                         i.key_pressed(egui::Key::Escape)
                             || (i.pointer.any_pressed() && !response.contains_pointer())
@@ -179,7 +261,8 @@ impl Live {
             })
         };
         let id = self.board.doc.cut.cast.next;
-        self.board.edit(false, |cut, _| {
+        self.board.edit(false, |cut, pos| {
+            pos.focus = Some(id);
             let mut item = Item::new(id, model, position);
             if let Some(asset) = imported {
                 item.name = asset.name().chars().take(32).collect();
@@ -196,6 +279,7 @@ impl Live {
             self.brush.compare = false;
             self.editor.open = true;
             self.editor.select(id);
+            self.editor.browser = false;
             self.editor.place = target.is_none();
             self.solo = false;
         }
@@ -241,6 +325,7 @@ mod tests {
     #[test]
     fn drop_uses_the_inner_viewport_and_never_falls_back_to_the_center() {
         let mut mesh = Mesh {
+            quality: Default::default(),
             atlas: Default::default(),
             vertices: vec![],
             indices: vec![],

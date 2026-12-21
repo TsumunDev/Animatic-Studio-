@@ -1,6 +1,10 @@
 # Animatic Studio documentation
 
-## Animatic Studio · Beta 2.0
+## Animatic Studio · Beta 2.2
+
+[Animatique · Local review](HANDOFF/2.2.0-beta.md) · [Fidélité · Local review](HANDOFF/2.1.2-beta.md)
+
+[Atelier · Local verification](HANDOFF/2.1.1-beta.md) · [Accueil · Local verification](HANDOFF/2.1.0-beta.md) · [Start on a new map](utilisation.md#start-on-a-new-map)
 
 The roadmap continues through Beta 2.1, 2.2, 2.3, 2.4 and later beta milestones. The director decides when to begin release qualification.
 

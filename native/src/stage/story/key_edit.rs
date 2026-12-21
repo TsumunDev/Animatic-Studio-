@@ -1,10 +1,16 @@
 use super::*;
 use crate::stage::performance::Keyframe;
+struct CopiedKeys {
+    owner: u64,
+    source: (usize, Option<[u8; 32]>),
+    keys: Vec<Keyframe>,
+}
 #[derive(Default)]
 pub(super) struct Selection {
     pub(super) actor: Option<u64>,
-    clip: Option<(u64, Vec<Keyframe>)>,
+    clip: Option<CopiedKeys>,
     drag: Option<(u64, u32, Vec<Keyframe>)>,
+    body: Option<(u64, u32, u32, bool)>,
     offset: i32,
 }
 impl Board {
@@ -106,14 +112,37 @@ impl Board {
                         .add_enabled(!keys.is_empty(), Button::new("Copier"))
                         .clicked()
                     {
-                        self.key_edit.clip = Some((id, keys));
+                        self.key_edit.clip = Some(CopiedKeys {
+                            owner: id,
+                            source: item.key_source(),
+                            keys,
+                        });
                     }
                 });
-                if let Some((owner, copied)) = &self.key_edit.clip
-                    && *owner == id
-                    && ui.button("Coller à la tête").clicked()
+                if let Some(CopiedKeys {
+                    owner,
+                    source,
+                    keys: copied,
+                }) = &self.key_edit.clip
                 {
-                    chosen = Some((id, copied.clone(), t as i32 - copied[0].at as i32, true));
+                    let compatible = *owner == id && *source == item.key_source();
+                    ui.label(format!(
+                        "Presse-papiers · {} clés de #{owner} vers {} à i{t}",
+                        copied.len(),
+                        item.name
+                    ));
+                    if !compatible {
+                        ui.colored_label(
+                            WARN,
+                            "Choisis l’acteur et la version du modèle d’origine.",
+                        );
+                    }
+                    if ui
+                        .add_enabled(compatible, Button::new("Coller à la tête"))
+                        .clicked()
+                    {
+                        chosen = Some((id, copied.clone(), t as i32 - copied[0].at as i32, true));
+                    }
                 }
             }
             ui.horizontal(|ui| {
@@ -135,6 +164,106 @@ impl Board {
             }
         });
     }
+    fn clip_body(
+        &mut self,
+        ui: &Ui,
+        r: &egui::Response,
+        time: &impl Fn(egui::Pos2) -> u32,
+    ) -> bool {
+        let cut = &self.doc.cut;
+        let lane = f32::from(theme::workshop(ui.ctx()).track);
+        let actor = |p: egui::Pos2| {
+            let row = ((p.y - r.rect.top() - 68.) / lane).floor() as i32;
+            if row < 0 || !r.rect.contains(p) {
+                return None;
+            }
+            cut.cast
+                .items
+                .iter()
+                .filter(|a| a.actor())
+                .nth(row as usize)
+        };
+        if r.drag_started_by(egui::PointerButton::Primary)
+            && !ui.input(|s| s.modifiers.shift)
+            && let Some(p) = ui.input(|s| s.pointer.press_origin())
+            && let Some(a) = actor(p)
+            && let Some(key) = a.keys.iter().rev().find(|k| k.at <= time(p))
+            && key.at != 0
+            && !a.keys.iter().any(|k| {
+                (p.x - r.rect.left() - r.rect.width() * k.at as f32 / cut.duration() as f32).abs()
+                    < 6.
+            })
+        {
+            self.key_edit.body = Some((a.id, key.at, time(p) - key.at, false));
+        }
+        let Some((from, at, offset, cancelled)) = self.key_edit.body.take() else {
+            return false;
+        };
+        let cancel = cancelled || ui.input(|s| s.key_pressed(Key::Escape));
+        if r.dragged() {
+            self.key_edit.body = Some((from, at, offset, cancel))
+        }
+        if cancel || (!r.dragged() && !r.drag_stopped()) {
+            return true;
+        }
+        let Some(p) = r.interact_pointer_pos() else {
+            return true;
+        };
+        let proposed = (|| -> R<_> {
+            let a = actor(p).ok_or("Choisis une piste compatible.")?;
+            let dest = self.snap_frame(
+                ui,
+                time(p).checked_sub(offset).ok_or("Avant la séquence.")?,
+                Some(at),
+            );
+            let mut cast = cut.cast.clone();
+            retime::check_links(cut, &std::collections::BTreeSet::from([from, a.id]))?;
+            let stop = cast.transfer_clip(from, a.id, at, dest, cut.duration())?;
+            Ok((
+                a.id,
+                dest,
+                format!(
+                    "{} · i{dest} → i{} · {}",
+                    a.name,
+                    stop - 1,
+                    if cut.alternate.is_some() {
+                        "FR + EN"
+                    } else {
+                        "Jeu"
+                    }
+                ),
+            ))
+        })();
+        let (color, label) = match &proposed {
+            Ok((_, _, s)) => (GOLD, s),
+            Err(e) => (WARN, e),
+        };
+        let painter = ui
+            .ctx()
+            .layer_painter(egui::LayerId::new(egui::Order::Tooltip, r.id.with("clip")));
+        let line = painter.layout_no_wrap(label.clone(), FontId::monospace(13.), color);
+        let corner = pos2((p.x - line.size().x / 2.).max(5.), p.y - 36.);
+        painter.rect_filled(
+            Rect::from_min_size(corner, line.size()).expand(4.),
+            3.,
+            C::from_rgb(18, 23, 31),
+        );
+        painter.galley(corner, line, color);
+        if r.drag_stopped() {
+            match proposed {
+                Ok((to, dest, _)) if from != to || at != dest => self.edit(false, |cut, pos| {
+                    cut.cast.transfer_clip(from, to, at, dest, cut.duration())?;
+                    pos.head = dest;
+                    pos.focus = Some(to);
+                    Ok(())
+                }),
+                Err(e) => self.error(e),
+                _ => {}
+            }
+        }
+        true
+    }
+
     pub fn key_drag(
         &mut self,
         ui: &Ui,
@@ -142,12 +271,14 @@ impl Board {
         y: f32,
         time: &impl Fn(egui::Pos2) -> u32,
     ) -> bool {
-        if r.drag_started()
-            && ui.input(|i| i.modifiers.shift)
+        if self.clip_body(ui, r, time) {
+            return true;
+        }
+        if r.drag_started_by(egui::PointerButton::Primary)
             && let Some(p) = ui.input(|i| i.pointer.press_origin())
             && p.y >= y + 68.
         {
-            let row = ((p.y - y - 68.) / super::timeline::LANE) as usize;
+            let row = ((p.y - y - 68.) / f32::from(theme::workshop(ui.ctx()).track)) as usize;
             if let Some(item) = self
                 .doc
                 .cut
@@ -187,26 +318,24 @@ impl Board {
             self.key_edit.drag = None;
             return true;
         };
-        let mut t = time(p);
-        if !ui.input(|i| i.modifiers.alt)
-            && let Some(v) = self
-                .doc
-                .cut
-                .marks
-                .iter()
-                .map(|m| m.at)
-                .chain(self.doc.cut.shots.iter().enumerate().flat_map(|(i, s)| {
-                    let a = self.doc.cut.start(i);
-                    std::iter::once(a).chain(s.cues.iter().map(move |c| c.absolute(a)))
-                }))
-                .min_by_key(|v| v.abs_diff(t))
-                .filter(|v| v.abs_diff(t) <= 2)
-        {
-            t = v
-        }
+        let t = self.snap_frame(ui, time(p), Some(*at));
         let delta = t as i32 - *at as i32;
         let cut = &self.doc.cut;
         let problem = (|| -> R<()> {
+            let lane = f32::from(theme::workshop(ui.ctx()).track);
+            let row = ((p.y - y - 68.) / lane).floor() as i32;
+            if row < 0
+                || !r.rect.contains(p)
+                || cut
+                    .cast
+                    .items
+                    .iter()
+                    .filter(|a| a.actor())
+                    .nth(row as usize)
+                    .is_none_or(|a| a.id != *id)
+            {
+                return Err("Déplace la clé sur la piste de son acteur.".into());
+            }
             retime::check_links(cut, &std::collections::BTreeSet::from([*id]))?;
             let item = cut
                 .cast
@@ -311,4 +440,21 @@ fn shift_contact_or_delay_only_the_actor() {
     assert_eq!(item.keys, initial);
     item.move_keys(&[k], 4, false, 432).unwrap();
     assert_eq!(item.keys[1].at, 172);
+}
+
+#[test]
+fn copied_key_rejects_collisions_and_one_undo_restores_the_original() {
+    let mut board = Board::default();
+    board.doc.cut.cast = crate::stage::performance::tests::valley();
+    let before = board.doc.cut.clone();
+    let id = before.cast.items[0].id;
+    let copied = board.batch_keys(id, 72);
+    assert_eq!(copied.len(), 1);
+    board.shift_batch(id, copied.clone(), 84, true);
+    assert!(board.doc.cut == before);
+    board.shift_batch(id, copied, 8, true);
+    assert_eq!(board.doc.pos.head, 80);
+    assert_eq!(board.doc.cut.cast.items[0].keys[2].at, 80);
+    board.undo(false);
+    assert!(board.doc.cut == before);
 }

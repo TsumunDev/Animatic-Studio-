@@ -13,4 +13,8 @@ pub(crate) use director::Desk;
 pub(crate) use ui::PackScan;
 pub(crate) mod home;
 mod landing;
+mod session;
+#[cfg(test)]
+mod welcome_test;
+pub(crate) use session::Session;
 pub(crate) mod theme;

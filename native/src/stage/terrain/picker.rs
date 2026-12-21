@@ -9,6 +9,67 @@ struct Ray {
     direction: Vec3,
 }
 impl Ray {
+    fn java_face(
+        &self,
+        face: &super::java_models::Face,
+        cell: [i32; 3],
+        name: &str,
+        tile: &super::super::textures::Tile,
+    ) -> Option<(f64, Hit)> {
+        let corners = super::java_models::corners(face, cell, cell, name)
+            .map(|p| std::array::from_fn(|i| f64::from(p[i]) + f64::from(cell[i])));
+        let sub = |a: Vec3, b: Vec3| std::array::from_fn(|i| a[i] - b[i]);
+        let cross = |a: Vec3, b: Vec3| {
+            std::array::from_fn(|i| {
+                a[(i + 1) % 3] * b[(i + 2) % 3] - a[(i + 2) % 3] * b[(i + 1) % 3]
+            })
+        };
+        let dot = |a: Vec3, b: Vec3| a.iter().zip(b).map(|(x, y)| x * y).sum::<f64>();
+        for [a, b, c] in [[0, 1, 2], [0, 2, 3]] {
+            let ab = sub(corners[b], corners[a]);
+            let ac = sub(corners[c], corners[a]);
+            let p = cross(self.direction, ac);
+            let d = dot(ab, p);
+            if d.abs() < 1e-10 {
+                continue;
+            }
+            let ray = sub(self.eye, corners[a]);
+            let u = dot(ray, p) / d;
+            let q = cross(ray, ab);
+            let v = dot(self.direction, q) / d;
+            if u < 0. || v < 0. || u + v > 1. {
+                continue;
+            }
+            let t = dot(ac, q) / d;
+            if t < 0.05 {
+                continue;
+            }
+            let uv: [f64; 2] = std::array::from_fn(|i| {
+                f64::from(face.uv[a][i]) * (1. - u - v)
+                    + f64::from(face.uv[b][i]) * u
+                    + f64::from(face.uv[c][i]) * v
+            });
+            let [_, _, width, height] = tile.rect.map(usize::from);
+            let x = (uv[0].rem_euclid(1.) * width as f64) as usize;
+            let y = (uv[1].rem_euclid(1.) * height as f64) as usize;
+            if tile
+                .rgba
+                .get((y * width + x) * 4 + 3)
+                .is_none_or(|&alpha| alpha < 26)
+            {
+                continue;
+            }
+            return Some((
+                t,
+                Hit {
+                    side: super::java_models::side(face),
+                    cell,
+                    corners,
+                },
+            ));
+        }
+        None
+    }
     fn panel_face(&self, cell: [i32; 3], face: &slabs::Face) -> Option<(f64, Hit)> {
         let axis = face.side / 2;
         if self.direction[axis].abs() < 1e-12 {
@@ -115,6 +176,23 @@ impl Source {
                 break;
             }
             let (id, _) = self.applied_id(cell, applied);
+            let java = self.atlas.java.get(&self.palette.java[id as usize]);
+            if let Some(groups) = java {
+                let name = &self.palette.names[id as usize];
+                if let Some((_, hit)) = super::java_models::variants(groups, cell)
+                    .flat_map(|v| &v.faces)
+                    .filter(|f| {
+                        super::java_models::visible(f, cell, &self.atlas, &self.palette, |p| {
+                            self.applied_id(p, applied).0
+                        })
+                    })
+                    .filter_map(|f| ray.java_face(f, cell, name, &self.atlas.images[&f.tile]))
+                    .min_by(|(a, _), (b, _)| a.total_cmp(b))
+                {
+                    return Some(hit);
+                }
+            }
+            let id = if java.is_some() { 0 } else { id };
             let model = slabs::lookup(&self.atlas, &self.palette, id);
             if id != 0 && (self.palette.plant(id).is_none() || model.is_some()) {
                 let mut closest = None;
