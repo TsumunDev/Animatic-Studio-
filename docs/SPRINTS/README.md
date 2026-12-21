@@ -6,6 +6,8 @@ The [complete studio sprint](SPRINT-STUDIO.md) is the single working specificati
 
 ## Version plan
 
+**Current phase · Beta 2.0.** The next numbered milestones remain beta. [Release qualification](2.0/2.0.0.md) begins when the director chooses the release scope.
+
 **21 December 2026.** The shared [studio specification](SPRINT-STUDIO.md#version-delivery) defines the product rules. These sheets divide the same work by version and replace the old tentative numbering. Read the current [evidence](../HANDOFF/README.md) before allocating work. 1.8.1 belongs to Poursuite. The four local candidates have separate test records. Physical and visual acceptance remains open. The next planned product increment is Découpage. A later patch may change the package number without changing the director’s outcome.
 
 | Sprint | Axes | First useful result | Exit test |
@@ -21,7 +23,6 @@ The [complete studio sprint](SPRINT-STUDIO.md) is the single working specificati
 | [1.9.3 · Orchestration](2.0/1.9.3.md) | B · I | Review alternatives with Codex and ArtCraft | Apply one proposal once, invalidate its peer and reconcile a trimmed return. |
 | [1.9.4 · Robustesse](2.0/1.9.4.md) | A–I | Recover safely on a large Windows project | Interrupt work, restore a verified revision and use the previous package. |
 | [2.0.0-beta · Répétition générale](2.0/2.0.0-beta.md) | A–I | Direct a complete practice sequence | Run one continuous six-shot production and record director feedback. |
-| [2.0.0 · Geonexis Studio](2.0/2.0.0.md) | A–I | Qualify the release candidate and stable package | Reopen the same approved work on the installed build and prove rollback. |
 
 **How to read a sheet.** The first demonstrable action comes before advanced controls. Open boxes are work or qualification to reconcile with the version record. Existing behavior needs a regression check when affected, not a second implementation. Use the same handoff for results and open director checks. No checklist is a release announcement.
 

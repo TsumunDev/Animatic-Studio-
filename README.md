@@ -6,6 +6,8 @@
 
 ## Studio 2.0.0-beta · Répétition générale
 
+**Current phase: Beta 2.0.** The alpha phase is complete. Beta milestones continue with 2.1, 2.2, 2.3, 2.4 and later versions. The director decides when to begin release qualification.
+
 Open the local **La rive - Répétition générale** shortcut under `examples/Studio-2.0.0-beta`. The rehearsal uses six shots over 18 seconds. In **Storyboard → Revue → Répétition générale**, go to the line at 168, the chest contact at 240 or the last image at 431. Use **Mémoriser cette reprise** to save the playhead and selection. See the [rehearsal record](docs/HANDOFF/2.0.0-beta.md) for what was verified and what needs director review.
 
 ## Studio 1.9.4 · Robustesse

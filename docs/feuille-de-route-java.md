@@ -4,6 +4,8 @@
 
 ## Current studio order
 
+**Release phase · Beta.** Beta 2.0 is the current baseline. 2.1, 2.2, 2.3, 2.4 and later milestones remain in beta until the director opens [release qualification](SPRINTS/2.0/2.0.0.md). The path to 3.0 describes product capabilities, with release timing decided separately.
+
 **Director decision • 20 December 2026.** Geonexis connects the director's creative tools around a Minecraft animatic. Codex is the conversational workspace. The native studio owns the visible project, staging, camera and timing decisions. Blockbench remains the model and rig editor. Blender remains the production and final rendering application. Keep detailed editing and finishing external. No fixed 30 fps target. Measure responsiveness at a stated quality.
 
 [Complete implementation sprint](SPRINTS/SPRINT-STUDIO.md) · [Poursuite audit and tests](HANDOFF/1.8.0.md) · [Next discussion](SPRINTS/BRAINSTORM-2.0.md) · [Fresh conversation prompt](RESTART-STUDIO.md)
@@ -27,7 +29,6 @@
 | [1.9.3 · Orchestration](SPRINTS/2.0/1.9.3.md) | Review alternatives with Codex and ArtCraft | Explicit sharing, local approval and optional file exchanges |
 | [1.9.4 · Robustesse](SPRINTS/2.0/1.9.4.md) | Recover safely on a large Windows project | Recovery tests, previous reader and packaged Windows build |
 | [2.0.0-beta · Répétition générale](SPRINTS/2.0/2.0.0-beta.md) | Direct a complete practice sequence | One continuous 432-frame rehearsal and human review |
-| [2.0.0 · Geonexis Studio](SPRINTS/2.0/2.0.0.md) | Qualify the release candidate and stable package | Candidate retest, migration, rollback and director acceptance |
 
 **Scheduling.** 1.8.0 and 1.8.1 share the [Poursuite report](HANDOFF/1.8.0.md). The four 1.8 candidates have separate test records. Physical and visual acceptance remains open. See [1.8.2 Confort](HANDOFF/1.8.2.md) · [1.8.3 Matière](HANDOFF/1.8.3.md) · [1.8.4 Interprétation](HANDOFF/1.8.4.md) · [1.8.5 Cinématographie](HANDOFF/1.8.5.md). The next five candidates are in local review. See [1.9.0 Découpage](HANDOFF/1.9.0.md) · [1.9.1 Continuité](HANDOFF/1.9.1.md) · [1.9.2 Production](HANDOFF/1.9.2.md) · [1.9.3 Orchestration](HANDOFF/1.9.3.md) · [1.9.4 Robustesse](HANDOFF/1.9.4.md). The [beta exercise](HANDOFF/2.0.0-beta.md) records the first six-shot run and remaining checks. Keep those checks open for qualification. Reconcile actual installed releases and active source changes first. Keep director checks open while moving independent work forward. Do not equate packaging with approval.
 
@@ -47,7 +48,9 @@ The following A–I areas identify responsibilities across versions. Use the ver
 | [H · Blender](SPRINTS/SPRINT-STUDIO.md#h-production-handoff-and-return) | Open the matching production shot and bring back a preview | Fresh and continuity copies exist. A controlled light survived a continuation. 1.6.0 can pin a returned still and detect changed inputs. 1.7.0 opens the corresponding frame of a verified delivery. 1.8.0 checks every returned PNG against a local reference. Prove hand-edited camera continuity |
 | [I · Optional exchanges](SPRINTS/SPRINT-STUDIO.md#i-other-tools-and-outputs) | Connect verified audio, effects, edit and image tools | 1.6.0 exports fresh stage stills and 48 kHz reference positions. External checks reopen moving proxies with a 32-frame lead, a cue session and a plate composition. A saved 32-frame native trim also passed. 1.7.0 exposes video, edit, scratch stems and shot transfers in Revue. Test returned audio and an edited composition |
 
-### Before stable 2.0
+<a id="before-stable-20"></a>
+
+### Beta 2.0 follow-up
 
 The [rehearsal beta](HANDOFF/2.0.0-beta.md) is delivered. Use it for regression evidence. The director's next priority is the daily path from opening a project or a Java world to directing, reviewing and handing off a shot. The sequence below is a proposed breakdown. The [creative handoff](HANDOFF/VISION-STUDIO.md#after-the-rehearsal-beta) records the approved direction and open product choices.
 
@@ -60,7 +63,7 @@ The [rehearsal beta](HANDOFF/2.0.0-beta.md) is delivered. Use it for regression 
 | Storyboard and animatic | Keep the existing board, add a focused shot inspector and join offline planning to a live stage. Make playback and review dependable. | Reopen a board without Minecraft resources, then bind a real place and model. Keep several panels in one shot. From direct staging, capture a card and return to the same camera and frame. Compare continuous playback, direct seek, looping, reopening and export at a contact and a cut. Check both aspect ratios, sound and missing resources. |
 | Stage direction and Blender | Compare shot and actor-eye views, preserve performance and approved decisions, and make the export destination and status apparent. | Return from an actor-eye inspection to the previous view. Compare two cuts of one performance, undo a trim and recover a named decision on a copy. Open the intended camera and frame in Blender, adjust one camera in a candidate and verify the artist's light and the other aspect. |
 | Codex review | Make one real edit proposal legible with task progress, affected shots and review in the studio. Broader orchestration follows after 2.0. | Share explicitly, prepare a timing alternative, compare it in the studio, reject a stale revision and undo one accepted proposal. Display participating agents if the host supplies activity. Confirm saved operation and withdrawal with a fresh session. |
-| Release candidate | Qualify the daily workflow, migrations, offline startup, lost resources, two displays, interruptions and measured responsiveness. | Follow the [candidate checks](SPRINTS/2.0/2.0.0.md) on copies and use a real New World scene for the final review. Reproduce the failing route after each fix. Verify time to the first useful view, camera responsiveness and export cancellation. Record director feedback and the exact installed build before accepting stable. |
+| Beta qualification | Qualify the daily workflow, migrations, offline startup, lost resources, two displays, interruptions and measured responsiveness as the beta progresses. | Reuse the [qualification checklist](SPRINTS/2.0/2.0.0.md) on copies and real scenes. Record the installed build, regressions and director feedback. |
 
 **Cross-cutting essentials.** Keep proposals reversible and independently reviewable. Preserve a minimal project memory from the first decision. Require real Minecraft assets or an explicit missing-resource state. Keep manual ownership across software boundaries. Prioritize a verified camera round trip. Broader automation follows the [capability sequence](HANDOFF/VISION-STUDIO.md#production-ownership).
 
@@ -84,7 +87,9 @@ Keep automatic rig solving, comprehensive coverage of unseen blocks, a full edit
 
 **Validation scene.** Revisit a river, direct an actor and a fox, move a cut around a fixed sound, change a Blockbench model, preserve a hand-edited Blender light and return a preview. Restart both the desktop and Codex. The project must explain what changed and which shot is active. See the [full exercise](SPRINTS/SPRINT-STUDIO.md#end-to-end-exercise) and [design decisions](SPRINTS/SPRINT-STUDIO.md#decisions-for-a-real-design-session).
 
-### After 2.0
+<a id="after-20"></a>
+
+### Beta 2.1 to 3.0 horizons
 
 The director approved this direction on 21 December 2026. Treat numbers as a proposed order and adjust it using production feedback. The [brainstorm handoff](HANDOFF/VISION-STUDIO.md) keeps the detailed interactions and questions. Check the implemented subset before planning a sprint.
 
