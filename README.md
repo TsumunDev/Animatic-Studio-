@@ -1,4 +1,4 @@
-# Geonexis
+# Animatic Studio
 
 **Direct a Minecraft animatic and hand the scene to Blender.** Explore a read-only 2D map, select an area and save it as a self-contained, textured `.blend` or a geometry-only OBJ. The native interface and engine use Rust. A Python bridge resolves Minecraft resources and builds the scene inside Blender.
 
@@ -18,7 +18,7 @@ Reopen a world before your first export, follow an actor across a camera move, c
 
 Compare two framings at the same instant in **Scène → Essayer un raccord…**. Test a new cut, discard it or publish both decisions together. A shared proposal can open the same viewer. In **Storyboard → Revue**, generate fresh stills for an editorial review.
 
-Open **Geonexis Studio.exe** at the repository root. Start in **Plateau 3D**. Drag a local Blockbench file to the ground, choose a clip and save a starting point with **Scène → Définir la situation initiale…**. Use **F** to find the actor, **0** to cycle cameras and **V** to return to the free view. Right-click a shot in the storyboard or timeline to edit it. Use **Blender** for a checked scene copy. See the [director’s test](docs/HANDOFF/2.0.0-beta.md) and [remaining 2.0 work](docs/SPRINTS/SPRINT-STUDIO.md).
+Open **Animatic Studio.exe** at the repository root. Start in **Plateau 3D**. Drag a local Blockbench file to the ground, choose a clip and save a starting point with **Scène → Définir la situation initiale…**. Use **F** to find the actor, **0** to cycle cameras and **V** to return to the free view. Right-click a shot in the storyboard or timeline to edit it. Use **Blender** for a checked scene copy. See the [director’s test](docs/HANDOFF/2.0.0-beta.md) and [remaining 2.0 work](docs/SPRINTS/SPRINT-STUDIO.md).
 
 ## Stage controls
 
@@ -34,7 +34,7 @@ Compare shared sets, locate a moved production by identity and try a different t
 
 [Current studio priorities](docs/feuille-de-route-java.md#current-studio-order) · [Full sprint](docs/SPRINTS/SPRINT-STUDIO.md) · [Next chat](docs/RESTART-STUDIO.md) · [2.0 brainstorm](docs/SPRINTS/BRAINSTORM-2.0.md) · [Resume here](docs/HANDOFF/README.md)
 
-Right-click a project card or use **…** for library actions. Start `releases/2.0.0-beta-repetition/bin/geonexis-native.exe` to browse local projects. Open a project, frame an area on the map and choose **Plateau 3D**. Fly through the Java terrain, press **C** and keep the shot visible in its own monitor. The [stage guide](docs/utilisation.md#project-library-and-3d-stage) covers camera controls and checked Blender copies. The native preview uses simplified block geometry for framing.
+Right-click a project card or use **…** for library actions. Start `releases/2.0.0-beta-animatic-studio/bin/geonexis-native.exe` to browse local projects. Open a project, frame an area on the map and choose **Plateau 3D**. Fly through the Java terrain, press **C** and keep the shot visible in its own monitor. The [stage guide](docs/utilisation.md#project-library-and-3d-stage) covers camera controls and checked Blender copies. The native preview uses simplified block geometry for framing.
 
 Switch to **Décor et acteurs** to [stage a performance](docs/utilisation.md#sets-and-actors). Place props and actors on the terrain, pose bones, attach props, play clips and follow the same frame through the stage monitor and the edit. The preview samples the registered client and packs. Choose a Java skin, archive a textured Blockbench model, brush the surface or reopen a matching Blender set in a fresh copy. The map groups tools by task. Use **Interface** to resize the bar or change the accent colour.
 
@@ -56,9 +56,9 @@ From the repository root, run the following command once.
 .\build-windows.ps1
 ```
 
-The [build script](build-windows.ps1) uses both Cargo lockfiles and puts the engine, native app and Blender bridge in `releases/2.0.0-beta-repetition/`. It refuses to overwrite an existing installation. See the [build guide](docs/architecture-pratique.md) for manual builds.
+The [build script](build-windows.ps1) uses both Cargo lockfiles and puts the engine, native app and Blender bridge in `releases/2.0.0-beta-animatic-studio/`. It refuses to overwrite an existing installation. See the [build guide](docs/architecture-pratique.md) for manual builds.
 
-Run `Geonexis Studio.exe` for [saved creatures and Blender skeletons](docs/utilisation.md#saved-creatures), [visible equipment and motion](docs/utilisation.md#equipment-and-motion), [USD exchange](docs/utilisation.md#usd-exchange), [saved entity anchors](docs/utilisation.md#saved-entity-anchors), [aligned regions and viewport relief](docs/utilisation.md#regions-and-viewport-relief), [texture conflicts](docs/utilisation.md#texture-priority), [filters](docs/utilisation.md#filters-and-occlusion), [water and biomes](docs/utilisation.md#water-and-biomes), [precise selection](docs/utilisation.md#map-and-selection) and [interrupted exports](docs/HANDOFF/RIVAGE.md#rivage-recovery).
+Run `Animatic Studio.exe` for [saved creatures and Blender skeletons](docs/utilisation.md#saved-creatures), [visible equipment and motion](docs/utilisation.md#equipment-and-motion), [USD exchange](docs/utilisation.md#usd-exchange), [saved entity anchors](docs/utilisation.md#saved-entity-anchors), [aligned regions and viewport relief](docs/utilisation.md#regions-and-viewport-relief), [texture conflicts](docs/utilisation.md#texture-priority), [filters](docs/utilisation.md#filters-and-occlusion), [water and biomes](docs/utilisation.md#water-and-biomes), [precise selection](docs/utilisation.md#map-and-selection) and [interrupted exports](docs/HANDOFF/RIVAGE.md#rivage-recovery).
 
 ## Export your first textured scene
 

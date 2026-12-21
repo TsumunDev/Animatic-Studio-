@@ -226,7 +226,7 @@ impl Home {
         }
         if ui.button("Ouvrir un projet…").clicked()
             && let Some(root) = FileDialog::new()
-                .set_title("Dossier d’un projet Geonexis")
+                .set_title("Dossier d’un projet Animatic Studio")
                 .pick_folder()
         {
             action = canonical(&root)

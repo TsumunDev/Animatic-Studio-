@@ -598,11 +598,12 @@ fn main() -> eframe::Result<()> {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1420.0, 850.0])
             .with_min_inner_size([820.0, 550.0])
-            .with_title("Geonexis Studio   /   2.0.0-beta   /   Répétition générale"),
+            .with_app_id("Geonexis · Studio natif")
+            .with_title("Animatic Studio   /   2.0.0-beta   /   Répétition générale"),
         ..Default::default()
     };
     eframe::run_native(
-        "Geonexis · Studio natif",
+        "Animatic Studio",
         options,
         Box::new(move |cc| Ok(Box::new(Studio::new(cc, args)))),
     )

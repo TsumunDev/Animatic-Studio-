@@ -7,9 +7,9 @@ $ErrorActionPreference = 'Stop'
 Push-Location -LiteralPath $PSScriptRoot
 try {
     $releases = Join-Path $PSScriptRoot 'releases'
-    $release = '2.0.0-beta-repetition'
+    $release = '2.0.0-beta-animatic-studio'
     $dest = Join-Path $releases $release
-    $launcher = Join-Path $PSScriptRoot 'Geonexis Studio.exe'
+    $launcher = Join-Path $PSScriptRoot 'Animatic Studio.exe'
     $backup = Join-Path $PSScriptRoot 'target'
     if ((Test-Path -LiteralPath $launcher) -and
         ((Get-Item -LiteralPath $launcher -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {

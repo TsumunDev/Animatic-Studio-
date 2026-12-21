@@ -32,7 +32,7 @@ Use the local **Tsumun et Lye** shortcut in `examples/Studio-1.9.4`. Work on a c
 
 ## 1. Lancer sous Windows
 
-Use [the Windows build](../README.md#build-on-windows). Launch `Geonexis Studio.exe` from the repository root. Keep the matching engine and bridge in `releases/2.0.0-beta-repetition`. The previous installation remains runnable from `releases/1.9.4-robustesse/bin/geonexis-native.exe`.
+Use [the Windows build](../README.md#build-on-windows). Launch `Animatic Studio.exe` from the repository root. Keep the matching engine and bridge in `releases/2.0.0-beta-animatic-studio`. The original rehearsal build remains runnable from `releases/2.0.0-beta-repetition/bin/geonexis-native.exe`.
 
 La carte et l'OBJ n'ont besoin ni de Blender, ni de Python. Pour `.blend`, ouvre **Outils** si Blender ou Python ne sont pas trouvés et indique les exécutables installés. Python sert au pont Blender, pas à l'interface Rust. Les moyennes des PNG de packs utilisent aussi le lecteur Python existant. Le moteur, la fenêtre et le pont sont livrés ensemble : remplacer un binaire seul peut faire disparaître des fonctionnalités.
 
@@ -294,7 +294,7 @@ The client provides the base. Put up to 15 overlays above it. The top row wins. 
 
 ### Regions and viewport relief
 
-Open `Geonexis Studio.exe`. Under **Scène compacte → Régions indépendantes**, add two frames with their own filters and heights. **Chevauchements** counts intersecting pairs and lists up to eight, using exact block coordinates before filtering. Disjoint Y ranges do not count. When origins differ, **Exporter avec l’origine de la région 1…** applies the first XYZ to this run only. The normal export button uses each original setting. Both keep overlapping geometry and create one file per region. Do not combine duplicated surfaces without checking for overlap.
+Open `Animatic Studio.exe`. Under **Scène compacte → Régions indépendantes**, add two frames with their own filters and heights. **Chevauchements** counts intersecting pairs and lists up to eight, using exact block coordinates before filtering. Disjoint Y ranges do not count. When origins differ, **Exporter avec l’origine de la région 1…** applies the first XYZ to this run only. The normal export button uses each original setting. Both keep overlapping geometry and create one file per region. Do not combine duplicated surfaces without checking for overlap.
 
 For an optional overview, export a scene with both foreground and background. Choose **Navigation 8 × 8** on a frame with several sectors, mark one with **Éditer FG**, click **Préparer l’ouverture progressive**, then uncheck **Ouvrir Blender après l’export**. Open the untouched file with **Relief allégé…**. In the Solid view, zoom out to see the simplified backdrop around the detailed foreground. Press Esc to remove it. Direct opening, progressive loading and close exploration remain separate choices.
 

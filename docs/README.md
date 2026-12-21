@@ -1,6 +1,6 @@
-# Geonexis documentation
+# Animatic Studio documentation
 
-## Geonexis 2.0 · Current work
+## Animatic Studio 2.0 · Current work
 
 [2.0.0-beta · Répétition générale](HANDOFF/2.0.0-beta.md) · [Run the rehearsal](utilisation.md#rehearse-the-river-sequence)
 
