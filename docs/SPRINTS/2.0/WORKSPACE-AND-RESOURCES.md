@@ -14,6 +14,7 @@ Open a newly created stage and see where to add the cast, where to inspect it, a
 | Project explorer | Provide the full tree of a user-opened folder, inspired by Zed, alongside direct libraries for animations, sound and other project resources. Keep one identifiable file behind either view. |
 | Drag and drop | A clear preview precedes the drop. Release applies a compatible placement immediately by default. Allow cancellation before release and undo afterward. Keep the gesture customizable. |
 | Preferences | Make colours, element size, track heights, guides, navigation, preview controls and shortcut bindings easy to find and extensively adjustable. Expose optional technical actor details during work. |
+| Interaction feedback | Give buttons and selectable controls a short hover, focus and press response. Show the eligible target during a drag and acknowledge the committed result on release. Keep a reduced-motion preference with the same visible states. |
 
 ## First scene walkthrough
 
@@ -43,7 +44,9 @@ Use the existing contextual libraries as the entry point for production imports.
 | Sound onto timeline | Preview its start position and intended lane. | Create the intended cue with explicit sequence or shot timing based on the receiving track. |
 | Reference onto storyboard | Highlight the panel or insertion slot. | Attach the reference to the selected destination. A drop into an existing plan does not create a cut unless the target explicitly creates one. |
 
-Release feedback is brief and belongs to the interface. Preserve an optional precision mode for positioning after the pointer is released. Expose snap, default orientation and preview appearance in preferences. On Escape, invalid drop, changed target, missing file or incompatible revision, preserve the project and explain the issue locally. The same operation through keyboard, menu or drag must have the same editing and undo semantics.
+Use the same visible states for controls in Home, Carte, the stage, the timeline and review. Prefer brief transitions that keep the target and layout steady. Pointer feedback starts immediately and the action remains available while its transition plays. Keep the action, selection and success or failure legible with motion turned down or off. Only show success once the action has succeeded.
+
+Preserve an optional precision mode for positioning after the pointer is released. Expose snap, default orientation and preview appearance in preferences. On Escape, invalid drop, changed target, missing file or incompatible revision, preserve the project and explain the issue locally. The same operation through keyboard, menu or drag must have the same editing and undo semantics.
 
 ## Customization and inspection
 
@@ -54,12 +57,21 @@ Release feedback is brief and belongs to the interface. Preserve an optional pre
 - Keep editing aids and preview quality in the profile. A look adjustment that changes the reviewed or delivered image belongs to the project and reports which previews need a fresh check. Technical guides, drop feedback and selection states stay out of clean view and export.
 - Keep the contextual clipboard discoverable. Show what kind of content is available and the intended paste target. Candidate first cases are copying a shot reference and pasting compatible keys. Preserve normal text editing, reject an incompatible destination clearly and test undo for a completed paste.
 
+## UI implementation evidence
+
+The Windows package uses [eframe 0.38.1 with Wgpu](../../../native/Cargo.toml) and the resolved egui 0.38.1. The [map input](../../../native/src/map/selection.rs), [timeline](../../../native/src/stage/story/timeline.rs) and [thumbnail cards](../../../native/src/studio/home/cards.rs) are the implementation entry points to extend. Dear ImGui's [docking](https://github.com/ocornut/imgui/wiki/Docking) and [multi-viewports](https://github.com/ocornut/imgui/wiki/Multi-Viewports) are useful references for panel behavior. Keep the existing Rust UI stack unless a concrete production task shows a limitation worth a migration.
+
+- Use the existing pointer handling for exact timeline and map coordinates. Use [egui drag payloads and drop targets](https://docs.rs/egui/latest/egui/struct.Ui.html#method.dnd_drag_source) where item transfers fit their model, and small [per-widget transitions](https://docs.rs/egui/latest/egui/struct.Context.html#method.animate_bool_with_time) for visual feedback. Keep hover animation and drag preview local to the interface. A commit goes through the same project action as keyboard or agent input.
+- Keep layout profiles and panel sizes under Studio ownership. Test a detachable clean monitor through [native egui viewports](https://docs.rs/egui/latest/egui/viewport/index.html) with the actual Windows backend, including focus, two DPI scales and display removal. Detaching a monitor and full dockable layout are separate capabilities. Keep a working single-window layout and an easy reset path.
+- Draw the visible track range and list rows, with [row virtualization](https://docs.rs/egui/latest/src/egui/containers/scroll_area.rs.html) where heights permit. Cache timeline thumbnails and waveforms by source revision and zoom where useful. Keep media decoding, thumbnail generation and map work away from pointer handling. Compare input-to-preview latency and UI frame times on a cold library, a long timeline and a busy map with feedback on and off.
+- Adapt Zed's distinction between [quick preview and a persistent tab](https://zed.dev/docs/project-panel) for browsing references. Keep intentionally opened scenes and the project resume state predictable. Preserve direct filters in the source panel and use command search to surface less common actions and their bindings. Verify focus, keyboard and reduced-motion behavior in the shipped build.
+
 ## Acceptance and evidence
 
 1. Open a new stage on a real scene crop and frame the empty layout. Locate **Ajouter un personnage** without searching menus. Add the first actor, then add a clip and a camera. Record the change in visible controls at each point.
 2. Register a project source folder with an animation and an audio reference. Find the same file through the tree and library. Reveal its location. Try an unavailable folder, a moved file and an incompatible rig. The rest of the scene remains usable.
 3. Test a valid drop, Escape during preview, drop on an invalid target, and one-step undo after success. Compare the preview transform or time position with the saved result after reopening.
-4. Change an interface colour, the track height and a binding. Resolve a conflict and reset one preference. Reopen on one and two displays, including a narrow window. Record time to first useful stage, drag responsiveness and thumbnail loading on a stated fixture.
+4. Change an interface colour, the track height, snap behavior, interface motion and a binding. Resolve a conflict and reset one preference. Reopen on one and two displays, including a narrow window. Check that focus, target and committed result are clear with motion disabled. Record time to first useful stage, drag responsiveness and thumbnail loading on a stated fixture.
 5. Check selected actor details with facing different from travel, then at rest. Toggle individual aids, reopen the project and inspect a clean image or export for absent overlays.
 6. Copy a supported item to a compatible view, then try it in an incompatible one and in a focused text field. Verify the destination, refusal and undo path.
 

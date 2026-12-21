@@ -1,6 +1,6 @@
 # 2.6.1-beta · Production — Production and portability
 
-**Builds on** 2.1.1, 2.4.0 and 2.5.1. **Demonstrable result** Relink a library once and reopen a portable episode independently.
+**Builds on** 2.1.1, 2.4.0 and 2.5.1. **Demonstrable result** Reopen a project from its `.animatic` file, relink a moved library once, and verify an episode delivery in the requested format.
 
 **Status · Product design.** [Sprint index](../README.md) · [Roadmap](../../feuille-de-route-java.md#after-20) · [Workspace and resources](WORKSPACE-AND-RESOURCES.md) · [World and scene coverage](WORLD-AND-SCENE-COVERAGE.md)
 
@@ -31,9 +31,9 @@ Preserve the distinction between project edits, session state, short-term recove
 - During a disconnected drive or missing-file case, keep the episode and its approved preview browsable where locally available. Identify the affected source, scene and output, and preserve the existing verification and export checks. An unrelated or similarly named folder must not silently replace the intended library.
 - Keep original creations, linked resources, accepted deliveries and regenerable preview caches distinct in the project inspector. Treat relocating the library and changing an episode's selected source as distinct changes in the history.
 
-## Proposed Windows project document
+## Windows project document
 
-The director proposed a double-clickable `.animatic` file that opens Animatic Studio at the intended project context. Treat the extension as a candidate. The first design should use a small, versioned project document with a stable project identity and a resume target. The normal project can keep linked sources and its existing folder structure. Preparing a self-contained episode remains a separate explicit operation.
+Treat `.animatic` as the planned project document. Double-clicking it opens Animatic Studio at the intended project context. Use a small, versioned document with a stable project identity and a resume target. Keep the existing folder structure and linked sources available. Preparing a self-contained episode remains a separate explicit operation.
 
 - Use the Windows file association and the in-app open command to reach the same project-opening path. A project document should have a clear target: the normal saved resume state, or an explicitly chosen place such as a scene and its map, stage or animatic. A project entry does not restore unrelated windows or projects. **Reprendre la session** retains that role.
 - Store relative paths to project-local content when possible. After relocating a project, validate the identity and reuse the library relink workflow. If the exact scene or frame is unavailable, explain why and offer the nearest valid project context without silently creating a new project.
@@ -46,15 +46,29 @@ The director proposed a double-clickable `.animatic` file that opens Animatic St
 3. Reopen the result in a fresh context with the original library unavailable. Verify that every declared bundled reference resolves from the new root and that excluded resources are clearly shown. Keep the archive a separate copy with a traceable source revision.
 4. On cancellation, unavailable storage or a failed verification, keep the previous approved project and any already verified archive available. A partial candidate must not become the active episode.
 
+## Export the animatic or final video
+
+Use one **Exporter** action with three ordinary choices: **Animatique** or **Vidéo finale**, landscape **16:9** or vertical **9:16**, and the active French or English editing profile. Prefill the active language, use landscape as the initial episode preset, and allow the project to remember its preferred format. Export only the requested combinations. Advanced options can select several combinations, choose a scene or excerpt, and reuse named presets. Keep preset labels and settings separate from social platform names and changing upload requirements. Thumbnail production follows its own workflow.
+
+Use the selected language profile's timing and the requested aspect's framing. A vertical output uses a checked portrait camera or a proposed reframing that can be reviewed and saved for that aspect. Surface unavailable framing or media on the affected output. Changing the export selection preserves the montage and any existing approved camera. Show the planned type, language, aspect, range and available sources before launch.
+
+The animatic uses the studio's native preview and its existing fidelity checks. The final video uses the approved edit and matched Blender delivery. If final media must be rendered or refreshed, open the existing [render preparation and confirmation](SCREENING-AND-ALTERNATIVES.md#proposed-episode-review). An authorized agent can submit the same structured choices within its task scope and receives the same eligibility report and output record. Reuse an existing verified output only when its approved edit, framing and render inputs match.
+
 ## Acceptance
 
 ### Finished delivery and recovery
 
-Propose one reviewed delivery record for the approved animatic, the returned picture, the selected language and aspect, the audio mix and any subtitle or graphics files required by the delivery brief. Keep exact source revisions, frame range, audio sample alignment and the matching external project links. Resolve picture, audio and effects through the existing FilmCraft, SoundCraft and EffectCraft routes when qualified. Reuse playback in **Projection** to compare the delivered picture with the approved animatic and inspect the first changed shot. The studio owns the status and provenance. The designated finishing tool owns its editable project and creative changes.
+Propose one reviewed delivery record for the approved animatic, the returned picture, the selected language and aspect, the audio mix and any subtitle or graphics files required by the delivery brief. Use the approved revision of the [language profile](STORYBOARD-AND-ANIMATIC.md#readability-playback-and-interchange) and the selected aspect. Keep exact source revisions, frame range, audio sample alignment and the matching external project links. Resolve picture, audio and effects through the existing FilmCraft, SoundCraft and EffectCraft routes when qualified. Reuse playback in **Projection** to compare the delivered picture with the approved animatic and inspect the first changed shot. The studio owns the status and provenance. The designated finishing tool owns its editable project and creative changes.
 
 Check candidate media for missing frames, wrong variants, a changed middle frame, incorrect trim or sample alignment and unsupported colour or alpha. For an interrupted render, resume only verified compatible ranges after rechecking the exact camera, rig, look and asset revisions. Keep the previous accepted image and mix available until the entire delivery is reviewed. Treat optional uploads or publishing as separate actions.
 
 When collecting an episode for archiving or transfer, retain completed task receipts and output provenance as project history. A copied project does not carry the original host's active scope, queue authority or connector registration. To continue work after a move, rebind the job to the verified project and inputs and obtain the new context through the [background workflow](BACKGROUND-WORK.md#scope-conflicts-and-recovery).
+
+### Export cases
+
+1. Open a bilingual episode with a longer English cut. Select French landscape and English portrait for the animatic. Verify that only those outputs are produced, with the right camera, frame range, audio and identity. Reopen the episode and confirm that the original timelines are unchanged.
+2. Request a portrait final video without eligible portrait framing. Show what needs review. Add and approve a portrait camera, then request the final video again and confirm that any required Blender intervention follows render preparation. Verify the approved landscape output is still available.
+3. Submit the same export selection from the interface and as an authorized agent. Verify identical eligibility and version identity. A failed or cancelled render preserves the last verified file. Resume without redoing independent outputs that still match.
 
 ### Portability cases
 

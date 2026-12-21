@@ -12,6 +12,12 @@ An intention can be locked for the primary draft, and an identified alternative 
 
 Allow explicit approval by decision, alongside full-scene approval. For example, **Garder ce cadrage** protects the reviewed camera and framing for the identified shot, aspect and relevant range while timing and the other shots stay editable. Record the version and authority of that decision. Keep **Valider la scène** available for a whole-scene review. If a duration or cut change exposes frames outside the reviewed range or changes the reveal, show that consequence for review. Preserve the accepted camera values until the director explicitly approves a camera change.
 
+## Corrections shared across language versions
+
+When a framing correction affects French and English, prepare one review proposal with the result visible in each cut. Align the previews by story beat and show each cut's actual frame range, transitions and selected aspect. The director can approve both reviewed results together or adopt the correction for one language. Apply the same workflow when both cuts already have approved revisions and keep those revisions available for comparison and recovery.
+
+Record the accepted correction against each selected profile, aspect and reviewed revision. A stale or incomplete preview prevents approval for that scope. Refresh the affected preview or explicitly narrow the approval to the current one. Keep each profile's cut timing, sound and unrelated approvals intact. Flag only the delivery variants affected by the accepted change for a fresh render check.
+
 ## First use
 
 The script asks the director to hide Lye until Tsumun turns. Show the complete primary draft with the reveal protected. Offer a separate candidate that reveals Lye early, with its deliberate difference identified before playback. Play and compare the same story moment in both choices, retaining a simple full-scene reading.
@@ -28,7 +34,7 @@ The script asks the director to hide Lye until Tsumun turns. Show the complete p
 
 Continue the existing Orchestre rehearsal from its completed draft. Preserve the same episode and source revisions, then issue one correction affecting only one scene. The revised episode is the next screening candidate, with the original still playable. Verify which shot windows need review again and which existing checks and assets can be reused.
 
-In the simple view, start playback of the complete episode with its selected language and aspect fixed for that review. From a pause, add a note at the playhead or open an alternative from the active scene. Return to the cut at the matching story moment. Before keeping a version, show pending notes, affected locked choices and whether the preview is current. Keep scope explicit for **Valider la scène** and a proposed **Garder cette version de l’épisode**. Both restore the accepted reference by identity after reopening.
+In the simple view, start playback of the complete episode with its selected language and aspect fixed for that review. Make the current plan and active note apparent in the timeline and keep the selection stable when resuming playback. Reuse the [workspace interaction feedback](WORKSPACE-AND-RESOURCES.md#drop-gestures) for markers and controls. Keep the clean screening image free of editor feedback. From a pause, add a note at the playhead or open an alternative from the active scene. Return to the cut at the matching story moment. Before keeping a version, show pending notes, affected locked choices and whether the preview is current. Keep scope explicit for **Valider la scène** and a proposed **Garder cette version de l’épisode**. Both restore the accepted reference by identity after reopening.
 
 In the advanced view, show the source revision, exact image or story-event anchor, comparison frames and the dependencies behind partial adoption. Separate a note that has moved with its story event from a note whose image no longer exists. Keep an alternative editable and visibly labelled while the accepted cut plays independently.
 
@@ -36,7 +42,7 @@ In the advanced view, show the source revision, exact image or story-event ancho
 
 **Proposed agent handoff.** Use one action, **Confier les retouches**, from the existing review notes. After screening, it takes the selected notes as a batch. During a pause, the same action can use just the current note. Both entry points show the affected scene and source revision and create the same kind of reviewed task in the existing **Agents** panel. A note remains open until its correction is reviewed. Preserve approved choices and show a stale or conflicting note at its original context before applying any proposed change.
 
-**Render handoff.** After episode review, offer approval alone or approval followed by [render preparation](STAGE-AND-BLENDER.md#from-accepted-animatic-to-render). The combined shortcut opens the same preparation view with the exact episode version selected. The director confirms the render scope after reviewing the required interventions and can leave the animatic approved for later.
+**Render handoff.** After episode review, offer approval alone or approval followed by [render preparation](STAGE-AND-BLENDER.md#from-accepted-animatic-to-render). The combined shortcut opens the same preparation view with the exact episode version selected. The director confirms the render scope after reviewing the required interventions and can leave the animatic approved for later. The same preparation accepts the selected language, aspect and range from [Exporter](PRODUCTION-AND-PORTABILITY.md#export-the-animatic-or-final-video).
 
 ### Rehearsal cases
 
@@ -47,3 +53,4 @@ In the advanced view, show the source revision, exact image or story-event ancho
 5. Play the same episode in continuous and note-review modes. Verify that only note review pauses and that two unresolved notes at one moment appear together. Resolve one, leave one open and continue playback. Verify that a stale anchor and notes on another cut or aspect do not trigger the wrong stop.
 6. Submit a batch after screening, then use the same action for a single note from a paused frame. Reuse the same underlying notes and task state, refuse a stale correction and expose progress in **Agents**. Open the returned correction from either view and review it against the same approved reference.
 7. Approve an episode and close render preparation, then reopen it from the approved version. Compare that request with the screening shortcut. Introduce a manual Blender edit before launch and verify that the affected intervention requires a fresh review while the prior approved animatic and verified render remain available.
+8. Prepare a shared framing correction for already approved French and English cuts with different cut boundaries. Compare it in both, accept it once for both and verify both review records and affected deliveries. Repeat with one language selected and with a stale preview in the other. Reopen and verify the untouched profile and both earlier approved versions are still available.
