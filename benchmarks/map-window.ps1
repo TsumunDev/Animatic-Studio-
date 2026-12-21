@@ -1,4 +1,4 @@
-# From Geonexis, pass a disposable closed world and a new filename prefix outside the save.
+# From the Animatic Studio checkout, pass a disposable closed world and a new filename prefix outside the save.
 param(
     [Parameter(Mandatory=$true)][ValidateSet('0.6.5','0.6.7','0.6.8','0.6.9','0.7.0','0.7.1','0.7.1-navigation','0.7.1-adaptive')][string]$Version,
     [Parameter(Mandatory=$true)][string]$World,

@@ -14,6 +14,7 @@ impl Editor {
     }
     pub(in crate::stage) fn select(&mut self, id: u64) {
         self.poses.cancel();
+        self.acting = None;
         self.replacement = None;
         self.selected = Some(id);
         self.delete = false;
@@ -373,6 +374,9 @@ impl Live {
             ui.weak("Choisis un élément, puis clique au sol pour le placer. La sauvegarde Java reste intacte.");
             return;
         };
+        self.acting_panel(ui, &original, t);
+        self.handoff_panel(ui, &original, t);
+        let cast = &self.board.doc.cut.cast;
         let mut item = original.clone();
         let mut key = item.sample(t);
         let before = key.clone();
@@ -435,9 +439,11 @@ impl Live {
                     }
                 });
             }
-            ui.horizontal_wrapped(|ui|{
-                ui.add(DragValue::new(&mut key.yaw).prefix("Lacet  ").suffix("°").speed(0.5).range(-720.0..=720.0));
-                ui.add(DragValue::new(&mut item.scale).prefix("Échelle  ").speed(0.01).range(0.05..=10.).fixed_decimals(2));
+            ui.add_enabled_ui(!item.has_handoffs(), |ui| {
+                ui.horizontal_wrapped(|ui|{
+                    ui.add(DragValue::new(&mut key.yaw).prefix("Lacet  ").suffix("°").speed(0.5).range(-720.0..=720.0));
+                    ui.add(DragValue::new(&mut item.scale).prefix("Échelle  ").speed(0.01).range(0.05..=10.).fixed_decimals(2));
+                });
             });
             if actor{
                 let exact=key.at==t;
@@ -480,7 +486,11 @@ impl Live {
                 }
                 pose_fields(ui,&mut self.editor,&item,&mut key,t);
             } else {
-                attachment_fields(ui,&mut self.editor,cast,&original,&mut item,&mut key,t);
+                if item.has_handoffs() {
+                    ui.weak("Le porteur suit les contacts du montage.");
+                } else {
+                    attachment_fields(ui,&mut self.editor,cast,&original,&mut item,&mut key,t);
+                }
             }
             if ui.small_button("Retirer…").clicked() {
                 self.editor.delete = true;
@@ -490,7 +500,7 @@ impl Live {
             let links = cast
                 .items
                 .iter()
-                .filter(|i| i.link.as_ref().is_some_and(|l| l.target == item.id))
+                .filter(|i| i.ever_held_by(item.id))
                 .count();
             let mut keep = false;
             let modal = egui::Modal::new(egui::Id::unique("remove-stage-item")).show(ui.ctx(), |ui| {
@@ -538,10 +548,7 @@ impl Live {
                 }
                 let items = &mut cut.cast.items;
                 if delete {
-                    if items
-                        .iter()
-                        .any(|i| i.link.as_ref().is_some_and(|l| l.target == item.id))
-                    {
+                    if items.iter().any(|i| i.ever_held_by(item.id)) {
                         return Err("Détache d’abord les accessoires de cet acteur.".into());
                     }
                     items.retain(|i| i.id != item.id);

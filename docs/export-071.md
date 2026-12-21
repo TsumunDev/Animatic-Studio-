@@ -1,4 +1,4 @@
-# Geonexis 0.7.1 · scènes compactes Java
+# Animatic Studio 0.7.1 · scènes compactes Java
 
 [Reprise](HANDOFF/README.md) · [Référence 0.7.0](export-070.md) · [Feuille de route](feuille-de-route-java.md)
 
@@ -35,7 +35,7 @@ Use the original 0.7.0 dense file and the compressed MiEx USD import from the Or
 | Scene | First run FPS | Second run FPS | Second p95 | Second peak RAM |
 |---|---:|---:|---:|---:|
 | Rivage, `rivage512` and `gx` | 26.93 | 32.48 | 47.56 ms | 2.03 GiB |
-| Geonexis 0.7.0, `legacy512` and `old` | 6.14 | 9.86 | 132.27 ms | 3.53 GiB |
+| Animatic Studio 0.7.0, `legacy512` and `old` | 6.14 | 9.86 | 132.27 ms | 3.53 GiB |
 | MiEx, `base512` and `mx` | 6.75 | 4.83 | 342.10 ms | 5.80 GiB |
 
 ### P2 verification
@@ -106,7 +106,7 @@ Sur 512², X 128…159 et Z −48…−17, ouverture directe des trois fichiers 
 | 0.7.0 (`old512`) | 13,76 | 88,32 | 10,41 | 3,55 |
 | MiEx, import USD compressé (`mx512`) | 9,99 | 110,62 | 19,71 | 5,65 |
 
-Les scènes MiEx et Geonexis n’ont pas la même représentation des modèles et des matériaux. Aucun débit MiEx n’est attribué aux grandes tailles après les arrêts mémoire documentés plus bas. Sur 512² entre Geonexis adaptatif et Orbit, les 8 138 893 surfaces des 16 secteurs correspondent à la précision du banc. Les rendus Workbench paysage et feuillage ont un écart absolu moyen de 0,033 et 0,072 sur 255. Respectivement 0,065 % et 0,205 % des pixels diffèrent de plus de 10 sur au moins un canal. Les images ne sont donc pas strictement identiques.
+Les scènes MiEx et Animatic Studio n’ont pas la même représentation des modèles et des matériaux. Aucun débit MiEx n’est attribué aux grandes tailles après les arrêts mémoire documentés plus bas. Sur 512² entre Animatic Studio adaptatif et Orbit, les 8 138 893 surfaces des 16 secteurs correspondent à la précision du banc. Les rendus Workbench paysage et feuillage ont un écart absolu moyen de 0,033 et 0,072 sur 255. Respectivement 0,065 % et 0,205 % des pixels diffèrent de plus de 10 sur au moins un canal. Les images ne sont donc pas strictement identiques.
 
 ### Reprise, régions et rayons
 
@@ -191,7 +191,7 @@ Sur 512² à l’ouverture directe, un passage donne 50,12 images/s et 1,95 Gio 
 
 La [réouverture du fichier autonome](../benchmarks/qa-0.7.1/adaptive/reopen.json) retrouve les maillages évalués des 96 secteurs, 24 zones, quatre secteurs de premier plan, 541 matériaux et 474 images intégrées. Les 64 secteurs du 1 024² totalisent 18 451 549 quads et 348 images.
 
-Les [comparaisons de surface](../benchmarks/qa-0.7.1/adaptive/tests.txt) utilisent `compact_surface.py` avec la même grille et les fichiers Navigation comme références. Le banc déplie chaque rectangle en faces unitaires, regroupe par signature du matériau et image intégrée, garde les doublons et l’ordre des coins, puis compare les coordonnées et UV arrondies à 10⁻⁴. Les **47 439 741 surfaces de la carte 1 536 × 1 024** concordent sur les 96 secteurs, sans groupe différent. Un premier essai intermédiaire a atteint le délai de six minutes. Le contrôle final, effectué par lots de huit secteurs et avec le tri par matériau mutualisé, s’est terminé en 388,41 s pour les deux fichiers. Le pic RAM de cette comparaison est de 3,40 Gio. Les 8 138 893 surfaces du 512² concordent aussi. Les 74 313 du test GXOverride concordent également avec la première 0.7.1, X 135…136, Z −33…−32, origine 2160, 0, −528 et préréglage isométrique. L’absence d’écart entre exports Geonexis n’établit pas la fidélité de tous les modèles au jeu.
+Les [comparaisons de surface](../benchmarks/qa-0.7.1/adaptive/tests.txt) utilisent `compact_surface.py` avec la même grille et les fichiers Navigation comme références. Le banc déplie chaque rectangle en faces unitaires, regroupe par signature du matériau et image intégrée, garde les doublons et l’ordre des coins, puis compare les coordonnées et UV arrondies à 10⁻⁴. Les **47 439 741 surfaces de la carte 1 536 × 1 024** concordent sur les 96 secteurs, sans groupe différent. Un premier essai intermédiaire a atteint le délai de six minutes. Le contrôle final, effectué par lots de huit secteurs et avec le tri par matériau mutualisé, s’est terminé en 388,41 s pour les deux fichiers. Le pic RAM de cette comparaison est de 3,40 Gio. Les 8 138 893 surfaces du 512² concordent aussi. Les 74 313 du test GXOverride concordent également avec la première 0.7.1, X 135…136, Z −33…−32, origine 2160, 0, −528 et préréglage isométrique. L’absence d’écart entre exports Animatic Studio n’établit pas la fidélité de tous les modèles au jeu.
 
 Sur le 512², `benchmarks/compact_frame.py` compare deux cadrages Workbench en 960 × 640, huit échantillons, avec et sans `--canopy`. L’écart absolu moyen entre les composantes RVB est de 0,093 sur 255 pour le paysage et de 0,131 pour la canopée. Respectivement 0,178 % et 0,354 % des pixels diffèrent de plus de 10 sur au moins un canal. Les images ne sont donc pas strictement identiques.
 
@@ -304,7 +304,7 @@ Windows 11, Ryzen 5 7535HS, 31,32 Gio, RTX 2050 et Radeon intégrée, Blender 5.
 
 ### Intégrité et aspect
 
-Après réouverture, les trois modes du 512² retrouvent les **8 138 893 surfaces unitaires** du témoin Geonexis développé, sans secteur différent. Le contrôle découpe les rectangles, trie par matériau et conserve les doublons, les coins ordonnés, les UV à 10⁻⁴ près, les textures et les teintes. Même résultat pour les 74 313 surfaces du pack GXOverride sur les herbes (X 135…136, Z −33…−32, origine 2160, 0, −528, isométrique) et les 114 343 du cas avec six objets séparés (X 145…147, Z −42…−40, origine 2344, 64, −648).
+Après réouverture, les trois modes du 512² retrouvent les **8 138 893 surfaces unitaires** du témoin Animatic Studio développé, sans secteur différent. Le contrôle découpe les rectangles, trie par matériau et conserve les doublons, les coins ordonnés, les UV à 10⁻⁴ près, les textures et les teintes. Même résultat pour les 74 313 surfaces du pack GXOverride sur les herbes (X 135…136, Z −33…−32, origine 2160, 0, −528, isométrique) et les 114 343 du cas avec six objets séparés (X 145…147, Z −42…−40, origine 2344, 64, −648).
 
 Un premier rendu de canopée présentait des taches noires malgré cette concordance. Les normales lissées entre faces voisines sont désormais remplacées explicitement par un ombrage plat. Le contrôle Workbench compare à la 0.7.0 mise à plat en mémoire, à cadrage égal (960 × 640, 8 échantillons). L’écart absolu moyen RVB atteint 0,442 sur 255 et 1,106 % des pixels diffèrent de plus de 10 sur au moins un canal. Les images ne sont donc pas identiques. Ce contrôle ne qualifie ni Cycles ni tous les packs.
 
@@ -326,7 +326,7 @@ Le plafond compact passe de 4 096 à 6 144 chunks, celui des positions denses de
 
 ## Navigation mesurée dans Blender
 
-Les [relevés détaillés](../benchmarks/qa-0.7.1/viewport.json) conservent les temps par image. Fenêtre 1 280 × 800, zone 3D 1 048 × 683 en Solide / Texture, rotation identique, 35 dessins distincts, 30 intervalles après amorçage. Le p95 est le 29ᵉ intervalle du plus court au plus long. Le premier dessin inclut le démarrage du processus. Pour le 512² et le 1 024² en ouverture normale, Geonexis donne la médiane de trois processus successifs par mode, ordre alterné et cache système non purgé. Les parcours par zones et MiEx sont des passages uniques. La charge de Windows reste variable.
+Les [relevés détaillés](../benchmarks/qa-0.7.1/viewport.json) conservent les temps par image. Fenêtre 1 280 × 800, zone 3D 1 048 × 683 en Solide / Texture, rotation identique, 35 dessins distincts, 30 intervalles après amorçage. Le p95 est le 29ᵉ intervalle du plus court au plus long. Le premier dessin inclut le démarrage du processus. Pour le 512² et le 1 024² en ouverture normale, Animatic Studio donne la médiane de trois processus successifs par mode, ordre alterné et cache système non purgé. Les parcours par zones et MiEx sont des passages uniques. La charge de Windows reste variable.
 
 RAM et GPU indiquent le maximum échantillonné en Gio, sur le processus pour une ouverture normale et sur la seule phase pour un parcours par zones. Windows fournit aussi un pic résident global (`peak`). Relevé RAM toutes les 100 ms environ et compteurs GPU dédiés du processus via CIM toutes les 500 ms environ, cumulés sur les adaptateurs, sans attribution à une carte précise. La mémoire partagée est séparée dans le JSON. Ces relevés peuvent manquer les pointes brèves. Les compteurs ne mesurent ni un rendu EEVEE ou Cycles, ni les appels de dessin du pilote.
 
@@ -366,12 +366,12 @@ Sur le même parcours `full-steps`, la 0.7.0 termine le palier de 768 secteurs �
 
 ### Référence MiEx
 
-Le [code de référence](parite-miex.md) est le commit `631e9fc2fde8c749bf59d4c3495492e62a83ef6c`. L’étude de `FaceOptimiser` a guidé le contrôle des matériaux et de la répétition des textures. La fusion et les prototypes Geonexis sont calculés dans le moteur Rust. Le banc MiEx reprend les packs `BlenderEEVEE` et `base_resource_pack`, la géométrie render via USD et l’extension Blender, sans LOD, suppression de grottes, animations ou entités. Utiliser uniquement une copie jetable du monde pour MiEx.
+Le [code de référence](parite-miex.md) est le commit `631e9fc2fde8c749bf59d4c3495492e62a83ef6c`. L’étude de `FaceOptimiser` a guidé le contrôle des matériaux et de la répétition des textures. La fusion et les prototypes Animatic Studio sont calculés dans le moteur Rust. Le banc MiEx reprend les packs `BlenderEEVEE` et `base_resource_pack`, la géométrie render via USD et l’extension Blender, sans LOD, suppression de grottes, animations ou entités. Utiliser uniquement une copie jetable du monde pour MiEx.
 
 - **512²**. Réouverture cette session du témoin MiEx compressé du [banc 0.6.9](export-069.md), 5 122 735 faces stockées et 241 images. Les 169,06 s d’export USD et 79,55 s de conversion hors recompression sont les chronométrages historiques. Les chiffres de navigation du tableau sont ceux du nouveau passage.
 - **1 024²**. [Commande adaptée](../benchmarks/qa-0.7.1/miex-1024.json) aux mêmes blocs et à la même plage Y. Reprendre les [commandes Java et Blender](export-069.md) avec Java 25.0.3, `-Xmx6g` et `-XX:ActiveProcessorCount=6`. Le centre recalculé par MiEx est (2559, 261, −512). L’export USD aboutit en 591,48 s sous charge concurrente. Le lanceur ne donne pas un pic fiable de la JVM. L’import `benchmarks/import_miex.py` a franchi le seuil de 9 200 Mio après 150,76 s, à 9 716 629 504 octets résidents observés. Le banc a interrompu le processus. Aucun temps final d’import, fichier achevé, pic final ou débit d’affichage MiEx ne peut être déduit sur cette taille.
 
-Les deux logiciels diffèrent en occlusion, teintes, fluides, modèles et matériaux. Geonexis conserve notamment ses limites sur l’eau en pente, les blocs immergés et les textures animées. Une sélection commune permet de comparer ces parcours, sans conclure à une équivalence visuelle entre moteurs.
+Les deux logiciels diffèrent en occlusion, teintes, fluides, modèles et matériaux. Animatic Studio conserve notamment ses limites sur l’eau en pente, les blocs immergés et les textures animées. Une sélection commune permet de comparer ces parcours, sans conclure à une équivalence visuelle entre moteurs.
 
 ## Coût affiché dans la fenêtre
 

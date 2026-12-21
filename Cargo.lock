@@ -35,7 +35,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "geonexis"
+name = "animatic-studio-engine"
 version = "0.3.1"
 dependencies = [
  "crc32fast",

@@ -1,6 +1,65 @@
 # Changelog
 
+## Studio name and compatibility
+
+- Use **Animatic Studio** across the desktop UI, command-line tools, Blender export labels and active documentation.
+- Package the Windows engine and desktop app as `animatic-studio-engine.exe` and `animatic-studio-native.exe`. Existing project manifests, profiles and Blender terrain remain readable.
+
 [Documentation](README.md) · [English translations of historical commits](#historical-commit-messages)
+
+## 2.5.1-beta Projection · Local candidate
+
+- Seal a complete Orchestre pass for native episode playback and compare
+  screening versions at the corresponding shot and frame.
+- Preserve image and story-event notes, optional note pauses, specific
+  framing decisions and episode approval across reopening and recuts.
+
+## 2.5.0-beta.1 Fichiers · Local candidate
+
+- Open standalone folders and read Markdown, common images, MP4, text
+  and binary excerpts in the file workspace. Follow Markdown file, heading
+  and web links from the reading view. Keep dedicated file tabs
+  and return to the same project view.
+- Show the local repository and branch in the file tree and on Home.
+- Add back and forward arrows and search controls, fix the narrow Home
+  help layout and align the primary world and project actions.
+
+## 2.5.0-beta Orchestre · Local candidate
+
+- Hand off a local script from Carte and follow its scenes through a
+  recoverable review pass. Keep scope, scene excerpts, timings and route
+  notes with the project. Open the linked editable scene from its review.
+- Retain compatible scene evidence across a new handoff, with a timed
+  sketch when terrain or shot evidence is unavailable.
+
+## 2.4.1-beta Welt · Local candidate
+
+- Preview and revise the natural surface in Carte, then open the accepted
+  relief on the native stage. Restore the previous terrain revision on demand.
+- Validate a selective Java snapshot from the separately installed Welt
+  exporter with explicit checks of the header and chunk versions.
+
+## 2.4.0-beta Passerelles · Local candidate
+
+- Verify a Blender sequence as a separate review candidate before replacing
+  the shot's current reference. Keep scene, camera, format and frame receipt
+  with the project when reopening.
+
+## 2.3.1-beta Planches · Local candidate
+
+- Export the displayed storyboard layout as a local PNG, with a selected
+  range and optional annotations.
+- Add ordered panels at several frames within one shot.
+
+## 2.2.2-beta Réalisation · Local candidate
+
+- Frame an actor or rehearse a reveal with the saved cameras, compare the proposed views and apply the edit with one undo.
+- Keep the existing acting, marks and locked audio on scene time.
+
+## 2.2.1-beta Plateau et Blender · Local candidate
+
+- Follow an evaluated actor's head from a temporary lens. Return to the previous inspection view.
+- Record editorial approval for an active montage and inspect the scene, camera and Blender frame before opening.
 
 ## 2.2.0-beta Animatique r2 · Local candidate
 

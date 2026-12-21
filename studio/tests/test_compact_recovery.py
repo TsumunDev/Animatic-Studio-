@@ -28,7 +28,7 @@ class RecoveryTests(unittest.TestCase):
         self.model = self.pack / "assets/example/models/block/a.json"
         self.model.parent.mkdir(parents=True)
         self.model.write_bytes(b"123")
-        self.args = SimpleNamespace(geonexis=engine, assets=self.archive, pack=[self.pack],
+        self.args = SimpleNamespace(engine=engine, assets=self.archive, pack=[self.pack],
                                     origin=[0, 0, 0], scene_preset="raw", focus=False,
                                     foreground=[], rules=None, y_range=None, bounds=[-1, 0, 0, 0],
                                     xz_range=None,

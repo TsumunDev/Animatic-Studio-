@@ -16,7 +16,10 @@ impl MapRaster {
             v.capacity() * size_of::<String>() + v.iter().map(String::capacity).sum::<usize>()
         };
         let pixels = self.dimensions[0] * self.dimensions[1];
-        pixels * (size_of::<geonexis::terrain::Cell>() + 2 * size_of::<Option<u16>>() + 4)
+        pixels
+            * (size_of::<animatic_studio_engine::terrain::Cell>()
+                + 2 * size_of::<Option<u16>>()
+                + 4)
             + p.water.capacity()
             + palette(&p.biome_palette)
             + palette(&p.block_palette)

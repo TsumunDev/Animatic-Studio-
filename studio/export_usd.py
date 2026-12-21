@@ -1,4 +1,4 @@
-"""Convert a self-contained Geonexis compact scene to a portable USD folder."""
+"""Convert a self-contained Animatic Studio compact scene to a portable USD folder."""
 import argparse
 import hashlib
 import json
@@ -21,7 +21,8 @@ MAX_FRAMES = 600
 MAX_TEXTURES = 4096
 MAX_PACKED_BYTES = 768 * 1024**2
 MAX_OBJECTS = 65_536
-TERRAIN = {"Geonexis Foreground", "Geonexis Background"}
+TERRAIN = {f"{brand} {layer}" for brand in ("Animatic Studio", "Geonexis")
+           for layer in ("Foreground", "Background")}
 METADATA = (
     "geonexis_world_origin_xyz", "geonexis_world_origin_xz",
     "geonexis_bounds_chunks", "geonexis_bounds_blocks_xz", "geonexis_y_range",
@@ -40,7 +41,7 @@ def candidate_paths(source, dest):
         raise ValueError("Utilise un chemin de disque local pour l’export USD.")
     source = source.resolve(strict=True)
     if source.suffix.lower() != ".blend" or not source.is_file():
-        raise ValueError("Choisis un fichier .blend compact Geonexis.")
+        raise ValueError("Choisis un fichier .blend compact Animatic Studio.")
     if not 0 < source.stat().st_size <= MAX_BLEND_BYTES:
         raise ValueError("Fichier Blender hors de la limite USD de 4 Gio.")
     # Keep the last component unresolved so a dangling link still collides.
@@ -94,9 +95,9 @@ def scene_metadata(scene):
             or not isinstance(xyz, list) or len(xyz) != 3
             or not isinstance(bounds, list) or len(bounds) != 4
             or type(faces) is not int or not 1 <= faces <= MAX_FACES):
-        raise ValueError("Scène compacte Geonexis invalide ou trop grande pour USD.")
+        raise ValueError("Scène compacte Animatic Studio invalide ou trop grande pour USD.")
     if (scene.unit_settings.system, scene.unit_settings.scale_length) != ("METRIC", 1.0):
-        raise ValueError("L’export USD attend l’échelle Geonexis de 1 mètre par bloc.")
+        raise ValueError("L’export USD attend l’échelle Animatic Studio de 1 mètre par bloc.")
     return properties
 
 

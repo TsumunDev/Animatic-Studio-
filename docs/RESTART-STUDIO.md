@@ -17,7 +17,7 @@ Resume the Animatic Studio beta roadmap discussion for my New World workflow. Re
 
 Stay in discussion mode. Do not start a development sprint, change a project, build, install, register a connector, commit or push. Verify any technical claim that matters against the current source, installed package and tools actually available. A previous host test does not guarantee access in this chat.
 
-I direct in Geonexis and discuss proposals in Codex. Blockbench owns assets and animation authoring. Blender owns production and final rendering. I want a faithful Minecraft animatic, compact dark controls, reversible changes and no silent replacement of manual work.
+I direct in Animatic Studio and discuss proposals in Codex. Blockbench owns assets and animation authoring. Blender owns production and final rendering. I want a faithful Minecraft animatic, compact dark controls, reversible changes and no silent replacement of manual work.
 
 Read docs/HANDOFF/VISION-STUDIO.md in full. I have approved both a visual storyboard before any map or model and direct entry into the 3D stage. Keep both in one project. Explore the application before and after 2.0, through the proposed 3.0 series workflow. Reconcile what is proven, partial, planned, worth rethinking, awaiting my decision or deferred. Check what changed during beta development.
 

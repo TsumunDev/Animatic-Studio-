@@ -81,7 +81,7 @@ impl Query {
             .as_deref()
             .is_some_and(|kind| !TERRAIN_KINDS.contains(&kind))
         {
-            return Err("Search terrain must be a Geonexis surface class".into());
+            return Err("Search terrain must be a Animatic Studio surface class".into());
         }
         if self
             .biome

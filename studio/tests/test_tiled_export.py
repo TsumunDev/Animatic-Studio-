@@ -240,8 +240,8 @@ assert any(o.type == "LIGHT" for o in scene.objects)
 def tile_names(name):
     collection = scene.collection.children[name]
     return sorted(child.name for child in collection.children)
-assert tile_names('Geonexis Foreground') == ['Tile 0, 0', 'Tile 1, 1']
-assert tile_names('Geonexis Background') == ['Tile 0, 1', 'Tile 1, 0']
+assert tile_names('Animatic Studio Foreground') == ['Tile 0, 0', 'Tile 1, 1']
+assert tile_names('Animatic Studio Background') == ['Tile 0, 1', 'Tile 1, 0']
 """
         subprocess.run([*prefix, str(assembled), "--python-exit-code", "1", "--python-expr", check],
                        check=True, timeout=60)

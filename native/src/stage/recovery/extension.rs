@@ -11,7 +11,7 @@ pub(super) struct Extension {
 }
 
 fn stamp(p: &Project, dimension: &str, b: Bounds) -> R<[u8; 32]> {
-    let dir = geonexis::world::region_dir(p.region(dimension)?)
+    let dir = animatic_studio_engine::world::region_dir(p.region(dimension)?)
         .map_err(|_| "Régions Java inaccessibles.")?;
     let mut files = std::collections::BTreeSet::new();
     for x in b[0]..=b[2] {

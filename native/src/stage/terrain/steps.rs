@@ -1,7 +1,7 @@
 //! Stairs use the skin of a 2×2×2 occupancy grid. UVs come from the Java resolver.
 use super::slabs::{Face, Model};
 use super::{Mesh, Palette, Volume};
-use geonexis::mesh::Block;
+use animatic_studio_engine::mesh::Block;
 
 pub(super) fn key(id: &str, props: &[(String, String)]) -> Option<String> {
     if !id.starts_with("minecraft:") || !id.ends_with("_stairs") || id.len() > 90 {

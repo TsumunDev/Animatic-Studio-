@@ -1,20 +1,20 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-  Test the installed Geonexis window at its initial whole-world scale, not a local zoom.
+  Test the installed Animatic Studio window at its initial whole-world scale, not a local zoom.
 .DESCRIPTION
   Pass an already generated, closed, disposable Java save whose extent exceeds the detail window.
   No Minecraft/Blender process is needed. The test only reads the save. It keeps two small
   JSON files under a fresh system-temp directory, never in the save. A pass exercises
   native painting and measured nonempty terrain, not a manual visual-fidelity comparison.
 .PARAMETER Native
-  Path to geonexis-native.exe.
+  Path to animatic-studio-native.exe.
 .PARAMETER Engine
-  Path to geonexis-studio.exe with map-tile support.
+  Path to animatic-studio-engine.exe with map-tile support.
 .PARAMETER World
   World root of the test copy, or its region directory.
 .EXAMPLE
-  .\benchmarks\test-map-terrain-windows.ps1 -Native .\bin\geonexis-native.exe -Engine .\bin\geonexis-studio.exe -World C:\QA\world
+  .\benchmarks\test-map-terrain-windows.ps1 -Native .\bin\animatic-studio-native.exe -Engine .\bin\animatic-studio-engine.exe -World C:\QA\world
 #>
 [CmdletBinding()]
 param(

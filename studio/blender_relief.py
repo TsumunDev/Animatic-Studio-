@@ -11,8 +11,10 @@ MAX_CELLS = 100_000  # 6,144 chunks at 16 samples per chunk
 
 
 def background(scene):
-    bg = scene.collection.children.get("Geonexis Background")
-    fg = scene.collection.children.get("Geonexis Foreground")
+    bg = (scene.collection.children.get("Animatic Studio Background")
+              or scene.collection.children.get("Geonexis Background"))
+    fg = (scene.collection.children.get("Animatic Studio Foreground")
+              or scene.collection.children.get("Geonexis Foreground"))
     if not (scene.get("geonexis_compact") and scene.get("geonexis_focus") and fg and bg
             and 0 < len(bg.children) == scene.get("geonexis_zones") <= 128
             and not bg.hide_viewport and not bg.hide_render):
@@ -57,7 +59,7 @@ def sample(obj, grid, x0, y0):
     """Use stored coordinates only. Do not evaluate hidden geometry nodes."""
     if (obj.type != "MESH" or obj.hide_render or obj.hide_viewport
             or obj.parent or tuple(obj.scale) != (1,1,1) or any(obj.rotation_euler)):
-        raise ValueError("Utilise une scène Geonexis sans retouches.")
+        raise ValueError("Utilise une scène Animatic Studio sans retouches.")
     mesh = obj.data
     n = len(mesh.vertices)
     if n > 2400000 or len(mesh.loops) > 2400000:
@@ -132,7 +134,8 @@ def triangles(cells, scene):
     ox,_,oz = scene["geonexis_world_origin_xyz"]
     left,north,right,south = scene.get("geonexis_bounds_blocks_xz",(x*16,z*16,u*16+15,v*16+15))
     limits = (left-ox,oz-south-1,right-ox+1,oz-north)
-    bg = scene.collection.children["Geonexis Background"]
+    bg = (scene.collection.children.get("Animatic Studio Background")
+          or scene.collection.children["Geonexis Background"])
     floor = min(float(t["gx_min"][2]) for zone in bg.children for t in zone.children if t.objects)
     if not np.isfinite(floor) or abs(floor) > 65536:
         raise ValueError("Limite verticale de relief invalide.")
@@ -156,7 +159,7 @@ def triangles(cells, scene):
 
 class GX_OT_relief(bpy.types.Operator):
     bl_idname = "wm.geonexis_relief"
-    bl_label = "Relief de navigation Geonexis"
+    bl_label = "Relief de navigation Animatic Studio"
 
     def invoke(self, context, event):
         self.area = next((a for a in context.screen.areas if a.type == "VIEW_3D"), None)
@@ -171,7 +174,7 @@ class GX_OT_relief(bpy.types.Operator):
         self.before_load = lambda *_: self.cancel(bpy.context)
         bpy.app.handlers.load_pre.append(self.before_load)
         context.window_manager.modal_handler_add(self)
-        context.workspace.status_text_set("Geonexis · Préparation du relief · Échap pour arrêter")
+        context.workspace.status_text_set("Animatic Studio · Préparation du relief · Échap pour arrêter")
         return {"RUNNING_MODAL"}
 
     def draw_relief(self):
@@ -217,7 +220,7 @@ class GX_OT_relief(bpy.types.Operator):
             self.shader = gpu.shader.from_builtin("SMOOTH_COLOR")
             self.batch = batch_for_shader(self.shader, "TRIS", {"pos":points, "color":colors}, indices=indices)
             self.handle = bpy.types.SpaceView3D.draw_handler_add(self.draw_relief, (), "WINDOW", "POST_VIEW")
-            context.workspace.status_text_set(f"Geonexis · Relief simplifié · {len(self.cells)} cases · Échap pour quitter")
+            context.workspace.status_text_set(f"Animatic Studio · Relief simplifié · {len(self.cells)} cases · Échap pour quitter")
             self.cells.clear()
             self.area.tag_redraw()
         except (ValueError, KeyError, IndexError, TypeError, RuntimeError, ReferenceError, MemoryError, OverflowError) as exc:

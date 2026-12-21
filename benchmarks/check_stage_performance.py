@@ -36,12 +36,12 @@ def run(folder):
     scripts = (SCRIPTS / "import_cameras.py").read_text(encoding="utf-8").split("if __name__", 1)[0]
     scripts += "\n" + (SCRIPTS / "import_performance.py").read_text(encoding="utf-8")
     transfer = {}
-    exec(compile(scripts, "Geonexis transfer worker", "exec"), transfer)
+    exec(compile(scripts, "Animatic Studio transfer worker", "exec"), transfer)
     scene = bpy.context.scene
     scene["geonexis_compact"] = 1
     scene["geonexis_world_origin_xyz"] = ORIGIN
     # Preserve the compact terrain hierarchy and the take's existing render rig.
-    terrain = bpy.data.collections.new("Geonexis Background")
+    terrain = bpy.data.collections.new("Animatic Studio Background")
     scene.collection.children.link(terrain)
     hidden = bpy.data.collections.new(ZONE)
     terrain.children.link(hidden)
@@ -87,8 +87,17 @@ def run(folder):
         prop, id=2, name="Attached fixture", samples=attachment_samples,
         attachment={"target": item["id"], "bone": 0, "offset": [0.2, -0.55, 0.3]},
     )
+    transferred = dict(
+        prop, id=3, name="Transfer fixture",
+        samples=[
+            {"frame": 0, "joints": [joint((2, 1, 0), (0.1, 0.2, 0.3), 0.8)]},
+            {"frame": 1, "joints": [joint((3, 1.5, 0), (0.2, 0.3, 0.4), 0.8)]},
+            {"frame": 2, "joints": [joint((4, 1, 0), (0.2, 0.25, 0.4), 0.8)]},
+        ],
+    )
     path = folder / "performance.json"
-    record = {"version": 1, "revision": 47, "frames": 3, "head": 1, "origin": ORIGIN, "items": [carried, item, prop]}
+    record = {"version": 1, "revision": 47, "frames": 3, "head": 1, "origin": ORIGIN,
+              "items": [carried, item, prop, transferred]}
     item["bones"][0]["parent"] = 2
     path.write_text(json.dumps(record))
     before = len(scene.objects)
@@ -107,15 +116,17 @@ def run(folder):
     scene = bpy.context.scene
     transfer["verify_performance"](scene, path)
     assert scene.camera["geonexis_camera_id"] == "12"
-    assert scene.collection.children["Geonexis Background"].children[ZONE].hide_viewport
+    assert scene.collection.children["Animatic Studio Background"].children[ZONE].hide_viewport
     assert any(obj.type == "LIGHT" for obj in scene.objects)
     assert hashlib.sha256(input_take.read_bytes()).digest() == digest
 
-    actor = scene.collection.children["Geonexis · Acteurs"].objects["Actor fixture"]
-    prop = scene.collection.children["Geonexis · Décors"].objects["Prop fixture"]
+    actor = scene.collection.children["Animatic Studio · Acteurs"].objects["Actor fixture"]
+    prop = scene.collection.children["Animatic Studio · Décors"].objects["Prop fixture"]
     assert prop.animation_data is None
-    attached = scene.collection.children["Geonexis · Décors"].objects["Attached fixture"]
+    attached = scene.collection.children["Animatic Studio · Décors"].objects["Attached fixture"]
     assert attached.parent == actor and attached.parent_bone == "hand"
+    animated_prop = scene.collection.children["Animatic Studio · Décors"].objects["Transfer fixture"]
+    assert animated_prop.parent is None and animated_prop.animation_data.action is not None
     actor_mesh = next(child for child in actor.children if child.type == "MESH")
     prop_mesh = prop.children[0]
     assert actor_mesh.data.materials[0] == prop_mesh.data.materials[0]

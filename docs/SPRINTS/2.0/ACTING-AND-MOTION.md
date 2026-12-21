@@ -2,7 +2,7 @@
 
 **Builds on** 2.2.0 and 2.2.2. **Demonstrable result** Direct a path, reaction and handoff across cuts with one scene clock.
 
-**Status · Product design.** [Sprint index](../README.md) · [Roadmap](../../feuille-de-route-java.md#after-20) · [Storyboard timing](STORYBOARD-AND-ANIMATIC.md) · [Resource library](WORKSPACE-AND-RESOURCES.md)
+**Status · Local Windows candidate.** [Sprint index](../README.md) · [Roadmap](../../feuille-de-route-java.md#after-20) · [Storyboard timing](STORYBOARD-AND-ANIMATIC.md) · [Resource library](WORKSPACE-AND-RESOURCES.md)
 
 Direct a performance on an existing set with a few visible actions. An agent can prepare a complete editable pass from the scene's staging notes. The director can adjust a destination, glance or pause directly, then open precise controls as needed.
 
@@ -45,3 +45,48 @@ When two actors exchange an object, the proposed simple control is to choose the
 Propose a receiver and contact frame for object transfer. Preview hands and alignment while both characters remain editable. Treat the prop as a single scene item throughout. Leave hand selection, alignments and release timing accessible on demand.
 
 **Witness case.** Record a transfer whose contact is partly obscured by one camera. Verify the other angle and inspect the same world pose immediately before and after the handoff. Fail cleanly when the required rig attachment is absent.
+
+
+## Current implementation
+
+- **Jeu · trajet et regard** in the actor inspector starts from the current scene
+  frame. Choose a destination on the loaded ground. The route can take a bounded
+  detour around abrupt steps. Add or remove a waypoint, select a locomotion clip
+  and adjust travel speed before applying. Existing future actor keys, unsupported
+  ground and distances beyond the scene window give an explicit refusal. The
+  arrival and editable root keys use scene frames across camera cuts.
+- A gaze cue selects a visible item, then adds a head turn with delay, fade and
+  strength. The optional body turn follows after 19 frames. Existing keys in
+  the proposed reaction, unknown head bones and linked or approved material
+  keep their existing state.
+- An already held prop can pass to a compatible arm or hand or release onto the
+  sampled surface. The contact preview gives the gap in blocks. Close contacts
+  preserve world position and orientation at the event and use the new holder
+  afterward. Existing static bindings remain readable. A timed prop exports as
+  world-space animated samples so its earlier holder cannot affect the later
+  pose. An older build cannot edit a document containing the new handoff events.
+- The native route uses the chosen loaded surface and author-selected animation.
+  Whole-body collision, IK, terrain below an overhead layer and complex
+  multistage prop pickup remain separate work. The recording of a handoff keeps
+  manual camera edits intact and can be undone through the existing scene history.
+
+## Local verification
+
+- The native route rehearsal used the closed Baie copy. It applied an arrival
+  after the first cut, shifted that cut from image 12 to 11, kept the actor
+  track unchanged, then exercised undo, redo, save and reopen.
+- Native tests check a detour around a high block, refusal at a missing support,
+  a scene reaction at frames 54, 65 and 84, and preservation of the held prop's
+  world transform through the handoff and release. An invalid receiver is refused
+  when validating saved state.
+- Blender 5.3.1 reopened a temporary take with static props, an ordinary parented
+  prop and a world-space animated prop. The source take hash stayed fixed.
+  Physical foot contact and an artist-validated pass between two authored rigs
+  are still open.
+
+Use `releases/2.2.3-beta-jeu-r2` for the verified local package. The launcher
+SHA-256 was `50BE464E4C41125DDF85EFC4AB8D0417A20AF8C3A3EDEB7A703120DE712AB308`
+and the native app SHA-256 was
+`8783C4171BF22B656B3B8B80B0AF57EBAC33297209738E3F56063F676DFEC9E9`.
+The r2 launcher reopened Home and the stage. Strict Clippy, 309 native tests,
+the timed route rehearsal and the Blender animation check passed.

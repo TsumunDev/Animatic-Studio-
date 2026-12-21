@@ -1,5 +1,7 @@
 //! Interactive terrain preview. The map owns the crop and a scene owns its camera rig.
 mod at_shot;
+mod background;
+pub(crate) use background::{Checkpoint, checkpoint};
 mod brush;
 mod camera_keys;
 mod cameras;
@@ -9,6 +11,7 @@ mod gpu;
 mod layout;
 mod motion;
 mod performance;
+pub(crate) mod projection;
 mod recovery;
 pub(crate) use recovery::checked_take;
 #[cfg(test)]
@@ -22,7 +25,8 @@ pub(crate) mod smoke;
 mod story;
 mod terrain;
 mod textures;
-pub(crate) use story::{Mode, rescue};
+pub(crate) use performance::{ResourceModel, drag_media, local_resource_path, reveal_resource};
+pub(crate) use story::{Mode, ResourceAudio, episode_source, rescue, resource_png, resource_wave};
 mod transfer;
 use crate::{
     map::MaterialColors,
@@ -117,6 +121,7 @@ struct Live {
     monitor: bool,
     detached: bool,
     solo: bool,
+    eye_subject: Option<u64>,
     camera_keys: camera_keys::CameraKeys,
     situation: Option<situation::Review>,
     safe: bool,
@@ -131,6 +136,7 @@ struct Live {
     smoke: smoke::Capture,
     transfer: Option<JoinHandle<R<at_shot::Done>>>,
     receipt: Option<at_shot::Receipt>,
+    background: background::Panel,
 }
 impl Stage {
     pub(crate) fn new(state: Option<RenderState>, start_mode: Option<Mode>) -> Self {
@@ -142,8 +148,17 @@ impl Stage {
             error: None,
         }
     }
+    pub(crate) fn render_state(&self) -> Option<RenderState> {
+        self.state.clone()
+    }
+
     pub(crate) fn active(&self) -> bool {
         self.live.is_some() || self.pending.is_some() || self.error.is_some()
+    }
+    pub(crate) fn pause_for_file(&mut self) {
+        if let Some(scene) = &mut self.live {
+            scene.board.pause();
+        }
     }
     pub(crate) fn tab_mode(&self) -> Option<Mode> {
         self.live.as_ref().map(|s| s.board.mode())
@@ -187,6 +202,7 @@ impl Stage {
             if let Some(mode) = mode {
                 scene.board.switch(mode);
                 scene.solo = false;
+                scene.eye_subject = None;
                 scene.monitor = true;
                 return true;
             }
@@ -234,6 +250,8 @@ impl Stage {
         let work = thread::spawn(move || {
             let mut source = terrain::read(&path, b, block, y, origin, &colors, &token)?;
             source.load(&p);
+            let relief = crate::project::relief::Terrain::read(&p, &f.dimension)?;
+            source.apply_relief(&relief.accepted)?;
             let mut mesh = source.mesh(&[], &token)?;
             let (home, distance) = motion::overview(&mesh, origin);
             let rig = Rig::open(&p, &f, home)?;
@@ -309,6 +327,7 @@ impl Stage {
             monitor: layout.show,
             detached: false,
             solo: false,
+            eye_subject: None,
             safe: false,
             guides: layout.guides,
             markers: layout.markers,
@@ -321,6 +340,7 @@ impl Stage {
             smoke: Default::default(),
             transfer: None,
             receipt: None,
+            background: Default::default(),
         };
         live.sync();
         remember(&live.project.root, true);
@@ -356,7 +376,7 @@ impl Stage {
             ui.vertical_centered(|ui| {
                 ui.add_space(ui.available_height() * 0.38);
                 ui.label(
-                    egui::RichText::new("GEONEXIS   /   PLATEAU 3D")
+                    egui::RichText::new("Animatic Studio   /   PLATEAU 3D")
                         .monospace()
                         .size(19.)
                         .color(crate::studio::theme::accent(ui)),
@@ -431,5 +451,16 @@ impl Drop for Live {
         if self.last_input.is_some() {
             self.flush()
         }
+    }
+}
+
+#[cfg(test)]
+impl Stage {
+    pub(crate) fn relief_test_at(&self, position: [i32; 3]) -> Option<(u64, u8)> {
+        let source = &self.live.as_ref()?.brush.source;
+        Some((
+            source.relief_revision?,
+            crate::project::relief::material(source.original_cell(position)?.1)?,
+        ))
     }
 }

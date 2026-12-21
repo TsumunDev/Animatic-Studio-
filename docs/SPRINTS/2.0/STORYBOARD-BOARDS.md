@@ -2,7 +2,7 @@
 
 **Builds on** 2.2.0. **Demonstrable result** Share a clean storyboard image using the board’s selected layout.
 
-**Status · Product design.** [Sprint index](../README.md) · [Roadmap](../../feuille-de-route-java.md#after-20) · [Storyboard and animatic](STORYBOARD-AND-ANIMATIC.md) · [Screening and alternatives](SCREENING-AND-ALTERNATIVES.md)
+**Status · Local Windows candidate for director review.** [Sprint index](../README.md) · [Roadmap](../../feuille-de-route-java.md#after-20) · [Storyboard and animatic](STORYBOARD-AND-ANIMATIC.md) · [Screening and alternatives](SCREENING-AND-ALTERNATIVES.md)
 
 Share a clean storyboard image that looks like the board in Animatic Studio. Use the same typography, visual style, panel proportions, layout and reading order as the selected board view.
 
@@ -31,3 +31,29 @@ Share a clean storyboard image that looks like the board in Animatic Studio. Use
 Export the board as a composition independent of current scroll and window size, preserving its visible layout, typography and selection. Provide a compact preview that makes legibility and any visible notes clear before choosing the local destination.
 
 **Witness case.** Try a narrow studio window and export a long board selection. Check that the image still contains each selected panel with readable long labels, and that unrelated editor controls or hidden annotations stay outside the image.
+
+## Local candidate
+
+The storyboard grid and PNG use the same Rust card painter and egui typeface,
+including the selected grid width and number of columns. **Exporter l’image…**
+takes a range of up to 24 consecutive panels. The offscreen image includes the
+full selected rows and an optional annotation layer. The preview and save use
+the same pixels. Editor thumbnails have a bounded cache independent of the
+animatic player. The PNG is written locally and an occupied destination
+keeps its existing contents.
+
+**Vignettes du plan** adds images at the current shot-relative frame and keeps
+their presentation order in the shot card. Moving those panels leaves the shot
+duration, sound and action timeline in place. Earlier project documents open
+with the primary panel only. Missing linked images and frame quality problems
+identify the affected panel before export. The board in this increment belongs
+to the open scene. Episode publication can group scenes in a later increment.
+
+The narrow 812-point rehearsal used eight real Blender frames from the six-shot
+Vallée copy, including three distinct moments of the first shot. The clean PNG
+measured 1024 × 5464 and the annotated PNG 1024 × 6400. The output was compared
+pixel for pixel against the preview; the 2× density regression checks the right
+edge. A missing linked PNG blocked the selected panel, an occupied filename
+preserved the earlier image, and all shot durations and panel times reopened.
+The installed Passerelles r3 launcher showed all eight thumbnails together
+across four columns on the same board.

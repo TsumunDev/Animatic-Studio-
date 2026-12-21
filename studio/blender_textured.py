@@ -1,4 +1,4 @@
-"""Create a bounded, textured Blender scene from Geonexis blocks NDJSON and local packs."""
+"""Create a bounded, textured Blender scene from Animatic Studio blocks NDJSON and local packs."""
 
 import argparse
 from array import array
@@ -34,7 +34,7 @@ PNG_HEADER = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
 
 def coordinate(value, low=-30_000_000, high=30_000_000):
     if type(value) is not int or not low <= value <= high:
-        raise ValueError(f"Coordonnée Geonexis invalide : {value!r}")
+        raise ValueError(f"Coordonnée Animatic Studio invalide : {value!r}")
     return value
 
 
@@ -124,7 +124,7 @@ class Materials:
                         bpy.data.images.remove(image)
                 else:
                     image.name = "Geo | " + texture
-                    image.filepath = "//Geonexis-packed/" + temp.name
+                    image.filepath = "//Animatic-Studio-packed/" + temp.name
                     image["geonexis_texture_id"] = texture
                     image["geonexis_pack_rank"] = ranks[0]
                     if len(ranks) > 1:
@@ -327,10 +327,10 @@ def consume(export, assets, scratch):
     stream = records(export)
     header = next(stream, {})
     if header.get("type") != "header":
-        raise ValueError("En-tête Geonexis NDJSON absent.")
+        raise ValueError("En-tête Animatic Studio NDJSON absent.")
     anchor = header.get("origin_xz")
     if not isinstance(anchor, list) or len(anchor) != 2:
-        raise ValueError("Ancre X/Z Geonexis absente.")
+        raise ValueError("Ancre X/Z Animatic Studio absente.")
     ax, az = map(coordinate, anchor)
     batch = Batch()
     mats = Materials(assets, scratch)
@@ -342,11 +342,11 @@ def consume(export, assets, scratch):
         kind = b.get("type")
         if kind == "end":
             if type(b.get("blocks")) is not int or b["blocks"] != counts["blocks"] or next(stream, None) is not None:
-                raise ValueError("Fin ou nombre de blocs incohérent dans le flux Geonexis.")
+                raise ValueError("Fin ou nombre de blocs incohérent dans le flux Animatic Studio.")
             ended = True
             break
         if kind != "block":
-            raise ValueError(f"Type inconnu dans le flux Geonexis : {kind!r}.")
+            raise ValueError(f"Type inconnu dans le flux Animatic Studio : {kind!r}.")
         counts["blocks"] += 1
         if counts["blocks"] > MAX_BLOCKS:
             raise ValueError(f"Limite Studio : {MAX_BLOCKS:,} blocs. Réduis la sélection.")
@@ -395,7 +395,7 @@ def consume(export, assets, scratch):
         if single and counts["quads"] > before:
             counts["individual_objects"] += 1
     if not ended or not counts["quads"]:
-        raise ValueError("Flux Geonexis tronqué ou sans géométrie visible.")
+        raise ValueError("Flux Animatic Studio tronqué ou sans géométrie visible.")
     batch.flush()
     batch.frame(counts["quads"])
     issues = sorted(str(issue) for issue in getattr(assets, "issues", ()))
@@ -428,7 +428,7 @@ def main(args):
         with AssetPack([a.assets, *a.overlays]) as assets:
             report = consume(a.blocks, assets, Path(temp))
     scene = bpy.context.scene
-    scene.name = "Geonexis Studio | Texturé"
+    scene.name = "Animatic Studio | Texturé"
     scene["geonexis_world_origin_xz"] = report["origin_xz"]
     scene["geonexis_axes"] = "Blender XYZ = (Minecraft X - anchor X, -(Minecraft Z - anchor Z), Minecraft Y)"
     scene["geonexis_representation"] = "Local Java block models and packed textures; fixed tint, no live game renderer."

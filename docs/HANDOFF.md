@@ -1,4 +1,4 @@
-# Geonexis handoff archive index
+# Animatic Studio handoff archive index
 
 [1.9.0 Découpage](HANDOFF/1.9.0.md) · [1.9.1 Continuité](HANDOFF/1.9.1.md) · [1.9.2 Production](HANDOFF/1.9.2.md) · [1.9.3 Orchestration](HANDOFF/1.9.3.md) · [1.9.4 Robustesse](HANDOFF/1.9.4.md)
 

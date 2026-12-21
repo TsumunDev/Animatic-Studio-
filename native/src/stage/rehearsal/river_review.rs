@@ -49,3 +49,42 @@ fn rehearse_river_timing() {
     test.edit().board.seek(184);
     assert_eq!(test.live().board.doc.cut, cut);
 }
+
+#[test]
+#[ignore = "Fresh profile, river copy and GPU"]
+fn rehearse_actor_eye() {
+    let mut test = river();
+    test.edit().solo = true;
+    let live = test.live();
+    let view = live.rig.free;
+    let cameras = live.rig.cameras.clone();
+    let cut = live.board.doc.cut.clone();
+    let head = live.board.doc.pos.head;
+    let actor = live.editor.selected;
+    test.click("Vue");
+    test.click("Regard de l’acteur");
+    assert_eq!(test.live().eye_subject, actor);
+    let actor_eye = test.frame("regard-acteur");
+
+    test.press(egui::Key::Escape);
+    assert_eq!(test.live().eye_subject, None);
+    assert!(test.live().solo);
+    assert_eq!(test.live().rig.free, view);
+    assert_eq!(test.live().rig.cameras, cameras);
+    assert_eq!(test.live().board.doc.cut, cut);
+    assert_eq!(test.live().board.doc.pos.head, head);
+    assert_eq!(test.live().editor.selected, actor);
+    assert_ne!(actor_eye, test.frame("vue-libre"));
+    test.click("Animatique");
+    test.click("Préparer le rendu…");
+    test.click("Valider l’animatique");
+    let file = test
+        .live()
+        .project
+        .root
+        .join(format!("animatic-{}-FR.json", test.live().board.doc.scope));
+    let approval: serde_json::Value = serde_json::from_slice(&fs::read(file).unwrap()).unwrap();
+    assert_eq!(approval["language"], "FR");
+    assert_eq!(approval["revision"], test.live().board.doc.revision);
+    assert_eq!(test.live().board.doc.cut, cut);
+}

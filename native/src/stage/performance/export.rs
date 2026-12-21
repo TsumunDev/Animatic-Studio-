@@ -97,7 +97,14 @@ impl Bake {
         }
         let mut count = 0;
         let mut items = Vec::new();
-        for s in self.cast.items.iter().filter(|s| s.visible_in(&self.cast)) {
+        for s in &self.cast.items {
+            let timed = s.has_handoffs();
+            if !s.visible || !timed && !s.visible_in(&self.cast, 0) {
+                continue;
+            }
+            if timed && (0..self.frames).any(|frame| !s.visible_in(&self.cast, frame)) {
+                return Err("Un porteur d’accessoire est masqué sur la plage de transfert.".into());
+            }
             let model = s.rig(0, 0.);
             let n = if s.actor() || s.link.is_some() {
                 self.frames
@@ -148,7 +155,7 @@ impl Bake {
                 bones,
                 cubes,
                 samples,
-                attachment: s.link.as_ref(),
+                attachment: if timed { None } else { s.link.as_ref() },
             });
         }
         let bytes = serde_json::to_vec(&Payload {
@@ -209,7 +216,7 @@ impl Bake {
         {
             return Err("Les plans ont des retouches de sol différentes. Masque les calques de plan avant le transfert commun.".into());
         }
-        if !patch.iter().any(|(p, _)| source.contains(*p)) {
+        if source.relief_revision.is_none() && !patch.iter().any(|(p, _)| source.contains(*p)) {
             return Ok(None);
         }
         let mesh = source.mesh(&patch, &std::sync::atomic::AtomicBool::new(false))?;

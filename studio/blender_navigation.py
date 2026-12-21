@@ -1,4 +1,4 @@
-"""Trusted Geonexis launcher only. Never embedded in, or saved to, the scene."""
+"""Trusted Animatic Studio launcher only. Never embedded in, or saved to, the scene."""
 import bpy
 import math
 import sys
@@ -59,12 +59,13 @@ class GX_OT_navigate(bpy.types.Operator):
 
     def invoke(self, context, event):
         scene = context.scene
-        bg = scene.collection.children.get("Geonexis Background")
+        bg = (scene.collection.children.get("Animatic Studio Background")
+              or scene.collection.children.get("Geonexis Background"))
         area = next((a for a in context.screen.areas if a.type == "VIEW_3D"), None)
         if not (area and bg and scene.get("geonexis_compact") == 1 and scene.get("geonexis_focus")
                 and 0 < len(bg.children) == scene.get("geonexis_zones") <= 128
                 and all(z.name.startswith("Zone X ") and not z.hide_render for z in bg.children)):
-            self.report({"INFO"}, "Ouverture normale · aucune zone Geonexis compatible")
+            self.report({"INFO"}, "Ouverture normale · aucune zone Animatic Studio compatible")
             return {"CANCELLED"}
         self.zones = sorted(bg.children, key=lambda z: z.name)
         if any(not z.hide_viewport for z in self.zones) or bg.hide_viewport:
@@ -130,7 +131,7 @@ class GX_OT_navigate(bpy.types.Operator):
                     zone.hide_viewport = False
                 self.n = end
                 self.draws = 0
-                context.workspace.status_text_set(f"Geonexis · {self.n}/{len(self.zones)} zones · Échap pour interrompre")
+                context.workspace.status_text_set(f"Animatic Studio · {self.n}/{len(self.zones)} zones · Échap pour interrompre")
             self.area.tag_redraw()
         except ReferenceError:
             self.cancel(context)
@@ -147,14 +148,16 @@ class GX_OT_navigate(bpy.types.Operator):
 
 class GX_OT_follow(bpy.types.Operator):
     bl_idname = "wm.geonexis_follow"
-    bl_label = "Suivre la vue Geonexis"
+    bl_label = "Suivre la vue Animatic Studio"
 
     def invoke(self, context, event):
         from mathutils import Vector
         self.scene = scene = context.scene
         self.area = next((a for a in context.screen.areas if a.type == "VIEW_3D"), None)
-        bg = scene.collection.children.get("Geonexis Background")
-        fg = scene.collection.children.get("Geonexis Foreground")
+        bg = (scene.collection.children.get("Animatic Studio Background")
+              or scene.collection.children.get("Geonexis Background"))
+        fg = (scene.collection.children.get("Animatic Studio Foreground")
+              or scene.collection.children.get("Geonexis Foreground"))
         if not (self.area and bg and fg and scene.get("geonexis_focus")
                 and 0 < len(bg.children) == scene.get("geonexis_zones") <= 128
                 and all(z.name.startswith("Zone X ") and z.hide_viewport and not z.hide_render for z in bg.children)):
@@ -289,7 +292,7 @@ class GX_OT_follow(bpy.types.Operator):
             if self.by_object and tile.hide_viewport != empty:
                 tile.hide_viewport = empty
             n += not empty
-        context.workspace.status_text_set(f"Geonexis · exploration · {n}/{len(self.tiles)} secteurs · Échap pour restaurer avant édition")
+        context.workspace.status_text_set(f"Animatic Studio · exploration · {n}/{len(self.tiles)} secteurs · Échap pour restaurer avant édition")
 
     def modal(self, context, event):
         try:

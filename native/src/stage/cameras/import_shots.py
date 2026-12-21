@@ -37,7 +37,7 @@ def import_shots(scene, snapshot):
         return
     if len(shots) > 160:
         raise ValueError("Too many storyboard shots")
-    group = bpy.data.collections.new("Geonexis · Montage")
+    group = bpy.data.collections.new("Animatic Studio · Montage")
     scene.collection.children.link(group)
     active = None
     cursor = 0

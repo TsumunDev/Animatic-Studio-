@@ -28,7 +28,7 @@ scene["geonexis_world_origin_xyz"] = [101, 9, -64]
 scene.frame_end = {"long": 601, "face-budget": 100}.get(mode, 3)
 scene.render.fps = 30
 for name in ("Background", "Foreground"):
-    layer = bpy.data.collections.new("Geonexis " + name)
+    layer = bpy.data.collections.new("Animatic Studio " + name)
     scene.collection.children.link(layer)
 tile = bpy.data.collections.new("Tile 0, 0")
 layer.children.link(tile)
@@ -95,7 +95,7 @@ for mode, visible in (("terrain", (False,True,True)), ("entities", (True,False,F
                       ("full", (True,True,True))):
     assert options.SetVariantSelection(mode)
     actual = tuple(UsdGeom.Imageable(root.GetChild(name)).ComputeVisibility() != "invisible"
-                   for name in ("Actor", "Geonexis_Foreground", "Geonexis_Background"))
+                   for name in ("Actor", "Animatic_Studio_Foreground", "Animatic_Studio_Background"))
     assert actual == visible, (mode, actual)
 root.Unload()
 assert not root.IsLoaded()

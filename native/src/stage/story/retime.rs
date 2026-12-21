@@ -45,6 +45,12 @@ pub(super) fn check_links(cut: &Cut, actors: &BTreeSet<u64>) -> R<()> {
         }
     }
     for item in cut.cast.items.iter().filter(|a| !a.actor()) {
+        if item.has_handoffs() && actors.iter().any(|id| item.ever_held_by(*id)) {
+            return Err(
+                "Cet acteur intervient dans un contact d’accessoire. Déplace la coupe seule."
+                    .into(),
+            );
+        }
         let info = item.context(0);
         if info.locked && info.parent.is_some_and(|id| actors.contains(&id)) {
             return Err(format!("Accessoire lié verrouillé · {}", info.name));

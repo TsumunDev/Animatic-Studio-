@@ -1,10 +1,69 @@
 # 2.5.1-beta · Projection — Screening and alternatives
 
-**Builds on** 2.5.0. **Demonstrable result** Review a whole episode, compare a variation and keep one decision across a recut.
+**Builds on** 2.5.0 and follows [Fichiers](FILES-WORKSPACE.md). **Demonstrable result** Review a whole episode, compare a variation and keep one decision across a recut.
 
-**Status · Product design.** [Sprint index](../README.md) · [Roadmap](../../feuille-de-route-java.md#after-20) · [Directing](DIRECTING-AND-COVERAGE.md) · [Episode orchestration](EPISODE-ORCHESTRATION.md)
+**Status · Local Windows candidate.** [Sprint index](../README.md) · [Roadmap](../../feuille-de-route-java.md#after-20) · [Directing](DIRECTING-AND-COVERAGE.md) · [Episode orchestration](EPISODE-ORCHESTRATION.md)
 
 Review a playable scene and make a precise decision about its story, framing or performance. Keep the primary decision visible and preserve the ability to explore a different version.
+
+## Local candidate
+
+Open **Carte → Lieux et prises → Projection**. Select a completed Orchestre
+pass whose scenes have native saved cuts, name the version and choose
+**Préparer la projection**. The project keeps the scene order, the current
+saved language, the camera and cut values, the selected crop, and the relief
+revision. Each native view checks the captured Java inputs when it loads.
+The screening plays the sealed episode at 24 frames per second with the
+saved witness cues. Opening the screening leaves the editable scene
+documents available in their existing workspace.
+
+**Comparer** aligns a second sealed version by scene, shot identity and
+shot-local frame. Each side shows its own frame, format and revision. A
+shorter corresponding shot displays its last frame. A missing corresponding
+shot is shown as unavailable. For edits in the current version, choose the
+story cue or marker at the playhead with **Ancrer au repère**. **Revue des
+notes** pauses when crossing an unresolved current or moved anchor. Image
+notes on an affected scene remain available with an *Ancre à revoir* status.
+
+**Garder ce cadrage** records the camera decision independently of the episode
+approval. **Garder cette version de l’épisode** preserves the selected
+screening by identity. A changed kept camera or an extension beyond its
+reviewed range requires a new framing decision. A later Orchestre pass can
+be prepared as a separate version. The first candidate reviews the active
+saved language for each cut, with native Java images and text notes. Batch
+retouch handoff, guidance drawings, linked Blender frames, render
+preparation and combined language approvals remain planned.
+
+### Local verification
+
+The Windows package `releases/2.5.1-beta-projection-r2` opened Home
+and the Vallée animatic on a fresh isolated copy. The Rust engine and
+desktop suites, strict Clippy and the Python suites passed. The native
+episode rehearsal used read-only copies of both original edits and their
+resource bindings.
+
+The disposable Vallée episode used two registered scenes. The initial
+screening had two 432-frame cuts. The recut added 12 frames and changed
+the first camera in the second scene. During episode playback, **Revue
+des notes** stopped at frame 504. The event note subsequently resolved to
+frame 516 in the recut. The exact-image note stayed available with
+**Ancre à revoir**.
+
+The native interaction rehearsal
+`projection_screens_compares_and_restores_a_recut` retained the untouched
+scene's framing and approved the recut. At the same shot time, both renders
+of the untouched scene produced identical PNGs before and after the recut.
+The matched revised shot produced a visible camera difference. The review
+reopened on the approved version, with the original version still
+available. The copied cut and geography records matched their bytes
+before the screening edits.
+
+A first comparison exposed map palette timing leaking into the camera
+preview. Projection now reads block and biome colors from the sealed
+scene's Java client and pack order. Normal episode playback prepares the
+next scene while the current scene plays, and waits for the image at a
+scene boundary if it is still loading. The Fichiers regression reopened
+Markdown, followed a heading link and played the copied MP4.
 
 ## Director decision
 

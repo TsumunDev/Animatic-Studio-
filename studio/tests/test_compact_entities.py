@@ -17,7 +17,7 @@ import bpy
 from mathutils import Vector
 scene = bpy.context.scene
 assert scene["geonexis_entity_anchors"] == 2
-a, b = sorted(scene.collection.children["Geonexis Entities"].objects, key=lambda o:o.name)
+a, b = sorted(scene.collection.children["Animatic Studio Entities"].objects, key=lambda o:o.name)
 assert a["gx_entity_id"] == "minecraft:armor_stand"
 assert b["gx_entity_id"] == "minecraft:item_frame"
 assert a["gx_equipment_head"] == "minecraft:iron_helmet"
@@ -91,7 +91,7 @@ class EntityTests(unittest.TestCase):
         run(*visible)
         run(*blender, scene, "--python-expr", """
 import bpy
-group = bpy.data.collections["Geonexis Entities"]
+group = bpy.data.collections["Animatic Studio Entities"]
 assert bpy.context.scene["geonexis_entity_models"] == 1
 assert [o["gx_entity_id"] for o in group.objects if "gx_entity_id" in o] == ["minecraft:armor_stand"]
 assert any(o.get("gx_entity_item_id") == "minecraft:iron_helmet" for o in group.objects)
@@ -105,4 +105,4 @@ assert all(not o.animation_data for o in group.objects)
         self.assertFalse(scene.exists())
         run(*cmd)
         run(*blender, scene, "--python-expr",
-            'import bpy; assert "geonexis_entity_anchors" not in bpy.context.scene and "Geonexis Entities" not in bpy.data.collections')
+            'import bpy; assert "geonexis_entity_anchors" not in bpy.context.scene and "Animatic Studio Entities" not in bpy.data.collections')

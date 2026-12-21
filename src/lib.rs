@@ -1,4 +1,4 @@
-//! Geonexis foundation: independent reader, voxel mesher and streaming OBJ sink.
+//! Animatic Studio foundation: independent reader, voxel mesher and streaming OBJ sink.
 #![forbid(unsafe_code)]
 pub mod appearance;
 pub mod blocks;

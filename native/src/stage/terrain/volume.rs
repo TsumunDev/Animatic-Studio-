@@ -1,5 +1,5 @@
 use super::{Crop, MAX_SECTIONS, active, material::Palette};
-use geonexis::world::{self, Chunk};
+use animatic_studio_engine::world::{self, Chunk};
 use std::{
     collections::{HashMap, HashSet},
     fs,

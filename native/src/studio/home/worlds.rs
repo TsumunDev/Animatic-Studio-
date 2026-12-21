@@ -227,7 +227,7 @@ impl Shelf {
                 accept=ui.button("Relier la carte").clicked();
             }else{
                 ui.label("La sauvegarde Minecraft restera sur disque.");
-                accept=ui.button(egui::RichText::new("Retirer de la liste").color(WARN)).clicked();
+                accept=crate::studio::theme::destructive(ui, egui::Button::new("Retirer de la liste")).clicked();
             }
             cancel=ui.button("Annuler").clicked();
         });
@@ -377,11 +377,11 @@ impl Shelf {
                             else if view.is_some_and(|v|v.chunks.is_some()){ui.small("Sélection provisoire");}
                         });
                         if w.pinned{ui.weak("Épinglé");}
-                        if ui.add_sized([162.,28.],egui::Button::new(crate::studio::theme::label(ui.ctx(), "Rouvrir la carte", "Reopen map")).fill(ui.visuals().selection.bg_fill))
+                        if ui.small_button(crate::studio::theme::label(ui.ctx(), "Rouvrir la carte", "Reopen map"))
                             .on_hover_text(w.path.display().to_string()).clicked(){
                             *action=Some(Action::ResumeWorld(w.path.clone()));
                         }
-                        if ui.button(if w.pinned {crate::studio::theme::label(ui.ctx(), "Détacher", "Unpin")} else {crate::studio::theme::label(ui.ctx(), "Épingler le monde", "Pin world")})
+                        if ui.small_button(if w.pinned {crate::studio::theme::label(ui.ctx(), "Détacher", "Unpin")} else {crate::studio::theme::label(ui.ctx(), "Épingler le monde", "Pin world")})
                             .on_hover_text("Conserver ce monde dans la bibliothèque.").clicked(){
                             change=Some((w.clone(),!w.pinned));
                         }
@@ -400,8 +400,7 @@ impl Shelf {
                                 }
                                 ui.close();
                             }
-                        if ui
-                            .button(eframe::egui::RichText::new("Retirer de la liste").color(WARN))
+                        if crate::studio::theme::destructive(ui, egui::Button::new("Retirer de la liste"))
                             .on_hover_text(
                                 "Oublie uniquement ce lien. La sauvegarde reste sur disque.",
                             )

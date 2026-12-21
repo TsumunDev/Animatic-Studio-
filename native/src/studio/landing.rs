@@ -20,6 +20,7 @@ impl Studio {
             self.first_wins_packs.clear();
         }
         self.desk = super::Desk::start();
+        self.session.folder = None;
         self.create_at = None;
         self.args.stage = false;
         self.use_world(path, ctx);
@@ -46,6 +47,20 @@ impl Studio {
                     .is_some_and(|p| crate::stage::resume(&p.root));
                 self.at_home = false;
             }
+            self.home.help_button(ui, project_root.is_none());
+        });
+        egui::Panel::bottom("home-version").show(ui, |ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.weak(
+                    egui::RichText::new(format!("Animatic Studio {}", crate::STUDIO_VERSION))
+                        .small(),
+                );
+                if let Some(repo) = self.session.explorer.repository_caption() {
+                    ui.add_space(12.);
+                    ui.add(egui::Label::new(egui::RichText::new(repo).small().weak()).truncate())
+                        .on_hover_text("Dernier dossier consulté");
+                }
+            });
         });
         egui::CentralPanel::default().show(ui, |ui| action = self.home.show(ui).or(action.take()));
         match action {
@@ -67,9 +82,18 @@ impl Studio {
                     self.assets_pinned = self.assets.is_some();
                     self.first_wins_packs.clear();
                     self.desk = super::Desk::start();
+                    self.session.folder = None;
                     self.at_home = false;
                     self.create_at = Some((world.clone(), root));
                     self.use_world(world, &ctx);
+                }
+            }
+            Some(Action::Folder) => {
+                if let Some(path) = FileDialog::new()
+                    .set_title("Ouvrir un dossier de fichiers")
+                    .pick_folder()
+                {
+                    self.open_tab_folder(path);
                 }
             }
             Some(Action::World) => {

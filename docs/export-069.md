@@ -1,10 +1,10 @@
-# Geonexis 0.6.9 · grandes scènes Java dans Blender
+# Animatic Studio 0.6.9 · grandes scènes Java dans Blender
 
 [Accueil](../README.md) · [Liste de travail Java](feuille-de-route-java.md) · [Parité MiEx](parite-miex.md) · [Relevés du banc](../benchmarks/qa-0.6.9/)
 
 ## Utilisation
 
-1. Lance Geonexis 0.6.9 Windows. Garde bin et studio ensemble. Ouvre **Monde…**, choisis une copie fermée de la sauvegarde et vérifie la dimension Java, le client et l’ordre des packs.
+1. Lance Animatic Studio 0.6.9 Windows. Garde bin et studio ensemble. Ouvre **Monde…**, choisis une copie fermée de la sauvegarde et vérifie la dimension Java, le client et l’ordre des packs.
 2. Choisis les **Bornes…** en chunks inclusifs. Pour reproduire la grande sélection, X de 128 à 159 et Z de −48 à −17. Pour reproduire son repère, règle l’origine personnalisée sur X 2303, Y 185 et Z −512. La plage −64…319 est la hauteur intégrale de cet Overworld. Laisse la découpe désactivée pour conserver toute la hauteur d’une autre dimension.
 3. Choisis **Blender (.blend)** puis **Textures Minecraft**. Laisse **Scène compacte · fusion des faces** et **Instancier les modèles répétés** cochés pour privilégier la taille du fichier. Décoche seulement la deuxième case pour obtenir des maillages directs par secteur. Le préréglage JSON conserve ces choix.
 4. Si nécessaire, utilise [les filtres et les objets individuels](export-068.md). Marque le premier plan pour pouvoir masquer l’arrière-plan dans Blender. Aucun changement de résolution entre les deux groupes. Avec **Ouvrir Blender après l’export**, clique sur **Exporter…** et donne un nom neuf à la scène, hors du monde et des ressources.
@@ -19,17 +19,17 @@ Le parcours compact lance une seule session de création Blender en arrière-pla
 - [La fusion](../src/blocks/compact/geometry.rs) groupe par état, variante, face et plan. Les rectangles couvrent uniquement des cases présentes. Seuls les carrés opaques unitaires à UV complètes répétables sont fusionnés. L’orientation et la répétition de la texture suivent les axes des arêtes. Les sous-images, transparences et superpositions décalées restent distinctes.
 - Les répétitions partagent un prototype de même état, variante et masque de visibilité. Il faut au moins huit occurrences dans un lot pour créer un nouveau prototype. Les modèles présentant des faces fusionnables privilégient la fusion. Les blocs demandés séparément échappent au regroupement. Le transfert binaire par lots réutilise les sommets et conserve les UV par coin.
 - [Le pont Blender](../studio/blender_compact.py) enregistre les prototypes et les positions. Geometry Nodes réalise les instances lors de l’évaluation du secteur pour limiter le coût des appels de dessin. La mémoire de la vue peut donc dépasser celle de création. Le fichier est d’abord vérifié dans un répertoire temporaire puis publié sans remplacer de fichier existant.
-- Le moteur utilise serde 1.0.230 et serde_json 1.0.157 pour décoder la palette typée et bornée. crc32fast 1.5.6 reproduit le tirage déterministe de l’ancien lecteur de packs. Ces trois dépendances déjà présentes dans le projet ou en transit sont sous licence MIT ou Apache-2.0. NumPy est fourni avec Blender. Aucun code de MiEx distribué dans Geonexis.
+- Le moteur utilise serde 1.0.230 et serde_json 1.0.157 pour décoder la palette typée et bornée. crc32fast 1.5.6 reproduit le tirage déterministe de l’ancien lecteur de packs. Ces trois dépendances déjà présentes dans le projet ou en transit sont sous licence MIT ou Apache-2.0. NumPy est fourni avec Blender. Aucun code de MiEx distribué dans Animatic Studio.
 
 **Plafonds.** 4 096 chunks, 49 152 sections de 8 Kio, 8 192 états, 512 combinaisons par état, 96 Mio de palette transférée, 15 packs en plus du client, 128 secteurs marqués, 8 192 objets individuels, 48 millions de faces avant fusion, 10 millions stockées et 4 millions de positions instanciées. Les 2 048 prototypes au maximum sont complétés par des maillages directs si nécessaire. Au-delà des budgets bloquants, l’export échoue explicitement. Les limites portent sur les données du moteur. Elles ne garantissent pas un plafond de RAM du processus Blender.
 
 ## Mesures Windows · Java 26.3
 
-Copie fermée du monde de 4 096 chunks, dimension minecraft/overworld, version de données 5023. Le banc 3D couvre les mêmes **1 024 chunks** dans les deux outils, X 2048…2559, Z −768…−257, Y −64…319 inclus. Origine réelle (2303,185,−512), secteurs de 2 × 2 chunks. Ni LOD ni retrait ou remplissage des grottes, ni animation de blocs, ni entités. Client 26.3 pour Geonexis et base de cette version avec BlenderEEVEE pour MiEx. L’optimiseur MiEx est actif. Les réglages de la [commande](../benchmarks/qa-0.6.9/miex-commands.json) et ceux du [journal](../benchmarks/qa-0.6.9/miex-settings.txt) diffèrent pour l’origine recalculée par MiEx. Geonexis a repris la valeur du journal.
+Copie fermée du monde de 4 096 chunks, dimension minecraft/overworld, version de données 5023. Le banc 3D couvre les mêmes **1 024 chunks** dans les deux outils, X 2048…2559, Z −768…−257, Y −64…319 inclus. Origine réelle (2303,185,−512), secteurs de 2 × 2 chunks. Ni LOD ni retrait ou remplissage des grottes, ni animation de blocs, ni entités. Client 26.3 pour Animatic Studio et base de cette version avec BlenderEEVEE pour MiEx. L’optimiseur MiEx est actif. Les réglages de la [commande](../benchmarks/qa-0.6.9/miex-commands.json) et ceux du [journal](../benchmarks/qa-0.6.9/miex-settings.txt) diffèrent pour l’origine recalculée par MiEx. Animatic Studio a repris la valeur du journal.
 
 Windows 11, Ryzen 5 7535HS, 31,32 Gio de RAM, Blender 5.3.1. GPU disponible RTX 2050 et Radeon intégrée, adaptateur réellement utilisé non identifié. Un export par configuration. Des traitements Blender se sont chevauchés sur cette machine, notamment un export classique déjà en cours. Les intervalles sont indicatifs. L’ouverture va du lancement au premier dessin observé par le script. Le parcours compte 35 dessins, dont 30 intervalles mesurés après amorçage, vue orthographique Solide / Texture de 1 048 × 683 pixels en rotation. Les temps ne prédisent ni le rendu final ni une navigation dans une autre vue.
 
-| Mesure | Fusion + instances | Fusion seule | Témoin Geonexis sans les deux | MiEx render |
+| Mesure | Fusion + instances | Fusion seule | Témoin Animatic Studio sans les deux | MiEx render |
 |---|---:|---:|---:|---:|
 | Export jusqu’au .blend | 32,86 s | 39,94 s | 41,31 s | 169,06 + 79,55 s |
 | Pic résident de création observé | 1,52 Gio | 1,54 Gio | 1,77 Gio | 1,25 puis 3,38 Gio |
@@ -44,7 +44,7 @@ Windows 11, Ryzen 5 7535HS, 31,32 Gio de RAM, Blender 5.3.1. GPU disponible RTX 
 
 **Deuxième passage de la vue.** Dans l’ordre du second passage, fusion seule 16,61 s à l’ouverture puis 12,06 images/s avec 2,94 Gio de pic, fusion et instances 16,54 s puis 10,44 images/s avec 3,19 Gio, MiEx comprimé 27,40 s puis 8,42 images/s avec 5,54 Gio. Les deux passages placent la fusion seule en tête de ces parcours. La dispersion est importante. Il n’y a pas de mesure en conditions isolées ou de moyenne statistique sur plusieurs cartes.
 
-**Taille et fluidité.** Les deux réglages produisent 6 821 094 quads après évaluation. La fusion économise 1 317 799 quads. Les 809 849 instances utilisent 461 prototypes. Le fichier par défaut économise 44,6 % par rapport au témoin Geonexis et 27,7 % par rapport à la copie compressée MiEx. Le mode fusion seule privilégie la navigation sur ce terrain. Il est plus lourd que la référence MiEx. Les chiffres de stockage ne représentent pas la quantité de détail visible.
+**Taille et fluidité.** Les deux réglages produisent 6 821 094 quads après évaluation. La fusion économise 1 317 799 quads. Les 809 849 instances utilisent 461 prototypes. Le fichier par défaut économise 44,6 % par rapport au témoin Animatic Studio et 27,7 % par rapport à la copie compressée MiEx. Le mode fusion seule privilégie la navigation sur ce terrain. Il est plus lourd que la référence MiEx. Les chiffres de stockage ne représentent pas la quantité de détail visible.
 
 Le chronométrage MiEx reprend la production USD du banc précédent et la conversion par l’extension vers le .blend non compressé de 1 352 944 259 octets. La recompression de la copie sous Blender est hors chronométrage. La taille, l’ouverture et la navigation de la colonne MiEx portent sur cette copie compressée. Le moteur Rust seul a atteint environ 170 Mio échantillonnés sur le mode par défaut. La création complète comprend Blender et son interpréteur. La phase de préparation et de palette dure 7,06 s, le transfert et la construction 16,18 s puis la sauvegarde et la publication 2,88 s. Le temps global inclut aussi le démarrage et la fermeture.
 
@@ -59,7 +59,7 @@ Le chronométrage MiEx reprend la production USD du banc précédent et la conve
 
 ## Reproduire sur des chemins de test neufs
 
-Sous PowerShell depuis Geonexis, fournir les variables $blender, $jar, $world, $out et $pack. Garder les sorties en dehors de la sauvegarde et des ressources. Les chemins du banc sont locaux. Les scripts de vue ferment le processus qu’ils utilisent. Toujours les exécuter dans une nouvelle instance.
+Sous PowerShell depuis Animatic Studio, fournir les variables $blender, $jar, $world, $out et $pack. Garder les sorties en dehors de la sauvegarde et des ressources. Les chemins du banc sont locaux. Les scripts de vue ferment le processus qu’ils utilisent. Toujours les exécuter dans une nouvelle instance.
 
 ~~~powershell
 $engine = (Resolve-Path releases/0.6.9/bin/geonexis-studio.exe).Path

@@ -10,7 +10,8 @@ impl Live {
             self.editor.last_selection = self.editor.selected;
         }
         self.board.poll_sequence(&self.project, ui.ctx());
-        if self.exchange_progress(ui) || self.review_progress(ui) {
+        self.board.poll_blender_return(&self.project, ui.ctx());
+        if self.exchange_progress(ui) || self.review_progress(ui) || self.image_board_dialog(ui) {
             return None;
         }
         let ctx = ui.ctx().clone();
@@ -74,6 +75,19 @@ impl Live {
         {
             self.restore_layout(&ctx, layout::Layout::default());
         }
+        if self.board.mode() != Mode::Stage {
+            self.eye_subject = None;
+        }
+        let mut eye = self.eye_subject.and_then(|id| {
+            self.board
+                .doc
+                .cut
+                .cast
+                .actor_eye(id, self.board.doc.pos.head, self.rig.free)
+        });
+        if eye.is_none() {
+            self.eye_subject = None
+        }
         if keyboard && self.board.mode() == Mode::Stage {
             let tab = theme::key(&ctx, Key::Tab);
             let pressed = |key| {
@@ -84,23 +98,32 @@ impl Live {
                 self.focus = !self.focus;
             }
             if ctx.input(|i| i.key_pressed(Key::Escape)) {
-                self.solo = false;
-                self.focus = false;
-                self.delete = false;
-                self.editor.cancel_delete();
-                self.review.preview = None;
+                if eye.take().is_some() {
+                    self.eye_subject = None;
+                } else {
+                    self.solo = false;
+                    self.focus = false;
+                    self.delete = false;
+                    self.editor.cancel_delete();
+                    self.review.preview = None;
+                }
             }
-            if !self.solo && !self.dirty() && pressed(Key::C) {
+            if eye.is_none() && !self.solo && !self.dirty() && pressed(Key::C) {
                 self.add();
             }
-            if pressed(Key::F) {
+            if eye.is_none() && pressed(Key::F) {
                 self.frame_or_reset();
             }
-            if pressed(Key::H) {
+            if eye.is_none() && pressed(Key::H) {
                 self.reset();
             }
-            self.camera_shortcuts(pressed);
-            if pressed(Key::V) {
+            if eye.is_none() {
+                self.camera_shortcuts(pressed);
+            }
+            if eye.is_some() && pressed(Key::V) {
+                self.eye_subject = None;
+                eye = None;
+            } else if pressed(Key::V) {
                 self.toggle_camera();
             }
         }
@@ -110,6 +133,7 @@ impl Live {
                 .unwrap_or_else(|| self.project.root.clone());
             let sharing = self.stream.as_ref().map(|_| self.sharing_key().is_some());
             let toggle_share = theme::stage_top(ui, Some(&project_root), sharing, |ui| {
+                self.background.button(ui);
                 let can_leave = self.transfer.is_none() && !self.dirty();
                 if ui
                     .add_enabled(
@@ -135,6 +159,9 @@ impl Live {
                 }
                 ui.menu_button("Blender", |ui| {
                     ui.set_width(265.);
+                    if self.board.mode() == Mode::Stage {
+                        self.render_preparation(ui);
+                    }
                     self.blender_transfer(ui);
                     if !self.notice.is_empty() {
                         ui.add(egui::Label::new(&self.notice).wrap().selectable(true));
@@ -146,12 +173,24 @@ impl Live {
                 }
                 ui.separator();
 
+                if eye.is_some()
+                    && ui
+                        .button("Quitter le regard")
+                        .on_hover_text("Échap ou V · retrouver la vue précédente")
+                        .clicked()
+                {
+                    self.eye_subject = None;
+                    eye = None;
+                }
                 if ui
-                    .button(crate::studio::theme::label(
-                        ui.ctx(),
-                        "Cadrer",
-                        "Frame selection",
-                    ))
+                    .add_enabled(
+                        eye.is_none(),
+                        Button::new(crate::studio::theme::label(
+                            ui.ctx(),
+                            "Cadrer",
+                            "Frame selection",
+                        )),
+                    )
                     .on_hover_text(format!(
                         "Sélection ou vue générale · {}",
                         theme::key_label(&ctx, Key::F)
@@ -163,7 +202,7 @@ impl Live {
                 let active = self.active_camera();
                 if ui
                     .add_enabled(
-                        self.solo || active.is_some(),
+                        eye.is_none() && (self.solo || active.is_some()),
                         Button::new(if self.solo {
                             "Vue libre"
                         } else {
@@ -182,7 +221,7 @@ impl Live {
                 }
                 if ui
                     .add_enabled(
-                        !self.solo && !self.dirty(),
+                        eye.is_none() && !self.solo && !self.dirty(),
                         Button::new(crate::studio::theme::label(
                             ui.ctx(),
                             "+ Caméra",
@@ -198,12 +237,39 @@ impl Live {
                     self.add();
                 }
                 ui.menu_button(crate::studio::theme::label(ui.ctx(), "Vue", "View"), |ui| {
+                    let chosen = self.editor.selected.and_then(|id| {
+                        self.board
+                            .doc
+                            .cut
+                            .cast
+                            .actor_eye(id, self.board.doc.pos.head, self.rig.free)
+                            .map(|view| (id, view))
+                    });
                     if ui
-                        .button(crate::studio::theme::label(
-                            ui.ctx(),
-                            "Vue générale",
-                            "Overview",
-                        ))
+                        .add_enabled(
+                            eye.is_none() && !self.dirty() && chosen.is_some(),
+                            Button::new("Regard de l’acteur"),
+                        )
+                        .on_disabled_hover_text(
+                            "Sélectionne un acteur visible avec un repère de tête ou d’yeux.",
+                        )
+                        .clicked()
+                        && let Some((id, view)) = chosen
+                    {
+                        self.cancel_gizmo();
+                        self.eye_subject = Some(id);
+                        eye = Some(view);
+                        ui.close();
+                    }
+                    if ui
+                        .add_enabled(
+                            eye.is_none(),
+                            Button::new(crate::studio::theme::label(
+                                ui.ctx(),
+                                "Vue générale",
+                                "Overview",
+                            )),
+                        )
                         .on_hover_text(theme::key_label(&ctx, Key::H))
                         .clicked()
                     {
@@ -280,6 +346,11 @@ impl Live {
             self.scene.set_cast_shadow(self.cast_shadow);
             self.frame_bar(ui);
             self.story_message(ui);
+            self.background.show(
+                &ctx,
+                &self.project,
+                (&self.board.doc.scope, self.board.doc.revision),
+            );
             self.situation_dialog(&ctx);
             if self.board.mode() != Mode::Stage {
                 self.cancel_gizmo();
@@ -342,13 +413,18 @@ impl Live {
                 let (rect, response) =
                     ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
                 let shot = monitored.as_ref().filter(|_| self.solo);
-                let captured = if self.smoke.fixed_view()
+                let captured = if eye.is_some()
+                    || self.smoke.fixed_view()
                     || modal
                     || self.board.shot_dialog_open()
                     || self.situation.is_some()
                 {
                     true
-                } else if shot.is_none() && !self.focus && !self.editor.awaiting_drop() {
+                } else if shot.is_none()
+                    && !self.focus
+                    && !self.editor.awaiting_drop()
+                    && !self.picking_route()
+                {
                     self.gizmo_input(motion::fit(rect, self.rig.free.aspect), &response)
                 } else {
                     self.cancel_gizmo();
@@ -362,7 +438,7 @@ impl Live {
                         self.speed,
                     );
                 }
-                let v = shot.map_or(self.rig.free, |c| c.view);
+                let v = eye.unwrap_or_else(|| shot.map_or(self.rig.free, |c| c.view));
                 let inner = motion::fit(rect, v.aspect);
                 let captured = self.blockbench_drop(
                     ui,
@@ -392,7 +468,9 @@ impl Live {
                 }
                 self.stage_gizmo_frame();
                 self.scene.paint(ui, inner, v, 0);
-                if let Some(c) = shot {
+                if eye.is_some() {
+                    tag(ui, inner, "REGARD DE L’ACTEUR · ÉCHAP POUR REVENIR", WARN);
+                } else if let Some(c) = shot {
                     framing(ui.painter(), inner, self.guides, self.safe);
                     if response.double_clicked() {
                         self.solo = false;

@@ -1,6 +1,6 @@
 """Link a verified compact take as a hidden terrain candidate in the open set.
 
-Open a saved working .blend one folder below the Geonexis project. From the
+Open a saved working .blend one folder below the Animatic Studio project. From the
 Blender Python Console, load this file with runpy.run_path and call the returned
 link_candidate function with bpy.context.scene, the absolute source .blend
 path, and its reviewed SHA-256 digest. Save the working file to keep the link.
@@ -19,7 +19,9 @@ _CANDIDATE_SCHEMA = "geonexis_terrain_candidate"
 _CANDIDATE_DIGEST = "geonexis_terrain_sha256"
 _CANDIDATE_PLAN = "geonexis_terrain_plan"
 _CANDIDATE_SOURCE = "geonexis_terrain_source"
-_CANDIDATE_ROOTS = ("Geonexis Background", "Geonexis Foreground")
+_CANDIDATE_ROOTS = tuple(
+    (f"{brand} Background", f"{brand} Foreground") for brand in ("Animatic Studio", "Geonexis")
+)
 _CANDIDATE_HEX = re.compile(r"[0-9a-f]{64}")
 _CANDIDATE_MAX_BYTES = 8 * 1024**3
 
@@ -36,8 +38,9 @@ def _candidate_working_file(scene, digest):
     )
     _candidate_require(
         bpy.data.filepath and scene == bpy.context.scene and scene.get("geonexis_compact") == 1
-        and all(scene.collection.children.get(name) is not None
-                and scene.collection.children[name].library is None for name in _CANDIDATE_ROOTS),
+        and any(all(scene.collection.children.get(name) is not None
+                    and scene.collection.children[name].library is None for name in pair)
+                for pair in _CANDIDATE_ROOTS),
         "Open a saved compact working copy with local terrain roots",
     )
     return Path(bpy.data.filepath).resolve(strict=True)
@@ -97,8 +100,8 @@ def _candidate_check_sha(file, digest, manifest):
 
 def _candidate_check_roots(roots, expected_path):
     _candidate_require(
-        len(roots) == len(_CANDIDATE_ROOTS) and all(roots)
-        and {root.name for root in roots} == set(_CANDIDATE_ROOTS),
+        len(roots) == 2 and all(roots)
+        and any({root.name for root in roots} == set(pair) for pair in _CANDIDATE_ROOTS),
         "Both named compact terrain collections must survive the link",
     )
     library = roots[0].library
@@ -126,14 +129,15 @@ def link_candidate(scene, source, digest, *, preserve_existing=False):
     fingerprint = _candidate_fingerprint(source.stat())
     _candidate_check_sha(source, digest, manifest)
     with bpy.data.libraries.load(str(source), link=True, relative=True) as (available, linked):
+        names = next((pair for pair in _CANDIDATE_ROOTS if all(name in available.collections for name in pair)), None)
         _candidate_require(
-            all(name in available.collections for name in _CANDIDATE_ROOTS) and not available.libraries,
+            names is not None and not available.libraries,
             "Expected a self-contained compact terrain take",
         )
-        linked.collections = list(_CANDIDATE_ROOTS)
+        linked.collections = list(names)
     _candidate_require(_candidate_fingerprint(source.stat()) == fingerprint, "Take changed during linking")
     _candidate_check_roots(linked.collections, relative)
-    candidate = bpy.data.collections.new(f"Geonexis · Terrain candidat {plan[:12]}")
+    candidate = bpy.data.collections.new(f"Animatic Studio · Terrain candidat {plan[:12]}")
     candidate[_CANDIDATE_SCHEMA] = 1
     candidate[_CANDIDATE_DIGEST] = digest
     candidate[_CANDIDATE_PLAN] = plan

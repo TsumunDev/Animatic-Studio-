@@ -1,4 +1,4 @@
-"""Assemble selected Geonexis tiles into a NEW .blend. Run with Blender."""
+"""Assemble selected Animatic Studio tiles into a NEW .blend. Run with Blender."""
 import argparse
 import hashlib
 import json
@@ -90,7 +90,7 @@ def main(args):
         sources.append(src)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
-    scene.name = "Geonexis | Tiled terrain"
+    scene.name = "Animatic Studio | Tiled terrain"
     scene["geonexis_world_origin_xz"] = [ox, oz]
     scene["geonexis_world_origin_xyz"] = [ox, oy, oz]
     images = {}
@@ -103,7 +103,7 @@ def main(args):
     if info["y_range"] is not None:
         scene["geonexis_y_range"] = info["y_range"]
     groups = {}
-    for foreground, name in ((True, "Geonexis Foreground"), (False, "Geonexis Background")):
+    for foreground, name in ((True, "Animatic Studio Foreground"), (False, "Animatic Studio Background")):
         groups[foreground] = bpy.data.collections.new(name)
         scene.collection.children.link(groups[foreground])
     low = [float("inf")] * 3

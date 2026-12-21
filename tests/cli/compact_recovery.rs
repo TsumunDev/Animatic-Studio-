@@ -8,7 +8,7 @@ use std::{
 };
 
 fn worker(world: &Path, work: Option<&Path>, context: &str) -> Child {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_geonexis"));
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_animatic-studio-engine"));
     cmd.arg("compact")
         .arg(world)
         .args(["-1", "0", "0", "0", "1"]);

@@ -2,9 +2,13 @@
 
 **Builds on** 2.2.0. **Demonstrable result** Open the correct frame and preserve the original Blender work through a verified camera update.
 
-**Status · Product design.** [Sprint index](../README.md) · [Roadmap](../../feuille-de-route-java.md#before-stable-20) · [Codex review](CODEX-REVIEW.md) · [World and scene coverage](WORLD-AND-SCENE-COVERAGE.md)
+**Status · [Local candidate](../../HANDOFF/2.2.1-beta.md).** [Sprint index](../README.md) · [Roadmap](../../feuille-de-route-java.md#before-stable-20) · [Codex review](CODEX-REVIEW.md) · [World and scene coverage](WORLD-AND-SCENE-COVERAGE.md)
 
-Open the relevant stage or production scene quickly, retain the artist's work and keep camera and scene changes reviewable across the handoff. Geonexis historically demonstrated selective camera delivery in a verified separate Blender copy. Use that result as a regression case rather than assuming general merging or reliable detection of every Blender property.
+Open the relevant stage or production scene quickly, retain the artist's work and keep camera and scene changes reviewable across the handoff. Animatic Studio historically demonstrated selective camera delivery in a verified separate Blender copy. Use that result as a regression case rather than assuming general merging or reliable detection of every Blender property.
+
+## Implementation boundary
+
+The cast's evaluated rig supplies the temporary actor-eye lens. The free view, shot registry and playhead keep their existing owners. Editorial approval records the active cut and language under its scene and project lock. The production panel continues to inspect, open and selectively revise Blender copies through the existing verified transfer.
 
 ## Director decisions
 

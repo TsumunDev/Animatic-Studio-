@@ -182,7 +182,7 @@ impl Estimate {
     }
 
     pub(crate) fn warning(&self) -> Option<&'static str> {
-        if self.total > geonexis::blocks::compact::MAX_CHUNKS {
+        if self.total > animatic_studio_engine::blocks::compact::MAX_CHUNKS {
             Some("Limite de 6 144 chunks dépassée. Réduis le cadre ou utilise les secteurs.")
         } else if self.limit.is_some() {
             self.limit

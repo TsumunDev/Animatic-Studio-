@@ -350,7 +350,7 @@ def main(argv=None):
         paths = [args.assets, *args.pack]
         colors = palette(paths, *names) if args.surface else palette(paths, names)
     except (AssetError, OSError, ValueError, RecursionError, zipfile.BadZipFile) as error:
-        print(f"Palette Geonexis : {error}", file=sys.stderr)
+        print(f"Palette Animatic Studio : {error}", file=sys.stderr)
         return 1
     print(json.dumps(colors, ensure_ascii=True, separators=(",", ":"), sort_keys=True))
     return 0

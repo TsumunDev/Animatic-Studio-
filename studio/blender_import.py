@@ -56,8 +56,8 @@ def main(args):
     if len(meshes) != 1 or len(meshes[0].data.polygons) != a.expected_quads or a.expected_quads < 1:
         raise ValueError("Nombre de maillages ou de quads importés inattendu.")
     mesh = meshes[0]
-    mesh.name = "Geonexis | Terrain proxy"
-    scene.name = "Geonexis Studio"
+    mesh.name = "Animatic Studio | Terrain proxy"
+    scene.name = "Animatic Studio"
     scene["geonexis_world_origin_xz"] = [a.anchor_x, a.anchor_z]
     scene["geonexis_axes"] = "Blender XYZ = (Minecraft X - anchor X, -(Minecraft Z - anchor Z), Minecraft Y)"
     scene["geonexis_representation"] = "Voxel geometry only; no Minecraft textures or block models."

@@ -89,7 +89,7 @@ impl Cut {
             .position(|s| s.id == id)
             .ok_or_else(|| "Plan introuvable.".into())
     }
-    fn split_shot(&mut self, id: u64, frame: u32) -> R<()> {
+    pub(super) fn split_shot(&mut self, id: u64, frame: u32) -> R<()> {
         let i = self.shot_index(id)?;
         let start = self.start(i);
         let left = &mut self.shots[i];

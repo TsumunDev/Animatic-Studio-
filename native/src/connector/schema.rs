@@ -68,7 +68,71 @@ pub fn list(edit: bool, export: bool) -> Vec<Value> {
         &["revision"],
         true,
     );
+    tool(
+        "scene_jobs",
+        "Read durable scene checks in this explicitly opened project.",
+        json!({}),
+        &[],
+        true,
+    );
+    tool(
+        "scene_geography",
+        "Read authored episode routes, planned footprints and linked take IDs in the opened project.",
+        json!({}),
+        &[],
+        true,
+    );
+    tool(
+        "episode_passes",
+        "Read the status and scene results of saved episode handoffs in the opened project.",
+        json!({}),
+        &[],
+        true,
+    );
     if edit {
+        tool(
+            "start_episode_draft",
+            "Pin an explicit Markdown script handoff against the reviewed episode map. Returns a durable passage. Drafts never replace the saved cut.",
+            json!({"dimension":dim,"series":{"type":"string","maxLength":160},"episode":{"type":"string","maxLength":160},
+                "geography_revision":revision,"script":{"type":"string","maxLength":65536},"instructions":{"type":"string","maxLength":4096}}),
+            &[
+                "dimension",
+                "series",
+                "episode",
+                "geography_revision",
+                "script",
+                "instructions",
+            ],
+            false,
+        );
+        tool(
+            "control_episode_draft",
+            "Stop or resume the given saved episode passage in the opened project.",
+            json!({"pass_id":{"type":"string","pattern":"^[a-f0-9]{64}$"},"resume":{"type":"boolean"}}),
+            &["pass_id", "resume"],
+            false,
+        );
+        tool(
+            "start_scene_check",
+            "Request a deterministic saved-scene check that survives the client disconnect. Refresh saved context first. No project edits.",
+            json!({"request_id":{"type":"string","maxLength":64},"map_revision":revision,"scope":{"type":"string"},"cut_revision":revision}),
+            &["request_id", "map_revision", "scope", "cut_revision"],
+            false,
+        );
+        tool(
+            "cancel_scene_check",
+            "Cancel a queued or running scene check in this project.",
+            json!({"job_id":{"type":"string","pattern":"^[a-f0-9]{64}$"}}),
+            &["job_id"],
+            false,
+        );
+        tool(
+            "retry_scene_check",
+            "Retry the same job against its original saved checkpoint.",
+            json!({"job_id":{"type":"string","pattern":"^[a-f0-9]{64}$"}}),
+            &["job_id"],
+            false,
+        );
         tool(
             "propose_camera",
             "Queue a selected stage camera view for review only. Use the live scene_context session, scope, rig_revision and selected_camera.id. Never edits the camera or shot snapshots.",

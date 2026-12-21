@@ -26,7 +26,7 @@ def sample(path, reference=False):
             for tile in bpy.data.collections:
                 if tile.name.startswith("Tile "):
                     tile.hide_viewport = True
-        background = bpy.data.collections["Geonexis Background"]
+        background = (bpy.data.collections.get("Animatic Studio Background") or bpy.data.collections["Geonexis Background"])
         background.hide_viewport = False
         for group in background.children:
             group.hide_viewport = False

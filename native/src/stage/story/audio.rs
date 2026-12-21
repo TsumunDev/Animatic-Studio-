@@ -87,13 +87,17 @@ impl Audio {
         if preview.score.cues.is_empty() {
             return Ok(());
         }
+        self.queue(Playback::Mix(preview))
+    }
+
+    fn queue(&mut self, playback: Playback) -> Result<(), String> {
         self.prepare()?;
         let worker = self.worker.as_ref().ok_or_else(unavailable)?;
         let (reply, result) = mpsc::sync_channel(1);
         worker
             .send
             .try_send(Message::Play(Request {
-                preview,
+                playback,
                 reply,
                 generation: worker.generation.load(Ordering::Acquire),
             }))
@@ -139,8 +143,13 @@ impl Audio {
     }
 }
 
+enum Playback {
+    Mix(mix::Preview),
+    Wave(Vec<u8>),
+}
+
 struct Request {
-    preview: mix::Preview,
+    playback: Playback,
     reply: SyncSender<Result<Instant, String>>,
     generation: u64,
 }
@@ -274,8 +283,11 @@ fn run(
             && request.generation == current
         {
             let cancelled = || generation.load(Ordering::Acquire) != current;
-            let repeat = request.preview.repeat;
-            let wave = match request.preview.wave(cancelled) {
+            let (repeat, wave) = match request.playback {
+                Playback::Mix(preview) => (preview.repeat, preview.wave(cancelled)),
+                Playback::Wave(wave) => (false, Ok(wave)),
+            };
+            let wave = match wave {
                 Ok(wave) => wave,
                 Err(error) => {
                     let _ = request.reply.try_send(Err(error));
@@ -544,5 +556,71 @@ mod tests {
         assert!(normalize_wave(&bad).is_none());
         assert!(normalize_wave(&wav(1, 8000, 8, &vec![0; 24001])).is_none());
         assert!(normalize_wave(&wav(2, 8000, 16, &[0; 3])).is_none());
+    }
+}
+
+pub(crate) fn resource_wave(bytes: &[u8]) -> Result<(Vec<u8>, f32), String> {
+    let wave = normalize_wave(bytes).ok_or("WAV PCM invalide ou supérieur à 3 secondes.")?;
+    let time = le32(&wave[40..]) as f32 / le32(&wave[28..]) as f32;
+    Ok((wave, time))
+}
+
+#[derive(Default)]
+pub(crate) struct ResourceAudio {
+    player: Audio,
+    end: Option<Instant>,
+    message: Option<String>,
+}
+
+impl ResourceAudio {
+    pub(crate) fn play_video_pcm(&mut self, pcm: &[u8]) -> Result<(), String> {
+        if pcm.is_empty() || !pcm.len().is_multiple_of(4) || pcm.len() > 60 * 48_000 * 4 {
+            return Err("Piste audio de la vidéo illisible.".into());
+        }
+        self.player.queue(Playback::Wave(wav(2, 48_000, 16, pcm)))
+    }
+
+    pub(crate) fn video_audio_started(&mut self) -> Option<Result<Instant, String>> {
+        self.player.poll()
+    }
+
+    pub(crate) fn stop(&mut self) {
+        self.player.stop();
+        self.end = None;
+        self.message = None;
+    }
+
+    pub(crate) fn panel(&mut self, ui: &mut eframe::egui::Ui, wave: &[u8], seconds: f32) {
+        use crate::studio::theme::label;
+        if let Some(reply) = self.player.poll() {
+            match reply {
+                Ok(started) => self.end = Some(started + Duration::from_secs_f32(seconds)),
+                Err(message) => self.message = Some(message),
+            }
+        }
+        let playing = self.end.is_some_and(|end| end > Instant::now());
+        ui.horizontal(|ui| {
+            ui.label(format!("WAV · {seconds:.2} s"));
+            if ui
+                .button(if playing || self.player.pending() {
+                    label(ui.ctx(), "Arrêter", "Stop")
+                } else {
+                    label(ui.ctx(), "Écouter", "Play")
+                })
+                .clicked()
+            {
+                if playing || self.player.pending() {
+                    self.stop();
+                } else {
+                    self.message = self.player.queue(Playback::Wave(wave.to_vec())).err();
+                }
+            }
+        });
+        if let Some(message) = &self.message {
+            ui.colored_label(crate::WARN, message);
+        }
+        if self.player.pending() || playing {
+            ui.ctx().request_repaint_after(Duration::from_millis(32));
+        }
     }
 }

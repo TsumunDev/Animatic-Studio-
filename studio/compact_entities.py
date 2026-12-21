@@ -16,7 +16,7 @@ def read_anchors(a, scratch, check_active):
     types = a.entity_types.split(",")
     if len(types) > 17 or any(not re.fullmatch("[a-z_]{1,32}", t) for t in types):
         raise ValueError("Liste de types d’entités invalide.")
-    cmd = [a.geonexis, "entities", a.world, *low, *high, a.entity_types]
+    cmd = [a.engine, "entities", a.world, *low, *high, a.entity_types]
     if a.entity_models:
         cmd.append("--models")
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
@@ -154,7 +154,7 @@ def add_anchors(a, scene, anchors, position, check_active, pack, folder, result)
     if not anchors:
         return
     entity_motion.budget(a, anchors)
-    group = bpy.data.collections.new("Geonexis Entities")
+    group = bpy.data.collections.new("Animatic Studio Entities")
     scene.collection.children.link(group)
     if a.entity_models:
         from entity_models import Models

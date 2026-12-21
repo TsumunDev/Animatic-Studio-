@@ -95,6 +95,6 @@ def recovery_context(a, check_active):
             a.rules, a.y_range, a.bounds, a.side, a.no_fusion, sorted(a.no_fusion_texture))
     if a.xz_range is not None:
         _record(signature, "bounds_blocks_xz", a.xz_range)
-    for source in [a.geonexis, a.assets, *a.pack]:
+    for source in [a.engine, a.assets, *a.pack]:
         _fingerprint(signature, source, check_active)
     return signature.hexdigest()

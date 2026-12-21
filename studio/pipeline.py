@@ -1,4 +1,4 @@
-"""Geonexis Studio: create a Blender scene from a read-only Java world crop."""
+"""Animatic Studio: create a Blender scene from a read-only Java world crop."""
 
 import argparse
 import hashlib
@@ -383,7 +383,7 @@ def convert(world, out, bounds, geonexis, blender, open_result=False, assets=Non
         obj = folder / "crop.obj"
         scene = folder / "scene.blend"
         status("1/3 · Export de la géométrie Minecraft…")
-        rust = report(command("Geonexis", [
+        rust = report(command("Animatic Studio", [
             geonexis, "export", world, obj, *bounds, face_mode, "--local-origin", *height_flags(y_range), *caves, *rule_flags(rules),
         ], folder))
         expected = rust.get("quads")
@@ -419,7 +419,7 @@ def main():
     parser.add_argument("world", type=Path)
     parser.add_argument("out", type=Path, metavar="OUT.blend")
     parser.add_argument("bounds", nargs=4, type=int, metavar="CHUNK", help="min-cx min-cz max-cx max-cz")
-    parser.add_argument("--geonexis", required=True, help="chemin du binaire Geonexis")
+    parser.add_argument("--engine", "--geonexis", dest="engine", required=True, help="chemin du binaire Animatic Studio")
     parser.add_argument("--blender", required=True, help="chemin de l’exécutable Blender")
     parser.add_argument("--open", action="store_true", help="lancer Blender sur la scène livrée")
     parser.add_argument("--rules", help="Filtres Rust de blocs et de volumes")
@@ -436,11 +436,11 @@ def main():
                         help="pack ZIP ou dossier ; le dernier pack prime sur les précédents")
     args = parser.parse_args()
     try:
-        result = convert(args.world, args.out, args.bounds, args.geonexis, args.blender,
+        result = convert(args.world, args.out, args.bounds, args.engine, args.blender,
                          args.open, args.assets, args.pack, args.y_range, no_merge_faces=args.no_merge_faces,
                          scene_preset=args.scene_preset, hide_enclosed_caves=args.hide_enclosed_caves, xz_range=args.xz_range, rules=args.rules)
     except (OSError, PipelineError) as exc:
-        status(f"Geonexis Studio : {exc}")
+        status(f"Animatic Studio : {exc}")
         return 1
     except KeyboardInterrupt:
         status("Export interrompu.")

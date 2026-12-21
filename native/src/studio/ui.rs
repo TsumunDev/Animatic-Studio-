@@ -202,9 +202,9 @@ impl Studio {
     fn preset_dialog(&mut self, ctx: &egui::Context) {
         let mut open = self.preset_open;
         let mut apply = None;
-        egui::Window::new("Préréglages Geonexis et MiEx").open(&mut open)
+        egui::Window::new("Préréglages Animatic Studio et MiEx").open(&mut open)
             .default_width(430.).show(ctx, |ui| {
-                ui.label("Sauvegarde tes réglages ou importe un JSON Geonexis, MiEx ou settings.json d’un export USD.");
+                ui.label("Sauvegarde tes réglages ou importe un JSON Animatic Studio, MiEx ou settings.json d’un export USD.");
                 ui.horizontal(|ui| {
                     if ui.button("Importer un JSON…").clicked()
                         && let Some(p) = FileDialog::new().add_filter("JSON", &["json"]).pick_file() {
@@ -215,7 +215,7 @@ impl Studio {
                     }
                     if ui.add_enabled(self.pending_center.is_none(), egui::Button::new("Enregistrer mes réglages…")).clicked()
                         && let Some(p) = FileDialog::new().add_filter("JSON", &["json"])
-                            .set_file_name("Geonexis-preset.json").save_file() {
+                            .set_file_name("Animatic Studio - Préréglage.json").save_file() {
                         let p = if p.extension().is_none() { p.with_extension("json") } else { p };
                         let in_world = self.world_root.as_ref().and_then(|w| w.canonicalize().ok())
                             .zip(p.parent().and_then(|w| w.canonicalize().ok()))
@@ -449,15 +449,60 @@ impl eframe::App for Studio {
 impl Studio {
     pub(in crate::studio) fn workspace_ui(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
+        let project = if self.at_home {
+            None
+        } else {
+            self.session
+                .folder
+                .as_deref()
+                .or_else(|| self.desk.project.as_ref().map(|p| p.root.as_path()))
+        };
+        self.session.explorer.project(project, &ctx);
+        self.session.explorer.standalone = self.session.folder.is_some();
         self.session_bar(ui);
         if !self.at_home && ctx.input(|i| i.viewport().close_requested()) {
             self.persist_scout();
+        }
+        if let Some(mut screening) = self.projection.take()
+            && !self.at_home
+            && self.session.folder.is_none()
+            && self
+                .desk
+                .project
+                .as_ref()
+                .is_some_and(|p| screening.belongs_to(&p.root))
+        {
+            if !screening.show(ui, self.stage.render_state()) {
+                self.projection = Some(screening);
+            } else {
+                ui.ctx().request_repaint();
+            }
+            return;
         }
         if self.at_home {
             self.landing(ui);
             return;
         }
-        if self.stage.active() {
+        if self.session.folder.is_some() {
+            self.session.explorer.panel(ui);
+            if self.session.explorer.showing_file() {
+                self.session.explorer.view(ui, false);
+            } else {
+                egui::CentralPanel::default().show(ui, |_| {});
+            }
+            return;
+        }
+        if self.stage.active() || self.session.explorer.showing_file() {
+            if self.session.explorer.visible() || self.session.explorer.showing_file() {
+                self.session.explorer.panel(ui);
+            }
+            if self.session.explorer.showing_file() {
+                self.stage.pause_for_file();
+                if let Some(model) = self.session.explorer.view(ui, self.stage.active()) {
+                    self.stage.import_resource(model);
+                }
+                return;
+            }
             self.at_home = self.stage.show(ui);
             return;
         }
@@ -466,6 +511,10 @@ impl Studio {
         super::theme::top(ui, project_root.as_deref(), |ui| self.toolbar(ui));
         egui::Panel::bottom("footer").show(ui, |ui| self.footer(ui));
         self.director(ui);
+        self.session.explorer.panel(ui);
+        if self.session.explorer.visible() && ui.ctx().content_rect().width() < 920. {
+            self.desk.inspector = false;
+        }
         if self.desk.inspector {
             egui::Panel::right("packs")
                 .default_size(292.0)
@@ -473,13 +522,21 @@ impl Studio {
                 .resizable(true)
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.strong("Export");
-                        if ui.small_button("Fermer").clicked() {
+                        ui.strong("Réglages d’export");
+                        if super::theme::panel_close(ui) {
                             self.desk.inspector = false;
                         }
                     });
-                    self.side(ui)
+                    self.side(ui);
                 });
+        } else if self.world.is_some() && self.map_rail(ui, true) {
+            self.desk.inspector = true;
+            if ui.ctx().content_rect().width() < 920. {
+                self.desk.open = false;
+                if self.session.explorer.visible() {
+                    self.session.explorer.toggle();
+                }
+            }
         }
         egui::CentralPanel::default().show(ui, |ui| {
             ui.horizontal(|ui| {
@@ -499,6 +556,19 @@ impl Studio {
                 }
             });
             if self.world.is_some() {
+                let project = self
+                    .desk
+                    .project
+                    .as_ref()
+                    .filter(|p| self.world_root.as_ref() == Some(&p.binding.world));
+                let dim = self
+                    .dimensions
+                    .get(self.active_dimension)
+                    .map(|d| d.id.as_str());
+                let bounds = self.selected_blocks();
+                if self.desk.relief.controls(ui, project, dim, bounds) {
+                    self.desk.welt_open = true;
+                }
                 if let Some(issue) = &self.tile_issue {
                     ui.colored_label(WARN, issue);
                 }
@@ -534,6 +604,12 @@ impl Studio {
                     }
                     ctx.request_repaint();
                 }
+                if let Some(action) = self.viewport.take_geography()
+                    && let Some(dim) = self.dimensions.get(self.active_dimension)
+                {
+                    let bounds = self.selected_blocks();
+                    self.desk.edit_geography(&dim.id, bounds, action);
+                }
                 if before != self.selected_blocks() {
                     self.cancel_center();
                 }
@@ -547,7 +623,7 @@ impl Studio {
                 ui.vertical_centered(|ui| {
                     ui.add_space((ui.available_height() * 0.38).max(0.));
                     ui.label(
-                        egui::RichText::new("GEONEXIS   /   STUDIO")
+                        egui::RichText::new("Animatic Studio")
                             .monospace()
                             .size(22.)
                             .color(super::theme::accent(ui)),
@@ -571,7 +647,7 @@ impl Studio {
                         .add_sized([220., 28.], egui::Button::new("Reprendre un projet…"))
                         .clicked()
                         && let Some(path) = FileDialog::new()
-                            .set_title("Projet Geonexis de confiance")
+                            .set_title("Projet Animatic Studio de confiance")
                             .pick_folder()
                     {
                         self.args.project = Some(path)

@@ -62,7 +62,7 @@ python -m unittest discover -s studio
 python -m unittest discover -s studio/tests
 ```
 
-Sous Windows, le moteur compilé est `target/release/geonexis.exe` et la fenêtre `native/target/release/geonexis-native.exe` si aucun `CARGO_TARGET_DIR` commun n'a été spécifié. Pour un test réel du pont, indiquer Blender lorsque le test l'exige et vérifier que le rapport n'a pas simplement sauté ce test faute d'exécutable.
+Sous Windows, le moteur compilé est `target/release/animatic-studio-engine.exe` et la fenêtre `native/target/release/animatic-studio-native.exe` si aucun `CARGO_TARGET_DIR` commun n'a été spécifié. Pour un test réel du pont, indiquer Blender lorsque le test l'exige et vérifier que le rapport n'a pas simplement sauté ce test faute d'exécutable.
 
 ### Régressions utiles avant une livraison
 

@@ -17,9 +17,9 @@ Temps médian réduit de 65,5 %, avec 13,16 Mio de plus sur le processus princip
 
 ## Sonde MiEx
 
-Même copie, 24 vues successives de 8 × 8 chunks décalées de 1 chunk sur X depuis (145, −42), 128 × 128 pixels, 248 chunks distincts. Un passage par configuration. MiEx génère puis dessine les images de chunks, Geonexis calcule puis copie les rasters CPU. La palette PNG résout 15 des 16 couleurs du trajet. Vérification séparée de la lecture Rust contre le parcours CLI sur 414 208 échantillons. Le relief, les couleurs et les caches diffèrent.
+Même copie, 24 vues successives de 8 × 8 chunks décalées de 1 chunk sur X depuis (145, −42), 128 × 128 pixels, 248 chunks distincts. Un passage par configuration. MiEx génère puis dessine les images de chunks, Animatic Studio calcule puis copie les rasters CPU. La palette PNG résout 15 des 16 couleurs du trajet. Vérification séparée de la lecture Rust contre le parcours CLI sur 414 208 échantillons. Le relief, les couleurs et les caches diffèrent.
 
-| Ressources par priorité | Initialisation MiEx avec monde | Préparation palette Geonexis | MiEx premier / second passage | Geonexis premier / colonnes en cache / fenêtres identiques |
+| Ressources par priorité | Initialisation MiEx avec monde | Préparation palette Animatic Studio | MiEx premier / second passage | Animatic Studio premier / colonnes en cache / fenêtres identiques |
 |---|---|---|---|---|
 | base_resource_pack | 4,477 s | 574 ms | 2509 / 6,07 ms | 438 / 94 / 0,298 ms |
 | GXOverride puis base_resource_pack | 7,383 s | 735 ms | 2161 / 3,06 ms | 432 / 94 / 0,256 ms |

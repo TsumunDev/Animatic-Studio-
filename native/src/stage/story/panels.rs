@@ -210,14 +210,15 @@ impl Live {
         }
     }
     fn grid(&mut self, ui: &mut Ui) {
+        let grid = board_view::Grid::from_width(ui.available_width());
+        self.board.image_board.grid = grid;
         ui.horizontal_wrapped(|ui| {
-            ui.label(
-                RichText::new(format!("STORYBOARD   /   {}", self.frame.slate.scene))
-                    .monospace()
-                    .color(theme::accent(ui)),
-            );
+            grid.header(ui, &self.frame.slate.scene, self.board.doc.revision);
             ui.separator();
-            ui.weak("Glisser pour déplacer   ·   Double-clic pour lire le plan");
+            if ui.button("Exporter l’image…").clicked() {
+                self.open_image_board();
+            }
+            ui.checkbox(&mut self.board.image_board.notes, "Annotations");
         });
         ui.separator();
         let selected = self.board.current().map(|(i, _)| i);
@@ -234,198 +235,121 @@ impl Live {
         let mut action = None;
         let mut move_to = None;
         let mut reference = None;
-        egui::ScrollArea::vertical()
-            .id_salt("shot-grid")
-            .show(ui, |ui| {
-                let available = ui.available_width();
-                let columns = ((available + 10.) / 260.).floor().clamp(1., 5.) as usize;
-                let width = ((available - 10. * (columns - 1) as f32) / columns as f32).floor();
-                let mut index = 0;
-                for row in self.board.doc.cut.shots.chunks(columns) {
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 10.;
-                        for s in row {
-                            let i = index;
-                            index += 1;
-                            let (rect, response) = ui.allocate_exact_size(
-                                vec2(width, width * 0.52 + 75.),
-                                egui::Sense::click_and_drag(),
-                            );
-                            if response.clicked() || response.double_clicked() {
-                                choose = Some((i, response.double_clicked()))
-                            }
+        let notes = self.board.image_board.notes;
+        let cut = &self.board.doc.cut;
+        let items = board_view::panels(cut);
+        self.board.renders.storyboard_thumbnails(true);
+        egui::ScrollArea::vertical().id_salt("shot-grid").show(ui, |ui| {
+            for row in items.chunks(grid.columns) {
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = board_view::GAP;
+                    for &panel in row {
+                        let i = panel.shot;
+                        let s = &cut.shots[i];
+                            let state = board_view::status(s, &fingerprint, cut.start(i), &self.rig.cameras);
+                        let caption = board_view::Caption::new(ui, grid.width, s, panel, &state, notes);
+                        let (rect, response) = ui.allocate_exact_size(
+                            vec2(grid.width, 23. + grid.width * 0.52 + caption.height),
+                            if panel.primary { egui::Sense::click_and_drag() } else { egui::Sense::click() },
+                        );
+                        if response.clicked() || response.double_clicked() {
+                            choose = Some((panel, response.double_clicked()))
+                        }
+                        if panel.primary {
                             response.context_menu(|ui| {
-                                action = actions::menu(
-                                    ui,
-                                    &self.board.doc.cut,
-                                    i,
-                                    self.board.doc.pos.head,
-                                )
-                                .map(|op| (s.id, op));
+                                action = actions::menu(ui, cut, i, self.board.doc.pos.head).map(|op| (s.id, op));
                             });
                             if response.drag_started_by(egui::PointerButton::Primary) {
                                 response.dnd_set_drag_payload(i);
                             }
-                            if let Some(src) = response.dnd_release_payload::<usize>()
-                                && *src != i
-                            {
-                                move_to = Some((*src, i))
+                            if let Some(src) = response.dnd_release_payload::<usize>() && *src != i {
+                                move_to = Some((*src, i));
                             }
-                            if !ui.is_rect_visible(rect) {
-                                continue;
-                            }
-                            let p = ui.painter_at(rect);
-                            let active = selected == Some(i);
-                            let image=response.dnd_hover_payload::<performance::Resource>().is_some_and(|v|matches!(v.as_ref(),performance::Resource::Media(path) if path.starts_with(&self.project.root) && path.extension().is_some_and(|s|s.eq_ignore_ascii_case("png"))));
-                            if image&&let Some(src)=response.dnd_release_payload::<performance::Resource>()&&let performance::Resource::Media(path)=src.as_ref(){reference=Some((s.id,path.clone()));}
-                            let hover = image||response.hovered()
-                                || response.dnd_hover_payload::<usize>().is_some();
-                            let accent = if active {
-                                GOLD
-                            } else if hover {
-                                theme::accent(ui)
+                        }
+                        if !ui.is_rect_visible(rect) { continue; }
+                        let active = selected == Some(i) && (panel.primary || cut.start(i) + panel.local == self.board.doc.pos.head);
+                        let p = ui.painter_at(rect);
+                        let image = response.dnd_hover_payload::<performance::Resource>().is_some_and(|v|
+                            matches!(v.as_ref(), performance::Resource::Media(path) if path.starts_with(&self.project.root)
+                                && path.extension().is_some_and(|s| s.eq_ignore_ascii_case("png"))));
+                        if image && let Some(src) = response.dnd_release_payload::<performance::Resource>()
+                            && let performance::Resource::Media(path) = src.as_ref()
+                        {
+                            reference = Some((panel, path.clone()));
+                        }
+                        let frame = board_view::card(ui, rect, s, &caption, active);
+                        let v = cut.shot_view(i, panel.local);
+                        let inner = motion::fit(frame, v.aspect);
+                        let linked = board_view::reference(s, panel);
+                            let returned = if let Some(src) = linked {
+                            self.board.renders.paint_reference(ui, inner, &self.project.root, src)
+                        } else {
+                            self.board.renders.paint_plan(ui, inner, &self.project.root, &self.board.doc, i, panel.local)
+                        };
+                        if !matches!(returned, Ok(true)) {
+                            let pending = matches!(returned, Ok(false)) && (linked.is_some() || s.source.is_some());
+                            let p = ui.painter_at(frame);
+                            if pending {
+                                p.text(frame.center(), Align2::CENTER_CENTER, "Image en préparation…",
+                                    FontId::monospace(11.), theme::accent(ui));
                             } else {
-                                C::from_rgb(60, 73, 89)
-                            };
-                            let header = Rect::from_min_size(rect.min, vec2(width, 23.));
-                            p.rect_filled(rect, 1., C::from_rgb(32, 38, 47));
-                            p.rect_filled(
-                                header,
-                                0.,
-                                if active {
-                                    theme::accent_over_image(ui)
-                                        .lerp_to_gamma(C::from_rgb(16, 20, 27), 0.60)
-                                } else {
-                                    theme::accent_over_image(ui)
-                                        .lerp_to_gamma(C::from_rgb(30, 34, 41), 0.86)
-                                },
-                            );
-                            let ink = C::from_rgb(225, 234, 244);
-                            p.text(
-                                header.left_center() + vec2(7., 0.),
-                                Align2::LEFT_CENTER,
-                                format!("P{:02}   /   CAM {:02}", s.id, s.camera.id),
-                                FontId::monospace(12.),
-                                ink,
-                            );
-                            p.text(
-                                header.right_center() - vec2(7., 0.),
-                                Align2::RIGHT_CENTER,
-                                format!("{} i", s.frames),
-                                FontId::monospace(12.),
-                                ink,
-                            );
-                            let frame = Rect::from_min_max(
-                                header.left_bottom(),
-                                rect.right_bottom() - vec2(0., 52.),
-                            );
-                            p.rect_filled(frame, 0., C::BLACK);
-                            let v = self.board.doc.cut.shot_view(i, s.poster());
-                            let inner = motion::fit(frame, v.aspect);
-                            let returned = active
-                                && self
-                                    .board
-                                    .renders
-                                    .paint_plan(
-                                        ui,
-                                        frame,
-                                        &self.project.root,
-                                        &self.board.doc,
-                                        i,
-                                        s.poster(),
-                                    )
-                                    .unwrap_or(false);
-                            if !returned {
-                                let cut = &self.board.doc.cut;
-                                cut.cast.draw(
-                                    &mut self.scene,
-                                    self.floor.origin,
-                                    cut.start(i) + s.poster(),
-                                );
+                                cut.cast.draw(&mut self.scene, self.floor.origin, cut.start(i) + panel.local);
                                 if !self.scene.still(ui, inner, v, &self.project.root) {
-                                    p.text(
-                                        frame.center(),
-                                        Align2::CENTER_CENTER,
-                                        "Préparation…",
-                                        FontId::monospace(11.),
-                                        theme::accent(ui),
-                                    );
+                                    p.text(frame.center(), Align2::CENTER_CENTER, "Préparation…",
+                                        FontId::monospace(11.), theme::accent(ui));
+                                }
+                                if let Err(error) = returned {
+                                    let label = p.layout(error, FontId::monospace(11.), WARN, (frame.width() - 12.).max(40.));
+                                    let area = Rect::from_min_size(frame.left_top(),vec2(frame.width(),label.size().y + 8.));
+                                    p.rect_filled(area, 0., C::from_black_alpha(225));
+                                    p.galley(area.min + vec2(6.,4.),label,WARN);
                                 }
                             }
-                            self.board.desk.paint(&self.project.root, &p, inner, s);
-                            if let Some(src) = response.dnd_hover_payload::<usize>()
-                                && *src != i
-                            {
-                                let x = if *src < i {
-                                    rect.right() - 2.
-                                } else {
-                                    rect.left() + 2.
-                                };
-                                p.line_segment(
-                                    [pos2(x, rect.top()), pos2(x, rect.bottom())],
-                                    Stroke::new(4., GOLD),
-                                );
-                            }
-                            if s.arrow > 0 {
-                                let angle = (s.arrow - 1) as f32 * std::f32::consts::FRAC_PI_4;
-                                let d =
-                                    vec2(angle.cos(), angle.sin()) * inner.size().min_elem() * 0.43;
-                                p.arrow(inner.center() - d * 0.5, d, Stroke::new(2.4, GOLD));
-                            }
-                            let point = frame.left_bottom() + vec2(7., 6.);
-                            p.text(
-                                point,
-                                Align2::LEFT_TOP,
-                                &s.action,
-                                FontId::proportional(14.),
-                                ink,
-                            );
-                            let stale = s.cameras().any(|saved| {
-                                self.rig.cameras.iter().all(|c| {
-                                    c.id != saved.id
-                                        || c.revision != saved.revision
-                                        || c.view != saved.view
-                                })
-                            });
-                            let detail = format!(
-                                "{}   ·   {}{}{}",
-                                s.state(&fingerprint, self.board.doc.cut.start(i)),
-                                format_args!("{} · i{}", s.framing, s.poster()),
-                                if s.end.is_some() { "   /   MVT" } else { "" },
-                                if stale { "   *" } else { "" }
-                            );
-                            p.text(
-                                point + vec2(0., 22.),
-                                Align2::LEFT_TOP,
-                                detail,
-                                FontId::proportional(12.),
-                                if stale {
-                                    WARN
-                                } else {
-                                    C::from_rgb(163, 186, 210)
-                                },
-                            );
-                            p.rect_stroke(
-                                rect,
-                                0.,
-                                Stroke::new(if image {3.}else if active { 2. } else { 1. }, if image{GOLD}else{accent}),
-                                egui::StrokeKind::Inside,
-                            );
                         }
-                    });
-                    ui.add_space(6.);
-                }
-            });
-        if let Some((id, path)) = reference {
-            self.board.attach_image(&self.project.root, &path, id);
+                        if notes {
+                            if panel.primary {
+                                self.board.desk.paint_committed(&self.project.root, &p, inner, s);
+                            }
+                            board_view::ink(&p, inner, s, &[]);
+                        }
+                        if let Some(src) = response.dnd_hover_payload::<usize>() && *src != i && panel.primary {
+                            let x = if *src < i { rect.right() - 2. } else { rect.left() + 2. };
+                            p.line_segment([pos2(x, rect.top()), pos2(x, rect.bottom())], Stroke::new(4., GOLD));
+                        }
+                        let accent = if active || image { GOLD } else if response.hovered() {
+                            theme::accent(ui)
+                        } else { C::from_rgb(60, 73, 89) };
+                        board_view::border(ui, rect, Stroke::new(if image { 3. } else if active { 2. } else { 1. }, accent));
+                    }
+                });
+                ui.add_space(6.);
+            }
+        });
+        self.board.renders.storyboard_thumbnails(false);
+        if let Some((panel, path)) = reference {
+            self.board
+                .seek(self.board.doc.cut.start(panel.shot) + panel.local);
+            self.board.attach_image(
+                &self.project.root,
+                &path,
+                self.board.doc.cut.shots[panel.shot].id,
+            );
             return;
         }
         if let Some((id, op)) = action {
             self.board.shot_action(id, op, &self.project.root);
             return;
         }
-        if let Some((i, play)) = choose {
-            self.board.go_to_shot(i, play, &self.project.root);
+        if let Some((panel, play)) = choose {
+            if panel.primary {
+                self.board.go_to_shot(panel.shot, play, &self.project.root);
+            } else {
+                self.board
+                    .seek(self.board.doc.cut.start(panel.shot) + panel.local);
+                if play {
+                    self.board.switch(Mode::Film);
+                }
+            }
         }
         if let Some((i, j)) = move_to {
             self.board.reorder(i, j);

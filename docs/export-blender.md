@@ -55,4 +55,4 @@ Pour garder une caméra NewWorld stable, sélectionne les secteurs utiles du **m
 | Un pack ne colore pas certains blocs | Vérifie la priorité, la version et les alertes de ressources. Certains rendus spéciaux ne viennent pas d'un modèle de bloc générique. |
 | L'assemblage est refusé pour sa taille | Choisis moins de secteurs ; n'efface pas un fichier existant pour contourner la protection. |
 
-Pour importer un **préréglage JSON**, utilise **Préréglages…**. Geonexis relit ses propres réglages et une partie des JSON MiEx ; vérifie les champs ignorés avant d'appliquer. Il ne relance pas une commande ni n'ouvre un monde référencé par le préréglage. Pour les formats et écarts concrets, voir [l'audit MiEx](parite-miex.md).
+Pour importer un **préréglage JSON**, utilise **Préréglages…**. Animatic Studio relit ses propres réglages et une partie des JSON MiEx ; vérifie les champs ignorés avant d'appliquer. Il ne relance pas une commande ni n'ouvre un monde référencé par le préréglage. Pour les formats et écarts concrets, voir [l'audit MiEx](parite-miex.md).

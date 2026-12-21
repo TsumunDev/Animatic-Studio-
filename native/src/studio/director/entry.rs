@@ -51,7 +51,7 @@ impl Studio {
             match self.desk.selected_frame(self) {
                 Ok(frame) => {
                     let parent = std::env::var_os("USERPROFILE")
-                        .filter(|_| std::env::var_os("GEONEXIS_PROFILE").is_none())
+                        .filter(|_| super::super::home::profile_override().is_none())
                         .map(|p| PathBuf::from(p).join("Documents"))
                         .filter(|p| p.is_dir())
                         .or_else(super::super::home::profile)

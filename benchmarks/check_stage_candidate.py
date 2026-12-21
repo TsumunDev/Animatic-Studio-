@@ -17,7 +17,7 @@ SCRIPTS = ROOT / "native/src/stage/cameras"
 LINK = runpy.run_path(str(SCRIPTS / "link_candidate.py"))
 CONTINUITY = runpy.run_path(str(SCRIPTS / "continuity.py"), init_globals=LINK)
 ORIGIN = [3216, 74, -9132]
-ROOTS = ("Geonexis Background", "Geonexis Foreground")
+ROOTS = ("Animatic Studio Background", "Animatic Studio Foreground")
 ZONE = "Zone X 0…1 Z 0…1"
 
 
@@ -156,7 +156,7 @@ def continuity(root, base, source, digest, second_take, digest_two):
     registry = child.with_name("cameras.json")
     registry.write_text(json.dumps({
         "version": 1,
-        "scope": {"world": "fixture", "dimension": "overworld", "series": "Geonexis",
+        "scope": {"world": "fixture", "dimension": "overworld", "series": "Animatic Studio",
                   "episode": "2", "scene": "Continuation", "location": "Valley"},
     }), encoding="utf-8")
     resume = CONTINUITY["resume_working_copy"]

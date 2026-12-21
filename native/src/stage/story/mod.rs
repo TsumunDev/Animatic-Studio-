@@ -4,15 +4,23 @@ use crate::{WARN, studio::theme};
 use egui::{Align2, Button, Color32 as C, FontId, Key, Rect, RichText, Stroke, Ui, pos2, vec2};
 mod actions;
 mod audio;
+pub(crate) use audio::{ResourceAudio, resource_wave};
+pub(crate) use renders::resource_png;
 mod audition;
 pub(in crate::stage) use audition::Audition;
+mod board_view;
 mod cards;
+mod directing;
+mod episode;
+pub(crate) use episode::episode_source;
 mod gestures;
 mod key_edit;
 mod mixdesk;
 mod model;
 mod panels;
 mod profiles;
+pub(crate) mod projection;
+mod render_prep;
 mod renders;
 pub(crate) mod rescue;
 mod resource_drop;
@@ -26,8 +34,9 @@ mod timeline;
 mod transport;
 #[cfg(test)]
 pub(super) use model::Cue as TestCue;
+pub(in crate::stage) use model::Cut;
 pub(crate) use model::Mode;
-pub(super) use model::{CameraKey, Cut, Follow, Interpolation, MAX_KEYS, Tracking, tc};
+pub(super) use model::{CameraKey, Follow, Interpolation, MAX_KEYS, Tracking, tc};
 use model::{Cue, MAX_SHOTS, Mark, Position, Shot};
 pub(in crate::stage) use model::{FPS, MAX_LEN};
 pub(super) use shot_edit::{CameraMove, ShotEdit};
@@ -45,6 +54,7 @@ const PALETTE: [C; 5] = [
 pub(super) struct Board {
     pub(super) doc: Document,
     desk: cards::Desk,
+    directing: directing::Desk,
     recenter: bool,
     cinema: panels::cinema::Session,
     undo: Vec<(Cut, Position)>,
@@ -52,6 +62,7 @@ pub(super) struct Board {
     pub(super) pending: bool,
     review: Option<PathBuf>,
     batch: Option<review::Batch>,
+    image_board: review::BoardImage,
     delivery_issue: Option<(u32, String)>,
     exchange: review::Exchange,
     changed: Option<Instant>,
@@ -71,6 +82,7 @@ pub(super) struct Board {
     muted: [bool; 3],
     audio: audio::Audio,
     renders: renders::Renders,
+    blender_return: renders::ReturnDesk,
     audio_error: String,
     zoom: u32,
     pub(super) reveal_lane: Option<usize>,

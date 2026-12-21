@@ -195,7 +195,7 @@ pub(super) fn restore(ctx: &egui::Context) {
 pub(crate) fn tool_status(ctx: &egui::Context, tools: Option<&crate::Tools>) {
     if let Some(t) = tools {
         let detected = [
-            t.geonexis.is_file(),
+            t.engine.is_file(),
             t.blender.as_ref().is_some_and(|p| p.is_file()),
             t.python.as_ref().is_some_and(|p| p.is_file()),
             t.pipeline.is_file(),

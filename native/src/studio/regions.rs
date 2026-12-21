@@ -27,7 +27,7 @@ pub(crate) fn compact_settings(preset: &Preset) -> Result<([i32; 4], u8), String
     }
     let bounds = preset.bounds.ok_or("Cadre de région absent.")?;
     let side = preset.tile_side.ok_or("Taille de secteur absente.")?;
-    if count_chunks(bounds) > geonexis::blocks::compact::MAX_CHUNKS {
+    if count_chunks(bounds) > animatic_studio_engine::blocks::compact::MAX_CHUNKS {
         return Err("Limite de 6 144 chunks dépassée. Réduis le cadre.".into());
     }
     if preset.focus == Some(true) && preset.foreground.as_ref().is_none_or(Vec::is_empty) {
@@ -94,7 +94,7 @@ fn plan(
     list.iter()
         .enumerate()
         .map(|(i, p)| {
-            let out = folder.join(format!("Geonexis-{:03}.blend", i + 1));
+            let out = folder.join(format!("Animatic Studio - {:03}.blend", i + 1));
             let job = plan_one(p, world, assets, packs, out.clone(), shared_origin)
                 .map_err(|e| format!("Région {} · {e}", i + 1))?;
             if out.try_exists().map_err(|e| e.to_string())? {

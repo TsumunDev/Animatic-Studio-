@@ -15,7 +15,7 @@ def import_retouched(scene, poses, digest):
     count = len(verts)
     if not 4 <= count <= 3600000 or count % 4 or len(images) > 512:
         raise ValueError("Invalid terrain size")
-    name = "Geonexis · Terrain retouché"
+    name = "Animatic Studio · Terrain retouché"
     group = bpy.data.collections.new(name)
     scene.collection.children.link(group)
     data = bpy.data.meshes.new(name)
@@ -69,10 +69,11 @@ def import_retouched(scene, poses, digest):
     indices = np.fromiter((slots[int(i)] for i in codes), dtype=np.int32, count=len(codes))
     data.polygons.foreach_set("material_index", indices)
     data.update()
-    for label in ("Geonexis Background", "Geonexis Foreground"):
-        base = scene.collection.children.get(label)
-        if base:
-            base.hide_render = base.hide_viewport = True
+    for brand in ("Animatic Studio", "Geonexis"):
+        for layer in ("Background", "Foreground"):
+            base = scene.collection.children.get(f"{brand} {layer}")
+            if base:
+                base.hide_render = base.hide_viewport = True
 
 
 def verify_retouched(scene, digest):

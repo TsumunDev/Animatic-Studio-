@@ -76,7 +76,7 @@ fn usage(root: &Path) -> (u64, bool) {
 fn inspect(e: &Entry) -> Report {
     let mut r = Report {
         rows: vec![],
-        summary: "Geonexis 1.5.1".into(),
+        summary: format!("Animatic Studio {}", crate::STUDIO_VERSION),
     };
     let Ok(b) = catalog::binding(&e.root) else {
         r.push("Dossier", "Hors ligne · utiliser Localiser…".into(), false);

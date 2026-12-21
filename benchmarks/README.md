@@ -1,4 +1,4 @@
-# Benchmarking Geonexis
+# Benchmarking Animatic Studio
 
 ## River rehearsal
 
@@ -112,13 +112,13 @@ Choose `auto`, `opengl` or `vulkan`. The report identifies the actual backend. T
 
 ## Legacy OBJ benchmark
 
-Use Python 3.9 or later with assertions enabled. From the repository root, build in release mode. Generate a synthetic world in a new directory. You can substitute a world or region directory for `demo-world` in the export commands. Use new output names. On Windows, use `python` and `target/release/geonexis.exe`. Coordinates are inclusive chunk bounds.
+Use Python 3.9 or later with assertions enabled. From the repository root, build in release mode. Generate a synthetic world in a new directory. You can substitute a world or region directory for `demo-world` in the export commands. Use new output names. On Windows, use `python` and `target/release/animatic-studio-engine.exe`. Coordinates are inclusive chunk bounds.
 
 ```sh
 cargo build --release --locked
 python3 fixtures/generate_demo.py demo-world
-python3 benchmarks/run.py target/release/geonexis demo-world -1 -1 0 0 --warmups 1 --runs 5 --exact-surface --label demo --output results.json
-target/release/geonexis export demo-world demo.obj -1 -1 0 0 --greedy
+python3 benchmarks/run.py target/release/animatic-studio-engine demo-world -1 -1 0 0 --warmups 1 --runs 5 --exact-surface --label demo --output results.json
+target/release/animatic-studio-engine export demo-world demo.obj -1 -1 0 0 --greedy
 python3 benchmarks/inspect_obj.py demo.obj --exact-surface
 blender -b --factory-startup --python-exit-code 1 -P benchmarks/blender_smoke.py -- demo.obj --report import-blender.json
 ```
@@ -143,4 +143,4 @@ Use a frozen copy of the same world, matching bounds, water, transparency, shape
 
 - **OBJ** uses one-based absolute vertex and quad indices. Vertices are shared within sections without a global in-memory index. The flat-shaded object records material identifiers in comments. ASCII is easy to inspect and costly for very large scenes. See the [Blender OBJ manual](https://docs.blender.org/manual/en/4.2/files/import_export/obj.html) and [import settings](https://docs.blender.org/api/latest/bpy.ops.wm.html#bpy.ops.wm.obj_import).
 - **GLB** is a proposed format. It packages JSON and binary buffers for indexed geometry, primitives, PBR materials and textures. Quads require triangulation. Prepare metadata for buffer lengths and ranges. Separate tiles avoid the 32-bit total length limit in the GLB header. See the [Khronos glTF 2.0 specification](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html).
-- **USD** is a potential production workflow. References, layers and composition could reuse terrain across shots and add episode lighting separately. Test variants and Blender compatibility before committing to the integration and validation cost. Geonexis does not ship a USD exporter. See the [OpenUSD introduction](https://openusd.org/release/intro.html).
+- **USD** is a potential production workflow. References, layers and composition could reuse terrain across shots and add episode lighting separately. Test variants and Blender compatibility before committing to the integration and validation cost. Animatic Studio does not ship a USD exporter. See the [OpenUSD introduction](https://openusd.org/release/intro.html).

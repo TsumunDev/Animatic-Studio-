@@ -16,7 +16,7 @@ pub fn run(args: &Args) -> R<()> {
         None
     } else {
         let tools = Tools::discover(
-            args.geonexis.clone(),
+            args.engine.clone(),
             args.blender.clone(),
             args.python.clone(),
             args.pipeline.clone(),
@@ -117,7 +117,7 @@ fn shot_tool() -> Value {
     let id = json!({"type":"integer","minimum":1});
     json!({
         "name":"propose_shot",
-        "description":"Suggest a shot change for desktop comparison, without editing the project. Get session, share_id, scope, cut_revision, rig_revision and shot_id (shots[].id) from a fresh paused list_shots report. Use camera_id for a static shot. To propose a complete trajectory supply camera_id as start plus motion with a registered end camera, interpolation and 0 to 16 ordered interior keys at shot-local frames. All cameras must share aspect and projection. A signed nonzero roll moves the outgoing cut by frames, positive for later, keeping total length. To follow a visible actor from list_actors, supply tracking alone or with a change. Aim rotates toward a scaled height in blocks with lead in frames. Travel adds root displacement since shot start, use height 1.55 and lead 0. The director must review and apply in Geonexis. No paths.",
+        "description":"Suggest a shot change for desktop comparison, without editing the project. Get session, share_id, scope, cut_revision, rig_revision and shot_id (shots[].id) from a fresh paused list_shots report. Use camera_id for a static shot. To propose a complete trajectory supply camera_id as start plus motion with a registered end camera, interpolation and 0 to 16 ordered interior keys at shot-local frames. All cameras must share aspect and projection. A signed nonzero roll moves the outgoing cut by frames, positive for later, keeping total length. To follow a visible actor from list_actors, supply tracking alone or with a change. Aim rotates toward a scaled height in blocks with lead in frames. Travel adds root displacement since shot start, use height 1.55 and lead 0. The director must review and apply in Animatic Studio. No paths.",
         "inputSchema":{
             "type":"object","additionalProperties":false,
             "required":["session","share_id","scope","cut_revision","rig_revision","shot_id"],
@@ -144,19 +144,23 @@ fn group_tool() -> Value {
     let p = &single["inputSchema"]["properties"];
     let mark = json!({"type":"integer","minimum":0,"maximum":14399});
     let change = json!({"type":"object","additionalProperties":false,"required":["shot_id","camera_id"],
-        "properties":{"shot_id":p["shot_id"],"camera_id":p["camera_id"],"motion":p["motion"],"remove_motion":{"type":"boolean","enum":[true]}}});
+        "properties":{"shot_id":p["shot_id"],"camera_id":p["camera_id"],"motion":p["motion"],"remove_motion":{"type":"boolean","enum":[true]},"keep":{"type":"boolean","enum":[true]}}});
     let option = json!({"type":"object","additionalProperties":false,"required":["motivation","shots"],
         "properties":{"motivation":{"type":"string","minLength":1,"maxLength":160},
-        "shots":{"type":"array","minItems":1,"maxItems":4,"items":change}}});
+        "shots":{"type":"array","minItems":1,"maxItems":16,"items":change}}});
     json!({
         "name":"propose_shot_group",
-        "description":"Queue 1 to 3 camera-only alternatives for synchronized desktop comparison. Use fresh paused list_shots, list_actors and list_cameras. Supply the same 1 to 4 consecutive shot IDs in order, visible actor IDs, a brief motivation per option and saved unlocked cameras with matching format. For existing motion send either full motion like propose_shot or remove_motion=true to explicitly remove its trajectory. line, contact and crossing are optional absolute zero-based frames inside this range. Preserve set, actors, tracking, cues and timing. Never send paths. Use a fresh request_id per group and reuse only for identical retries. No export or direct edits.",
+        "description":"Queue 1 to 3 camera-only alternatives for synchronized desktop comparison. Use fresh paused list_shots, list_actors and list_cameras. Supply the same 1 to 4 consecutive shot IDs in order, visible actor IDs, a brief motivation per option and saved unlocked cameras with matching format. For existing motion send either full motion like propose_shot or remove_motion=true to explicitly remove its trajectory. line, contact and crossing are optional absolute zero-based frames inside this range. Preserve set, actors, tracking, cues and timing. To review a complete staged scene send scene_draft with a title and all 1 to 16 shots in order. Include keep=true and the existing camera ID for protected or unchanged shots. Report missing resources as short labels in scene_draft.unresolved. Never send paths. Use a fresh request_id per group and reuse only for identical retries. No export or direct edits.",
         "inputSchema":{"type":"object","additionalProperties":false,
           "required":["session","share_id","scope","cut_revision","rig_revision","request_id","actor_ids","alternatives"],
           "properties":{"session":p["session"],"share_id":p["share_id"],"scope":p["scope"],"cut_revision":p["cut_revision"],"rig_revision":p["rig_revision"],
           "request_id":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,48}$"},
           "actor_ids":{"type":"array","minItems":1,"maxItems":4,"uniqueItems":true,"items":p["shot_id"]},
           "line":mark,"contact":mark,"crossing":mark,
+          "scene_draft":{"type":"object","additionalProperties":false,"required":["title"],"properties":{
+            "title":{"type":"string","minLength":1,"maxLength":96},
+            "unresolved":{"type":"array","minItems":1,"maxItems":8,"uniqueItems":true,"items":{"type":"string","minLength":1,"maxLength":96}}
+          }},
           "alternatives":{"type":"array","minItems":1,"maxItems":3,"items":option}}},
         "annotations":{"readOnlyHint":false,"destructiveHint":false,"openWorldHint":false}
     })
@@ -228,7 +232,7 @@ impl Server {
                     .filter(|s| supported.contains(s))
                     .unwrap_or(supported[0]);
                 self.ready = true;
-                json!({"protocolVersion":version,"capabilities":{"tools":{}},"serverInfo":{"name":"geonexis","version":crate::STUDIO_VERSION}})
+                json!({"protocolVersion":version,"capabilities":{"tools":{}},"serverInfo":{"name":"animatic-studio","version":crate::STUDIO_VERSION}})
             }
             "ping" => json!({}),
             _ if !self.ready => return Some(error(id, -32002, "Initialize first")),
@@ -352,6 +356,47 @@ impl Server {
         let data = match name {
             "propose_camera" => crate::stage::context::proposals::submit(p, &st, a.clone())?,
             "scene_context" => crate::stage::context::inspect(p, &st)?,
+            "scene_jobs" => json!({"jobs":crate::project::background::list(p)?}),
+            "scene_geography" => json!({"geography":crate::project::geography::Book::read(p)?}),
+            "episode_passes" => {
+                json!({"passes":crate::project::episode::list(p)?.iter().map(crate::project::episode::Pass::summary).collect::<Vec<_>>()})
+            }
+            "start_episode_draft" => crate::project::episode::submit(
+                p,
+                a["dimension"].as_str().ok_or("Dimension required")?,
+                a["series"].as_str().ok_or("Series required")?,
+                a["episode"].as_str().ok_or("Episode required")?,
+                a["geography_revision"]
+                    .as_u64()
+                    .ok_or("Geography revision required")?,
+                a["script"].as_str().ok_or("Script required")?.to_owned(),
+                a["instructions"]
+                    .as_str()
+                    .ok_or("Instructions required")?
+                    .to_owned(),
+            )?
+            .summary(),
+            "control_episode_draft" => crate::project::episode::command(
+                p,
+                a["pass_id"].as_str().ok_or("Pass ID required")?,
+                a["resume"].as_bool().ok_or("Control required")?,
+            )?
+            .summary(),
+            "start_scene_check" => json!(crate::project::background::start_scoped(
+                p,
+                a["request_id"].as_str().ok_or("Request required")?,
+                a["map_revision"].as_u64().ok_or("Map revision required")?,
+                a["scope"].as_str().ok_or("Scene scope required")?,
+                a["cut_revision"].as_u64().ok_or("Cut revision required")?
+            )?),
+            "cancel_scene_check" => json!(crate::project::background::cancel(
+                p,
+                a["job_id"].as_str().ok_or("Job ID required")?
+            )?),
+            "retry_scene_check" => json!(crate::project::background::restart(
+                p,
+                a["job_id"].as_str().ok_or("Job ID required")?
+            )?),
             "project_state" => {
                 let mut info = p.info();
                 info["revision"] = json!(st.revision);

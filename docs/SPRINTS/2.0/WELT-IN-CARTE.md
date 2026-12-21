@@ -2,9 +2,47 @@
 
 **Builds on** 2.3.0 and its two-tile qualification reference. **Demonstrable result** Use a Welt operation in Carte, then verify terrain revision and draft refresh.
 
-**Status · Product design.** [Beta roadmap](../../feuille-de-route-java.md#after-20) · [World and scene coverage](WORLD-AND-SCENE-COVERAGE.md) · [Existing Welt exchange](../../../integrations/welt/README.md)
+**Status · Local candidate for the first terrain operation.** [Beta roadmap](../../feuille-de-route-java.md#after-20) · [World and scene coverage](WORLD-AND-SCENE-COVERAGE.md) · [Existing Welt exchange](../../../integrations/welt/README.md)
 
 Give the director an optional Welt terrain editor inside Carte. Use the existing generated world for ordinary episodes and keep scene overlays visible during editing.
+
+## Local candidate
+
+**Carte → Édition** applies a bounded circular one-block raise or lower on a
+dry natural surface. It previews the active draft, names affected scenes
+and writes a project-local relief revision on acceptance. Opening the
+native stage uses the accepted cells over the Java snapshot. The existing
+stage-to-Blender ground bake includes those cells. **Rétablir le relief
+précédent** creates a recovery revision.
+
+**Échange .world…** uses the existing separate Welt editor and staged Java
+snapshot check. A checked snapshot opens as a new project with the same
+native relief workflow. The editable `.world` and Java save remain source
+files. Direct `.world` editing, brush parity with Welt, vegetation, and
+automatic refresh of open or pinned drafts remain open.
+
+On the copied Baie project, the native map-to-stage rehearsal applied r1,
+checked the new block in the native stage, returned to the same selection,
+restored the earlier surface as r2 and verified identical source region
+bytes. The opt-in test is `welt_map_relief_reopens_and_rolls_back`.
+
+Using the separately installed Welt at `a99140d2`, the Java reference
+export of a copied `Generated World.world` produced tiles (−1, 0) and
+(0, 0) together and individually. Animatic Studio verified all 128
+chunks together and 64 in each individual snapshot. Six boundary columns
+matched in block IDs and biomes across Y −64…319. The source `.world`
+digest matched before and after the export. A fresh registration of the
+joint snapshot opened in the packaged native stage on a 2 × 2 crop on
+both sides of X=0, using the available 26.1.2 client assets. The snapshot
+files kept their original digests. Cancelled validation rejected the same
+checked snapshot. The opt-in reader test is
+`real_welt_tiles_validate_together_and_separately`.
+
+That exporter wrote level version 4786 and uniform chunk version 2860
+with the WorldPainter generator label. The validator accepts that
+specific pairing and otherwise keeps exact version equality. Comparing
+equivalent Welt and Carte strokes, the Chronogenesis appearance check and
+a Blender render of the modified terrain still require qualification.
 
 ## Product target and implementation direction
 

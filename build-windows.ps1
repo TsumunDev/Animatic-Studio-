@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 Push-Location -LiteralPath $PSScriptRoot
 try {
     $releases = Join-Path $PSScriptRoot 'releases'
-    $release = '2.2.0-beta-animatique-r2'
+    $release = '2.5.1-beta-projection-r2'
     $dest = Join-Path $releases $release
     $launcher = Join-Path $PSScriptRoot 'Animatic Studio.exe'
     $backup = Join-Path $PSScriptRoot 'target'
@@ -31,8 +31,8 @@ try {
     $stage = Join-Path $releases ('.build-' + [Guid]::NewGuid().ToString('N'))
     [IO.Directory]::CreateDirectory((Join-Path $stage 'bin')) | Out-Null
     [IO.Directory]::CreateDirectory((Join-Path $stage 'studio')) | Out-Null
-    Copy-Item -LiteralPath "$build/geonexis.exe" -Destination "$stage/bin/geonexis-studio.exe"
-    Copy-Item -LiteralPath "$build/geonexis-native.exe" -Destination "$stage/bin/geonexis-native.exe"
+    Copy-Item -LiteralPath "$build/animatic-studio-engine.exe" -Destination "$stage/bin/animatic-studio-engine.exe"
+    Copy-Item -LiteralPath "$build/animatic-studio-native.exe" -Destination "$stage/bin/animatic-studio-native.exe"
     foreach ($file in 'assemble_tiles.py','assets.py','blender_compact.py','blender_navigation.py','blender_import.py',
         'blender_scene_preset.py','blender_textured.py','compact_palette.py','compact_effects.py','compact_recovery.py','map_palette.py','stage_textures.py','stage_models.py',
         'pipeline.py','tiled_export.py','vanilla_defaults.py','vanilla_model_defaults.json','compact_entities.py',
@@ -65,7 +65,7 @@ try {
         }
     }
     $candidate = Join-Path $dest 'launcher.exe'
-    $probe = Start-Process -FilePath "$dest\bin\geonexis-native.exe" -ArgumentList '--help' -WindowStyle Hidden -PassThru -Wait
+    $probe = Start-Process -FilePath "$dest\bin\animatic-studio-native.exe" -ArgumentList '--help' -WindowStyle Hidden -PassThru -Wait
     if ($probe.ExitCode -ne 0) { throw 'The packaged Studio failed its startup check.' }
     if (Test-Path -LiteralPath $launcher) {
         [IO.Directory]::CreateDirectory($backup) | Out-Null

@@ -7,7 +7,7 @@ impl Studio {
         ui.collapsing("Matériaux et animation Java", |ui| shading(ui, a));
     }
 }
-use geonexis::appearance::Appearance;
+use animatic_studio_engine::appearance::Appearance;
 
 fn terrain(ui: &mut egui::Ui, a: &mut Appearance) {
     ui.checkbox(&mut a.fluids, "Niveaux, pentes, lave et blocs immergés")

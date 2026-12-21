@@ -1,6 +1,6 @@
 # AGENTS.md · Animatic Studio
 
-Animatic Studio is the Rust desktop workspace for staging, storyboards and animatics. Its internal paths and identifiers may still use Geonexis. Speak French with Tsumun. Write project documentation, code comments, changelogs, issues, pull requests and conventional commits in English. Preserve localized labels, identifiers, exact diagnostics and published history.
+Animatic Studio is the Rust desktop workspace for staging, storyboards and animatics. Use Animatic Studio in new copy and code identifiers. Existing checkout and interchange identifiers are listed in the [compatibility notes](native/README.md#existing-installations-and-projects). Speak French with Tsumun. Write project documentation, code comments, changelogs, issues, pull requests and conventional commits in English. Preserve localized labels, identifiers, exact diagnostics and published history.
 
 ## Start with the requested work
 

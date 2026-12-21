@@ -1,6 +1,6 @@
 //! Read and validate the model hierarchy and its referenced embedded content.
 use super::*;
-use geonexis::inventory::real_dir;
+use animatic_studio_engine::inventory::real_dir;
 use serde::de::IgnoredAny;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -95,7 +95,7 @@ pub(super) fn read(path: &Path) -> Result<(&str, Vec<u8>), String> {
     Ok((name, bytes))
 }
 
-pub(super) fn local_path(path: &Path) -> bool {
+pub(crate) fn local_path(path: &Path) -> bool {
     if !path.is_absolute() || path.components().any(|part| part == Component::ParentDir) {
         return false;
     }

@@ -291,6 +291,12 @@ pub fn probe_level_version(path: &Path) -> Option<String> {
     level_version_name(&level_bytes(path)?).ok().flatten()
 }
 
+/// Recognise the editor label without treating it as a Minecraft client version.
+pub fn probe_level_worldpainter(path: &Path) -> bool {
+    level_bytes(path)
+        .is_some_and(|bytes| level_version_label(&bytes).ok().flatten() == Some(b"WorldPainter"))
+}
+
 fn level_bytes(path: &Path) -> Option<Vec<u8>> {
     const MAX_LEVEL_GZIP: u64 = 2 * 1024 * 1024;
     const MAX_LEVEL_NBT: u64 = 8 * 1024 * 1024;
@@ -550,7 +556,7 @@ fn level_field<'a, T>(
     Ok(value)
 }
 
-fn level_version_name(bytes: &[u8]) -> R<Option<String>> {
+fn level_version_label(bytes: &[u8]) -> R<Option<&[u8]>> {
     let mut p = Nbt {
         rest: bytes,
         budget: 50_000,
@@ -569,7 +575,11 @@ fn level_version_name(bytes: &[u8]) -> R<Option<String>> {
     if !p.rest.is_empty() {
         return Err(bad("trailing bytes after level root"));
     }
-    let Some(name) = name else {
+    Ok(name)
+}
+
+fn level_version_name(bytes: &[u8]) -> R<Option<String>> {
+    let Some(name) = level_version_label(bytes)? else {
         return Ok(None);
     };
     // Stores release, snapshot and pre-release labels, but not paths, controls

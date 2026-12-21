@@ -255,7 +255,7 @@ impl Studio {
         };
         let Some(mut out) = rfd::FileDialog::new()
             .add_filter("Blender", &["blend"])
-            .set_file_name("Geonexis.blend")
+            .set_file_name("Animatic Studio.blend")
             .save_file()
         else {
             return;

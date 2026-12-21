@@ -9,7 +9,7 @@ use eframe::egui::{
 const CHUNK_SIDE: i32 = 16;
 
 #[derive(Clone, Copy, Default)]
-enum Unit {
+pub(super) enum Unit {
     #[default]
     Chunk,
     Block,
@@ -33,7 +33,12 @@ impl Unit {
         world.map(|p| ((p * f64::from(self.cells_per_chunk())).floor() as i32).clamp(min, max))
     }
 
-    fn screen_rect(self, camera: Camera, canvas: Rect, [x, z, ex, ez]: [i32; 4]) -> Rect {
+    pub(super) fn screen_rect(
+        self,
+        camera: Camera,
+        canvas: Rect,
+        [x, z, ex, ez]: [i32; 4],
+    ) -> Rect {
         let n = f64::from(self.cells_per_chunk());
         Rect::from_two_pos(
             camera.world_to_screen(canvas, [f64::from(x) / n, f64::from(z) / n]),

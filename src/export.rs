@@ -19,7 +19,9 @@ pub struct ObjWriter<W: Write> {
 impl<W: Write> ObjWriter<W> {
     /// Pass a BufWriter when targeting files. Memory writers need no extra buffering.
     pub fn new(mut writer: W) -> io::Result<Self> {
-        writer.write_all(b"# Geonexis OBJ | Y up | 1 unit = 1 block\no Geonexis\ns off\n")?;
+        writer.write_all(
+            b"# Animatic Studio OBJ | Y up | 1 unit = 1 block\no Animatic_Studio\ns off\n",
+        )?;
         Ok(Self {
             out: writer,
             vertices: 0,

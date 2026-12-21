@@ -2,7 +2,7 @@
 
 **Builds on** 2.1.0, 2.1.2 and 2.2.1. **Demonstrable result** Trace episode routes on the canonical map and restore a scene-sized Blender set.
 
-**Status · Product design.** [Sprint index](../README.md) · [Roadmap](../../feuille-de-route-java.md#after-20) · [Creative handoff](../../HANDOFF/VISION-STUDIO.md#after-the-rehearsal-beta)
+**Status · Local Windows candidate for director review.** [Sprint index](../README.md) · [Roadmap](../../feuille-de-route-java.md#after-20) · [Creative handoff](../../HANDOFF/VISION-STUDIO.md#after-the-rehearsal-beta)
 
 ## Director decisions
 
@@ -73,3 +73,30 @@ Mark the spawn and three consecutive scenes on the map. The characters leave the
 Separate the intended story route and the verified coverage of each take. Show the first scene footprint whose camera or performance exceeds the current terrain, and propose the smallest useful additional crop. Keep corresponding coordinates and scale across neighboring sets.
 
 **Witness case.** Move an annotated waypoint close to a crop boundary and verify which draft areas need review. Check that the existing located take still shows its exact exported footprint and that the planned route carries on through an unexported section.
+
+## Local verification
+
+Open **Animatic Studio.exe** at the repository root. The installed candidate
+is `releases/2.3.0-beta-decor-r2`. Open a disposable project in **Carte**.
+**Lieux et prises → Itinéraire et scènes** adds a departure point, scene
+footprints and authored character routes to the existing map. The registered
+project owns `episode-geography-v1.json`. The bound Java world and dimension
+remain the shared coordinate reference. The scoped connector exposes
+`scene_geography` for reading the saved record.
+
+The three-scene Baie rehearsal saved the planned sequence, placed a departure
+point and moved an annotated waypoint. Undo restored the previous route.
+Reopening recovered the three footprints and the same route. A separate export
+reopened in Blender 5.3.1 with 18,851 quads on four chunks
+`[180, -59, 181, -58]`. The source region hashes matched before and after
+export. After the planned crop was tightened to `[2883, -941, 2908, -916]`
+in blocks, **Cadre de la prise** restored the original
+`[2881, -943, 2910, -914]` bounds inside the same chunk envelope.
+The read-only connector returned the two distinct areas and the same take ID.
+The root launcher opened Home and the GPU stage. The native run passed 310
+tests, with the route and take rehearsal executed separately.
+
+The candidate keeps scene and route overlays at episode level. Season and arc
+inheritance, terrain-driven refresh, coverage analysis across cameras, and
+generated playable itinerary drafts remain open. The route and planned areas
+can already be edited before making a Blender set.

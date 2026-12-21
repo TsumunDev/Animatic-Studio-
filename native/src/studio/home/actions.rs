@@ -229,8 +229,12 @@ impl Home {
             };
             ui.horizontal(|ui| {
                 cancel = ui.button("Annuler").clicked();
-                let button = if pending.name.is_some() { egui::Button::new("Renommer") } else { super::cards::remove_button("Retirer") };
-                confirm |= ui.add_enabled(valid, button).clicked();
+                let action = if pending.name.is_some() {
+                    ui.add_enabled(valid, egui::Button::new("Renommer"))
+                } else {
+                    crate::studio::theme::destructive(ui, egui::Button::new("Retirer"))
+                };
+                confirm |= action.clicked();
             });
         });
         if cancel || response.should_close() {
@@ -412,7 +416,7 @@ mod tests {
                     },
                 );
                 let pos = output.shapes.iter().find_map(|s| match &s.shape {
-                    egui::Shape::Text(t) if t.galley.text() == "Retirer de la bibliothèque…" => {
+                    egui::Shape::Text(t) if t.galley.text() == "Retirer de la liste…" => {
                         Some(t.visual_bounding_rect().center())
                     }
                     _ => None,

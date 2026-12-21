@@ -1,7 +1,7 @@
 //! One bounded, disposable index shared by the folder and resource views.
 use super::{Catalog, source};
+use animatic_studio_engine::inventory::real_dir;
 use eframe::egui;
-use geonexis::inventory::real_dir;
 
 use crate::{
     WARN,
@@ -130,7 +130,7 @@ fn list(root: &Path) -> Scan {
     Ok(files)
 }
 
-pub(in crate::stage::performance) fn reveal(path: &Path) -> Result<(), String> {
+pub(crate) fn reveal(path: &Path) -> Result<(), String> {
     let dir = if real_dir(path) {
         path
     } else {

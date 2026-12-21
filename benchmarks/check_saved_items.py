@@ -66,7 +66,7 @@ def reopen(dimension, rows):
         run(blender, *FLAGS, scene, "--python-expr", """
 import bpy
 scene = bpy.context.scene
-group = scene.collection.children["Geonexis Entities"]
+group = (scene.collection.children.get("Animatic Studio Entities") or scene.collection.children["Geonexis Entities"])
 items = [obj for obj in group.objects if obj.get("gx_motion") == "spin"]
 assert len(items) == scene["geonexis_entity_models"]
 assert any(obj.type == "MESH" and obj.get("gx_entity_item_id") for obj in group.objects)

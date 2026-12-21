@@ -14,7 +14,7 @@ _PERFORMANCE = "geonexis_performance"
 _PERFORMANCE_ID = "geonexis_performance_id"
 _PERFORMANCE_REVISION = "geonexis_performance_revision"
 _PERFORMANCE_FPS = 24
-_PERFORMANCE_COLLECTIONS = {False: "Geonexis · Décors", True: "Geonexis · Acteurs"}
+_PERFORMANCE_COLLECTIONS = {False: "Animatic Studio · Décors", True: "Animatic Studio · Acteurs"}
 _PERFORMANCE_AXES = Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0)))
 
 
@@ -108,7 +108,7 @@ def _performance_read(scene, path):
         scene.get("geonexis_compact") == 1 and isinstance(origin, list) and len(origin) == 3
         and all(type(component) is int for component in origin)
         and origin == list(scene.get("geonexis_world_origin_xyz", [])),
-        "Open the matching compact Geonexis take",
+        "Open the matching compact Animatic Studio take",
     )
     frames, head, items = record["frames"], record["head"], record["items"]
     _performance_require(

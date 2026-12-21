@@ -1,6 +1,6 @@
 # Animatic Studio · Sprint guide
 
-**Current local review · [Fidélité](../HANDOFF/2.1.2-beta.md) and [Animatique](../HANDOFF/2.2.0-beta.md).** [Rehearsal beta evidence](../HANDOFF/2.0.0-beta.md) · [Development workflow](DEVELOPMENT.md) · [Design cases](BRAINSTORM-2.0.md).
+**Current local review · [Fichiers](2.0/FILES-WORKSPACE.md#local-verification) · [Projection](2.0/SCREENING-AND-ALTERNATIVES.md#local-verification).** Next · [Continuité](2.0/STORY-CONTINUITY.md). [Rehearsal beta evidence](../HANDOFF/2.0.0-beta.md) · [Development workflow](DEVELOPMENT.md) · [Design cases](BRAINSTORM-2.0.md).
 
 The [complete studio sprint](SPRINT-STUDIO.md) is the single working specification. Read it in full before development. The [roadmap](../feuille-de-route-java.md#current-studio-order) sets priority. The [version records](../HANDOFF/README.md#find-the-right-record) contain observations, test commands and exceptions. Use this index to jump to the owner of a decision.
 
@@ -8,7 +8,7 @@ The [complete studio sprint](SPRINT-STUDIO.md) is the single working specificati
 
 **Current phase · Beta 2.0.** The table below assigns planned beta versions. The published rehearsal label and package remain the baseline. [Release qualification](2.0/2.0.0.md) begins when the director chooses the release scope.
 
-The shared [studio specification](SPRINT-STUDIO.md#version-delivery) defines the product rules. Read the current [evidence](../HANDOFF/README.md) before allocating work. The 1.8 and 1.9 sheets preserve the earlier scope and outstanding checks. The rehearsal beta is delivered. [Accueil](../HANDOFF/2.1.0-beta.md) and [Atelier](../HANDOFF/2.1.1-beta.md) have local packages. The current review covers Fidélité and Animatique, including the new-tab button. Subsequent versions remain planning targets. The current qualification checklist applies across all increments, and each actual package number is confirmed from the installed baseline before building.
+The shared [studio specification](SPRINT-STUDIO.md#version-delivery) defines the product rules. Read the current [evidence](../HANDOFF/README.md) before allocating work. The 1.8 and 1.9 sheets preserve the earlier scope and outstanding checks. The rehearsal beta is delivered. [Accueil](../HANDOFF/2.1.0-beta.md) and [Atelier](../HANDOFF/2.1.1-beta.md) have local packages. The published Animatique and Fidélité lot includes the new-tab button and the plateau fidelity correction. The current local packages cover Plateau et Blender, Réalisation, Explorateur and Jeu. Revue Codex follows in the roadmap. The current qualification checklist applies across all increments, and each actual package number is confirmed from the installed baseline before building.
 
 | Sprint | Axes | First useful result | Exit test |
 |---|---|---|---|
@@ -39,6 +39,7 @@ The shared [studio specification](SPRINT-STUDIO.md#version-delivery) defines the
 | [2.2.0-beta · Animatique](2.0/STORYBOARD-AND-ANIMATIC.md) | D · E · F | 2.1.1 and 2.1.2 | Cut across one continuous performance with matching sound, timing and scene state. |
 | [2.2.1-beta · Plateau et Blender](2.0/STAGE-AND-BLENDER.md) | D · H | 2.2.0 | Open the correct frame and preserve the original Blender work through a verified camera update. |
 | [2.2.2-beta · Réalisation](2.0/DIRECTING-AND-COVERAGE.md) | D · F | 2.2.0 | Build editable camera coverage from written staging instructions. |
+| [2.2.2-beta.1 · Explorateur](2.0/PROJECT-EXPLORER.md) | A | 2.1.1 and 2.2.2 | Browse project files in the left panel, keep previews and dedicated file tabs, and polish Home before Jeu. |
 | [2.2.3-beta · Jeu](2.0/ACTING-AND-MOTION.md) | D · E · F | 2.2.0 and 2.2.2 | Direct a path, reaction and handoff across cuts with one scene clock. |
 | [2.2.4-beta · Revue Codex](2.0/CODEX-REVIEW.md) | B · F | 2.2.0 and 2.2.2 | Receive and review a complete playable single-scene proposal under scoped sharing. |
 | [2.2.5-beta · Arrière-plan](2.0/BACKGROUND-WORK.md) | A · B · F · H | 2.2.4 | Prepare a scoped scene draft with the window closed and rediscover the same verified local job after a client restart. |
@@ -62,6 +63,7 @@ The shared [studio specification](SPRINT-STUDIO.md#version-delivery) defines the
 | Sprint | Axes | Builds on | Demonstrable result |
 |---|---|---|---|
 | [2.5.0-beta · Orchestre](2.0/EPISODE-ORCHESTRATION.md) | B · F · H | 2.2.5 and 2.3.0 | Hand off the script once, follow live or background progress and review the complete episode. |
+| [2.5.0-beta.1 · Fichiers](2.0/FILES-WORKSPACE.md) | A · B · I | Explorateur and 2.5.0 | Read Markdown and play MP4 in the file workspace, with the folder tree and tabs aligned left. |
 | [2.5.1-beta · Projection](2.0/SCREENING-AND-ALTERNATIVES.md) | B · D · F | 2.5.0 | Review a whole episode, compare a variation and keep one decision across a recut. |
 
 ### 2.6 · Continuity and production

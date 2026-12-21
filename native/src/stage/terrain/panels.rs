@@ -2,7 +2,7 @@
 use super::slabs::{Face, Model, lookup};
 use super::{Mesh, Palette, Volume};
 use crate::stage::textures::Atlas;
-use geonexis::mesh::Block;
+use animatic_studio_engine::mesh::Block;
 
 pub(super) fn key(id: &str, props: &[(String, String)]) -> Option<String> {
     let door = id.ends_with("_door");

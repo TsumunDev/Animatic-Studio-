@@ -160,7 +160,7 @@ impl Catalog {
         source::normalize(&self.name, &self.bytes, &selected)
     }
 
-    pub(super) fn neutral(&self) -> Result<Asset, String> {
+    pub(in crate::stage::performance) fn neutral(&self) -> Result<Asset, String> {
         source::normalize(&self.name, &self.bytes, &[])
     }
 

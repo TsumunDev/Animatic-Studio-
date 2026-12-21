@@ -1,14 +1,14 @@
-# MiEx et Geonexis · matrice de parité
+# MiEx et Animatic Studio · matrice de parité
 
-Référence du 19 décembre 2026, clone [Development/MiEx](https://github.com/BramStoutProductions/MiEx/tree/631e9fc2fde8c749bf59d4c3495492e62a83ef6c), branche main, commit `631e9fc2fde8c749bf59d4c3495492e62a83ef6c`. La première lecture correspond à Geonexis 0.6.6. La carte et la navigation ont été réévaluées en 0.6.7 Windows. Voir [mesures, écarts et reproduction](carte-067.md) et [réévaluation 0.6.8 sur l’export et les filtres](export-068.md).
+Référence du 19 décembre 2026, clone [Development/MiEx](https://github.com/BramStoutProductions/MiEx/tree/631e9fc2fde8c749bf59d4c3495492e62a83ef6c), branche main, commit `631e9fc2fde8c749bf59d4c3495492e62a83ef6c`. La première lecture correspond à Animatic Studio 0.6.6. La carte et la navigation ont été réévaluées en 0.6.7 Windows. Voir [mesures, écarts et reproduction](carte-067.md) et [réévaluation 0.6.8 sur l’export et les filtres](export-068.md).
 
-**Lecture.** Chaque ligne porte sur le résultat décrit. « vérifiée » exige un essai du périmètre indiqué, « partielle » couvre aussi les fonctions présentes dont la fidélité reste à mesurer et « absente » signale l’absence de parcours raccordé. La colonne MiEx distingue le code lu et les essais effectués. Aucune parité générale de rendu n’est acquise. Les chemins MiEx sans préfixe partent de [src/nl/bramstout/mcworldexporter](https://github.com/BramStoutProductions/MiEx/tree/631e9fc2fde8c749bf59d4c3495492e62a83ef6c/src/nl/bramstout/mcworldexporter), extension .java implicite. Les chemins Geonexis partent de [la racine](../). Les tests proposés restent à faire sauf preuve citée.
+**Lecture.** Chaque ligne porte sur le résultat décrit. « vérifiée » exige un essai du périmètre indiqué, « partielle » couvre aussi les fonctions présentes dont la fidélité reste à mesurer et « absente » signale l’absence de parcours raccordé. La colonne MiEx distingue le code lu et les essais effectués. Aucune parité générale de rendu n’est acquise. Les chemins MiEx sans préfixe partent de [src/nl/bramstout/mcworldexporter](https://github.com/BramStoutProductions/MiEx/tree/631e9fc2fde8c749bf59d4c3495492e62a83ef6c/src/nl/bramstout/mcworldexporter), extension .java implicite. Les chemins Animatic Studio partent de [la racine](../). Les tests proposés restent à faire sauf preuve citée.
 
 **Périmètre et licence.** Inspection de l’arborescence, du registre de commandes, des menus et de leurs lecteurs, des ressources par défaut et des intégrations. Les essais Windows portent sur Anvil 26.3, USD et Blender. Bedrock, Hytale, les anciens mondes et les autres logiciels ont été étudiés sur source. [Licence BSD à trois clauses](https://github.com/BramStoutProductions/MiEx/blob/631e9fc2fde8c749bf59d4c3495492e62a83ef6c/LICENSE), Bram Stout Productions. Les adaptations de compilation et de mesure sont privées, hors du clone. Aucun code Java ni extension MiEx embarqué. En cas de redistribution de code dérivé, conserver copyright, conditions et avertissement dans les sources, ou dans la documentation accompagnant les binaires. Aucun parrainage implicite. Les packs et JAR ont leurs propres droits.
 
 ## Réévaluation 0.7.1 Orbit
 
-Dans `ChunkExporter.flushMeshes`, le commutateur global MiEx précède les optimisations de faces et de rayons. Geonexis respecte cette désactivation et importe `runRaytracingOptimiser`, y compris au niveau de la région. Le [partitionnement Rust](../src/blocks/compact/rays.rs) cherche une réduction de plus de 25 % de la surface des boîtes pondérée par le nombre de sections. Il teste sept coupures par axe et descend sur deux niveaux. La référence MiEx utilise une hiérarchie sur les primitives. Ses seuils de remplissage avant/arrière et `raytracingOptimiserUseMeshSubsets` ne sont pas reproduits.
+Dans `ChunkExporter.flushMeshes`, le commutateur global MiEx précède les optimisations de faces et de rayons. Animatic Studio respecte cette désactivation et importe `runRaytracingOptimiser`, y compris au niveau de la région. Le [partitionnement Rust](../src/blocks/compact/rays.rs) cherche une réduction de plus de 25 % de la surface des boîtes pondérée par le nombre de sections. Il teste sept coupures par axe et descend sur deux niveaux. La référence MiEx utilise une hiérarchie sur les primitives. Ses seuils de remplissage avant/arrière et `raytracingOptimiserUseMeshSubsets` ne sont pas reproduits.
 
 Les [lots](../native/src/studio/regions.rs) produisent une scène compacte indépendante par région. Le monde et la pile de ressources restent communs. Les paramètres compatibles peuvent être ajoutés depuis le dialogue MiEx, sans commande ou chemin exécutable. Les exclusions croisées, la priorité spatiale entre deux régions et les secteurs désactivés ne sont pas transférés comme un assemblage.
 
@@ -18,7 +18,7 @@ Le [lecteur NBT](../src/world/pots.rs) traite `sherds` et l’ancien `shards` po
 
 La relecture du même commit MiEx couvre les 78 paramètres statiques déjà inventoriés dans `Config`, les lecteurs d’export, les menus et le registre de 34 commandes. Les priorités suivantes viennent des comportements des lecteurs. La présence d’une clé ne suffit pas à démontrer la prise en charge. [Mesures Windows](export-071.md) et [suivi des travaux](feuille-de-route-java.md).
 
-| Fonction MiEx et point d’entrée | État Geonexis et essai à mener |
+| Fonction MiEx et point d’entrée | État Animatic Studio et essai à mener |
 |---|---|
 | `Exporter` vers la ligne 175 adapte le coût par fil à la taille du secteur. `ChunkExporter` 1795–1815 distingue les seuils de remplissage du premier plan et du fond, l’optimisation des faces et le partitionnement pour les rayons. | J07/J29/J35. Prévision et découpage manuel disponibles. Mesurer le pic de chaque lot, limiter le nombre de tâches simultanées et comparer les seuils à surfaces constantes. Vérifier séparément le coût en vue 3D et au rendu. |
 | `FaceOptimiser` 61–113, `noFaceOptimisation` par matériau, animation, `MeshMergerMode`, attributs UV et normales indexés, `useSinglePointInstancer`. | J35/J20/J28. La grille de huit chunks regroupe des combinaisons répétées. Exceptions par texture disponibles. Comparer les modes sur feuilles, verre et textures animées. Vérifier les coutures UV avant de mutualiser les attributs. Les paramètres USD n’ont pas d’équivalent direct dans Blender. |
@@ -30,7 +30,7 @@ La relecture du même commit MiEx couvre les 78 paramètres statiques déjà inv
 
 ## Monde et carte
 
-| Fonction | Comportement MiEx | Geonexis | Sources MiEx · Geonexis | Épreuve |
+| Fonction | Comportement MiEx | Animatic Studio | Sources MiEx · Animatic Studio | Épreuve |
 |---|---|---|---|---|
 | Bibliothèque | Onglets des lanceurs, icônes, choix manuel, racines Java, Bedrock, MultiMC, Technic, Modrinth, Hytale et dossiers supplémentaires | partielle · choix manuel, recherche distincte des clients | launcher/LauncherRegistry, ui/WorldBrowser · native/src/main.rs, native/src/studio/ui.rs | Deux profils homonymes, même version |
 | Anvil | Cherche region récursivement, DIM-1, DIM1 et dimensions. Peut réécrire session.lock | partielle · inventaire Java en lecture seule | world/anvil/WorldAnvil:162–219 · src/inventory.rs, src/world.rs | Ancien et nouveau monde, trois dimensions, dimension personnalisée, hachage avant/après sur copies |
@@ -40,7 +40,7 @@ La relecture du même commit MiEx couvre les 78 paramètres statiques déjà inv
 | Carte | Vue 2D et chargement de chunks, zoom 0 à 8 par puissances de deux, retour à 4, déplacement droit | partielle · zoom continu ancré, panoramique droit, grille, échelle, Vue monde, cadrage de sélection et retour à 1 pixel physique par bloc | ui/WorldViewer2D:140,859 · native/src/map.rs, src/terrain.rs | Zoom au curseur, coordonnées négatives, survol et trous |
 | Couleurs de carte | Aperçu selon ressources et biomes | partielle · palette de textures, vue biomes et survol distincts du rendu Blender | ui/WorldViewer2D, world/Chunk · studio/map_palette.py, src/preview.rs | Même bloc dans deux biomes, pile inversée, cache après rechargement |
 | Cache de surface | Images de chunk 16, 8, 4, 2 et 1 px, indexées par zoom. Réutilise les pixels déjà peints au déplacement | vérifiée · réutilisation des surfaces entre 16, 4, 2 et 1 bloc par échantillon et cache des vues rapprochées. Mesures sur 24 fenêtres, deux jeux de ressources | world/Chunk:523–723, ui/Renderer2D:181–266 · src/terrain/atlas.rs, native/src/map/frames.rs | Tests map_route, map_render_route et changement de révision. Refaire sur un trajet dépassant 8 192 chunks |
-| Altitude et pointeur | Tampon de hauteurs, lecture sous la souris et X/Y/Z | partielle · X/Z en blocs signés et Y de surface. ≈Y et pas de la grille si agrégée. Pas de Y dans un trou. Vue Altitude propre à Geonexis avec courbes de 16 blocs | ui/Renderer2D:286,461,559, ui/WorldViewer2D:433 · native/src/map.rs, native/src/map/relief.rs, native/src/studio/ui.rs | Comparer un sommet, une colonne vide et une coordonnée négative avec les blocs bruts |
+| Altitude et pointeur | Tampon de hauteurs, lecture sous la souris et X/Y/Z | partielle · X/Z en blocs signés et Y de surface. ≈Y et pas de la grille si agrégée. Pas de Y dans un trou. Vue Altitude propre à Animatic Studio avec courbes de 16 blocs | ui/Renderer2D:286,461,559, ui/WorldViewer2D:433 · native/src/map.rs, native/src/map/relief.rs, native/src/studio/ui.rs | Comparer un sommet, une colonne vide et une coordonnée négative avec les blocs bruts |
 | Ombrage | Post-traitement de la hauteur avec les voisins horizontaux et verticaux | partielle · pente sur les quatre voisins, creux et altitude. Dérivée limitée aux voisins présents dans la tuile | ui/Renderer2D:461–490 · native/src/map/relief.rs | Traverser une arête et une limite de tuile, comparer aussi la neige en plein soleil |
 | Eau | Mélange la couleur du liquide avec la première surface solide sous-jacente | partielle · profondeur de la colonne d’eau, courbe de teinte saturée à 16 blocs, variantes de climat. La couleur réelle du fond reste à calculer | world/Chunk:596–631 · src/terrain/atlas.rs, native/src/map/relief.rs | Même biome, bassins de profondeur 1, 4 et 16, fonds contrastés |
 | Végétation et teinte | État, couleur du bloc et biome mélangé, plusieurs couches possibles | partielle · biome stocké à Y, teintes approchées par famille et modulation des moyennes des packs. Aucune interpolation inter-biomes | world/Chunk:485–553, resourcepack · native/src/map/relief.rs, studio/map_palette.py | Changer l’ordre de deux packs puis franchir jungle, savane, taïga et marais |
@@ -51,7 +51,7 @@ La relecture du même commit MiEx couvre les 78 paramètres statiques déjà inv
 
 ## Sélection, origine, régions et préréglages
 
-| Fonction | Comportement MiEx | Geonexis | Sources MiEx · Geonexis | Épreuve |
+| Fonction | Comportement MiEx | Animatic Studio | Sources MiEx · Animatic Studio | Épreuve |
 |---|---|---|---|---|
 | Cadre XYZ | Poignées en blocs inclusifs. Alt aligne sur les chunks. Y initial −64 à 320 inclus | partielle · X/Z par chunks avec affinement au bloc par volumes, Y optionnel, champs −64…319. Aucune coupe par défaut | ExportBounds:153, ui/WorldViewer2D:478,650 · native/src/main.rs, native/src/map.rs | −17…1, bornes inclusives, Alt et section haute |
 | Origine automatique | Centre de la première région ou de son LOD, Y initial 64 puis terrain +1. Bord rouge si hauteur indéterminée. Édition manuelle désactive auto | partielle · coin minimal X/Z, zéro Y, saisie XYZ dès l’export Blender ou au regroupement | ui/ToolBar:713,1057 · native/src/sectors.rs, studio/assemble_tiles.py | Sur test3 MiEx a recalculé 2303,241,−392. Comparer les positions monde après inversion de la transformation |
@@ -66,7 +66,7 @@ La relecture du même commit MiEx couvre les 78 paramètres statiques déjà inv
 
 ## Packs, ressources et modèles
 
-| Fonction | Comportement MiEx | Geonexis | Sources MiEx · Geonexis | Épreuve |
+| Fonction | Comportement MiEx | Animatic Studio | Sources MiEx · Animatic Studio | Épreuve |
 |---|---|---|---|---|
 | Pile | Base en dernier, chargement et post-traitement en sens inverse, première ressource trouvée prioritaire | partielle · première ligne prioritaire, transmise à l’envers au lecteur, JAR, dossiers et ZIP | resourcepack/ResourcePacks:225–285,425,518 · native/src/studio/export.rs, studio/assets.py | Deux packs conflictuels, texture puis modèle, inverser et supprimer |
 | Installation | Sources des lanceurs, mods, filtres et installation nommée. Ancienne entrée d’extraction de modpack commentée | absente · sélection locale uniquement | ui/ResourcePackInstallerDialog, ui/ResourcePackManager:138 · native/src/studio/ui.rs | ZIP imbriqué, choix de deux mods, doublon de nom |
@@ -84,22 +84,22 @@ La relecture du même commit MiEx couvre les 78 paramètres statiques déjà inv
 
 ## Rivage import contract
 
-The native preset reader accepts these MiEx keys at the root or in the selected region. Region values take precedence. The Rust [adapter](../native/src/presets/appearance.rs) and [bounds](../src/appearance.rs) are authoritative. Missing values use Geonexis defaults within an imported appearance group. An invalid group is reported and skipped.
+The native preset reader accepts these MiEx keys at the root or in the selected region. Region values take precedence. The Rust [adapter](../native/src/presets/appearance.rs) and [bounds](../src/appearance.rs) are authoritative. Missing values use Animatic Studio defaults within an imported appearance group. An invalid group is reported and skipped.
 
-| MiEx fields | Geonexis behaviour |
+| MiEx fields | Animatic Studio behaviour |
 |---|---|
 | `biomeBlendRadius`, `smoothBiomeColors`, `randomOffset`, `randomYOffset` | Radius in blocks and optional corner smoothing. Offset lists use explicit Java block IDs on open models. No tag expansion. |
 | `removeCaves`, `fillInCaves` and `removeCavesSearchRadius`, `removeCavesSearchEnergy`, `removeCavesSurfaceRadius`, `removeCavesAirCost`, `removeCavesCaveBlockCost` | The five numerical settings enable a bounded depth test. It uses vertical costs and neighbourhood minima in a one-chunk halo. MiEx can classify winding tunnels differently. |
 | `forceDoubleSidedOnEverything`, `preventZFighting`, `maxMaterialNameLength`, `vertexColorGamma` | Blender backface setting, layered model displacement, optional material naming limit and tint correction. Emission and alpha threshold are additional local controls. |
 | `allowBlockAnimations`, `exportBlockAnimations`, `animatedTexturesFrameTimeMultiplier`, `animationFrameRate`, `animationStartFrame`, `animationEndFrame` | Applies to texture animation only. A pack veto disables playback. Scene FPS and frame interval are integral. The multiplier controls duration. |
 
-Fluid geometry is a separate Geonexis switch. Neither animation nor cave removal is enabled silently as a performance optimisation. The MiEx comparison below includes historical observations from earlier versions.
+Fluid geometry is a separate Animatic Studio switch. Neither animation nor cave removal is enabled silently as a performance optimisation. The MiEx comparison below includes historical observations from earlier versions.
 
 ## Réglages avancés, géométrie et animation
 
 Le [panneau avancé](https://github.com/BramStoutProductions/MiEx/blob/631e9fc2fde8c749bf59d4c3495492e62a83ef6c/src/nl/bramstout/mcworldexporter/ui/AdvancedSettingsPanel.java) synchronise ses cases avec la configuration et la région active aux lignes 505–526. La construction seule donnerait à tort « désactivé » pour les animations de blocs et la région agissant comme exclusion. Les réglages de packs du tableau suivant complètent les contrôles visibles.
 
-| Fonction | Comportement MiEx | Geonexis | Sources MiEx · Geonexis | Épreuve |
+| Fonction | Comportement MiEx | Animatic Studio | Sources MiEx · Animatic Studio | Épreuve |
 |---|---|---|---|---|
 | Run Optimisers | Interrupteur global. Partitionnement pour lancer de rayons et fusion de faces distincts, seuil de remplissage FG 0,15 et BG 0,01 | partielle · proxy et fusion Rust de rectangles texturés opaques avec UV répétées, sans partitionnement raytracing | export/ChunkExporter:1798, export/processors/FaceOptimiser, RaytracingOptimiser · src/mesh.rs, src/blocks/compact/geometry.rs | Répéter avec UV, teintes et orientations différentes. Contrôler que la surface visible est inchangée |
 | Occlusion | Opaque, feuilles, transparence, profil détaillé, aucune occlusion, bords du monde, faces transparentes décalées | partielle · grille commune et opacité des textures résolues en mode compact. Masque de cubes vérifiés sur le parcours classique | model/BlockState, export/ChunkExporter:411 · src/blocks.rs, src/blocks/compact.rs, studio/compact_palette.py | Mur entre secteurs, double vitre, feuille et pack qui change l’opacité |
@@ -117,14 +117,14 @@ Le [panneau avancé](https://github.com/BramStoutProductions/MiEx/blob/631e9fc2f
 
 ## Fichiers et intégrations
 
-| Fonction | Comportement MiEx | Geonexis | Sources MiEx · Geonexis | Épreuve |
+| Fonction | Comportement MiEx | Animatic Studio | Sources MiEx · Animatic Studio | Épreuve |
 |---|---|---|---|---|
 | Format intermédiaire | Registre des extensions miex et usd. Le convertisseur miex conserve le binaire, lecteur v3 et données de reprise versionnées | absente · JSON sectoriel propre | export/Converter:67,99, export/ExportData, export/Exporter · studio/tiled_export.py | Relire un .miex puis rejeter une version inconnue |
 | USD | Scène maître, fichiers par secteur, matériaux, payloads, régions, variants proxy/render, subsets, instanciers, coordonnées et métadonnées. Sans usdcat, .usd ASCII observé | [Partial](HANDOFF/JAVA.md#usd-exchange) · single Z-up USDC stage, hierarchy, collection instances, relative PNGs and transform animation. No sector payloads or variants. | export/usd/USDConverter, export/usd/USDWriter · native/src/presets.rs | Charger le maître seul puis tous les payloads, contrôler unités, Y haut et temps |
 | Matériaux | Cibles USD, MaterialX, JSON selon les gabarits actifs, préfixes et chemins portables. JSON non produit sans réseau approprié | Partial · Blender shaders, packed images, USD Preview Surface and optional MaterialX. Legacy Mix translation remains incomplete. | export/usd/USDConverter:2728, export/json/JsonMaterialWriter, export/materialx · studio/blender_textured.py | Déplacer le dossier, supprimer temporairement les packs d’une copie et rouvrir |
 | Blender | Extension [MiExImport.py](https://github.com/BramStoutProductions/MiEx/blob/631e9fc2fde8c749bf59d4c3495492e62a83ef6c/extras/Blender/BlenderAddon/MiExImport.py) exige scene_materials.json. Choix proxy, render ou both. Échelle 1/16, limite 1000 images, normales plates, arrière-plan montré, masqué ou retiré | partielle · .blend autonome direct, fusion de rectangles et instances Geometry Nodes de blocs et de faces par secteur, ou assemblage classique. Rendu et animations différents | extras/Blender/BlenderAddon/MiExImport.py:313–442 · native/src/backend.rs, studio/blender_compact.py, studio/assemble_tiles.py | Même cadrage et détail, alpha, teintes, UV, matériaux, caméra et temps d’ouverture |
 | Maya et Unreal | Scripts d’import Maya et Unreal 5.4/5.5, exemples par moteur | absente | extras/Maya/Maya_MiEx_Importer.py, extras/Unreal, extras/example_resource_packs · native/src/presets.rs | Import avec réseaux PBR et unités des deux cibles |
-| OBJ et scène autonome | OBJ en entrée de modèles, aucune cible OBJ enregistrée dans Converter | vérifiée · sortie proxy OBJ propre à Geonexis et pont Blender testés, aucune équivalence USD implicite | resourcepack/java/ModelHandlerObj, export/Converter · src/export.rs, studio/test_pipeline.py | Relire indices aux frontières de section et comparer orientation |
+| OBJ et scène autonome | OBJ en entrée de modèles, aucune cible OBJ enregistrée dans Converter | vérifiée · sortie proxy OBJ propre à Animatic Studio et pont Blender testés, aucune équivalence USD implicite | resourcepack/java/ModelHandlerObj, export/Converter · src/export.rs, studio/test_pipeline.py | Relire indices aux frontières de section et comparer orientation |
 | Console | Fichiers et entrée standard, commandes JSON, mode offline et autoquit. La commande export ajoute .usd puis active le bouton | partielle · CLI Rust, outillage Blender et ouverture native de fichiers, pas de protocole MiEx | commands/CommandRegistry, CommandSystem, CommandExport, MCWorldExporter · src/main.rs, native/src/main.rs | Vérifier les fichiers et les erreurs même si status=success |
 | Diagnostics | Consultation bloc, biome, chunk, modèle, état précalculé, aperçu, versions, tags, packs et monde | partielle · inventaire, aperçu, terrain et flux de blocs | commands, preview/ChunkPreviewer · src/inventory.rs, src/terrain.rs, src/blocks.rs | Comparer les retours JSON avant et après déplacement du repère |
 | Environnement | Dossiers, mises à jour, racines des lanceurs, logs, portable, préfixes, threads, réseau et génération. About et ReleasePanel | partielle · choix d’exécutables locaux et détection de chemins | Environment:81–135, ui/EnvironmentSettingsDialog, ui/AboutDialog, ui/ReleasePanel · native/src/backend.rs | Hors ligne sans client détecté, forcer le chemin puis vérifier les diagnostics |
@@ -140,7 +140,7 @@ Le [panneau avancé](https://github.com/BramStoutProductions/MiEx/blob/631e9fc2f
 
 Les valeurs ci-dessous décrivent [le JSON de base](https://github.com/BramStoutProductions/MiEx/blob/631e9fc2fde8c749bf59d4c3495492e62a83ef6c/builtin_files/base_resource_pack/miex_config_defaults.json), puis ConfigDefaults et Config quand la clé manque. Les nombres de listes précèdent la résolution des tags et les surcharges. Le lecteur est un point de contrôle, pas nécessairement le seul. Les options de la même famille partagent les tests de la matrice. Une déclaration sans consommateur trouvé reste à confirmer.
 
-| Clé MiEx | Défaut | Point de contrôle MiEx | Geonexis | Contrôle ciblé |
+| Clé MiEx | Défaut | Point de contrôle MiEx | Animatic Studio | Contrôle ciblé |
 |---|---|---|---|---|
 | `liquid` | JSON × 2 | model/BlockState:100 | partielle | Observer une pente interrompue |
 | `waterlogged` | JSON × 35 | world/Block:54 | partielle | Observer une pente interrompue |
@@ -231,7 +231,7 @@ Les variables déclarées dans [Environment](https://github.com/BramStoutProduct
 
 MIEX_HOME_DIR, MIEX_LOG_FILE, MIEX_LOG_FILE_ADD_DATETIME, MIEX_USDCAT_EXE, MIEX_RESOURCEPACK_DIR, MIEX_RESOURCEPACK_JSON_PREFIX, MIEX_RESOURCEPACK_USD_PREFIX, MIEX_ADDITIONAL_SAVE_DIRS, MIEX_MINECRAFT_ROOT_DIR, MIEX_MODRINTH_ROOT_DIR, MIEX_MULTIMC_ROOT_DIR, MIEX_TECHNIC_ROOT_DIR, MIEX_HYTALE_ROOT_DIR, MIEX_NUM_UI_THREADS, MIEX_PORTABLE_EXPORTS, MIEX_GITHUB_REPO, MIEX_OFFLINE_MODE, MIEX_STORE_GEN_TEX_IN_EXPORT, MIEX_GEN_TEX_RP_NAME, MIEX_BUILT_IN_FILES_SHOW_PROMPT, MIEX_SKIP_WORLD_RESOURCEPACK_CHECK.
 
-[ModifierNodeRegistry](https://github.com/BramStoutProductions/MiEx/blob/631e9fc2fde8c749bf59d4c3495492e62a83ef6c/src/nl/bramstout/mcworldexporter/modifier/ModifierNodeRegistry.java) enregistre ces opérations. Leur exécution par un graphe compatible reste absente de Geonexis. Contrôler chaque famille avec un graphe minimal déterministe et un type d’entrée incompatible.
+[ModifierNodeRegistry](https://github.com/BramStoutProductions/MiEx/blob/631e9fc2fde8c749bf59d4c3495492e62a83ef6c/src/nl/bramstout/mcworldexporter/modifier/ModifierNodeRegistry.java) enregistre ces opérations. Leur exécution par un graphe compatible reste absente de Animatic Studio. Contrôler chaque famille avec un graphe minimal déterministe et un type d’entrée incompatible.
 
 add, adjustHSV, and, cast, clamp, divide, equals, exp, exp10, getBiomeColor, getBiomeName, getBlockName, getBlockProperty, getBlockX, getBlockXYZ, getBlockY, getBlockZ, getFaceCenter, getFaceDirection, getFaceNormal, getFaceTintIndex, getTime, getVertexColor, getVertexPosition, getVertexTint, getVertexUVs, getW, getX, getXY, getXYZ, getXZ, getY, getYX, getYZ, getZ, getZW, getZX, getZY, greaterThan, greaterThanOrEquals, if, lerp, lessThan, lessThanOrEquals, log, log10, makeFloat2, makeFloat3, makeFloat4, match, max, min, multiply, noiseFloat, noiseFloat3, normalise, not, notEquals, or, pow, remap, setBiomeColor, setFaceNormal, setFaceTintIndex, setVertexColor, setVertexPosition, setVertexTint, setVertexUVs, subtract, switch.
 
@@ -239,7 +239,7 @@ add, adjustHSV, and, cast, clamp, divide, equals, exp, exp10, getBiomeColor, get
 
 - **Grandes cartes 0.7.1** · [mesures Windows et comparaison MiEx](export-071.md). La fusion contrôle les coins ordonnés, les UV et le matériau après résolution, et traite les feuilles à alpha binaire séparément de l’occlusion. L’estimation Rust reste indicative. Le flux ne réplique ni les instanciers USD ni le partitionnement pour lancer de rayons de MiEx.
 
-- **1 024 secteurs en 0.7.0** · [fichier autonome, ouverture sélective et limites de mémoire](export-070.md). Le contrôle des surfaces compare deux modes de Geonexis. Aucune parité visuelle déduite avec MiEx.
+- **1 024 secteurs en 0.7.0** · [fichier autonome, ouverture sélective et limites de mémoire](export-070.md). Le contrôle des surfaces compare deux modes de Animatic Studio. Aucune parité visuelle déduite avec MiEx.
 - **Grandes sélections Java 0.6.9** · [comparaison avec MiEx](export-069.md) et [travail restant Java](feuille-de-route-java.md).
 - **Filtres et fichier unique 0.6.8** · [essais, contrôles et limites](export-068.md).
 

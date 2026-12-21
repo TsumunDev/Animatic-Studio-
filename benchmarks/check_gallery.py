@@ -13,7 +13,7 @@ assert (scene.frame_start,scene.frame_end,scene.render.fps) == (1,97,24)
 assert scene["geonexis_entity_models"] == 8
 assert scene["geonexis_moving_entities"] == 2 and scene["geonexis_moving_blocks"] == 3
 assert not bpy.data.texts
-collection = scene.collection.children["Geonexis Entities"]
+collection = (scene.collection.children.get("Animatic Studio Entities") or scene.collection.children["Geonexis Entities"])
 roots = {obj["gx_entity_id"][10:]:obj for obj in collection.objects if "gx_entity_id" in obj}
 assert len(roots) == 8 and all(obj.parent is None for obj in roots.values())
 assert all(ob.get("gx_entity_fallback") is None for name, ob in roots.items() if name != "text_display")

@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-use geonexis::{
+use animatic_studio_engine::{
     caves::{Cell, Mask},
     export::ObjWriter,
     mesh::{mesh_section, Block, Mode},
@@ -18,18 +18,18 @@ use std::{
 };
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
-const HELP: &str = "Geonexis 0.3.1 | Minecraft Java scene exporter
-Usage: geonexis export <world-or-region-dir> <new.obj> <min-cx> <min-cz> <max-cx> <max-cz> [--greedy|--cull] [--memory-mib=N] [--local-origin] [--y-range=MIN,MAX] [--hide-enclosed-caves]
-Inventory: geonexis world-info <world-or-dimension-or-region-dir>
-Saved anchors: geonexis entities <world> <min-x> <min-y> <min-z> <max-x> <max-y> <max-z> <comma-separated-types> [--models] (inclusive blocks)
-Terrain overview: geonexis map-tile <world-or-region-dir> <tile-x> <tile-z> <level> [--detail=4|2, level 0 only]
-Preview: geonexis preview <world-or-region-dir> <min-cx> <min-cz> <max-cx> <max-cz> [--step=1|2|4]
-Blender protocol (binary stdin/stdout): geonexis compact <world> <min-cx> <min-cz> <max-cx> <max-cz> <side> [block flags] [--work <folder> <context>] [--expanded | --no-instances | --dense]
-Model stream: geonexis blocks <world-or-region-dir> <min-cx> <min-cz> <max-cx> <max-cz> [--vanilla-cull] [--y-range=MIN,MAX] [--xz-range=X0,Z0,X1,Z1]
+const HELP: &str = "Animatic Studio 0.3.1 | Minecraft Java scene exporter
+Usage: animatic-studio-engine export <world-or-region-dir> <new.obj> <min-cx> <min-cz> <max-cx> <max-cz> [--greedy|--cull] [--memory-mib=N] [--local-origin] [--y-range=MIN,MAX] [--hide-enclosed-caves]
+Inventory: animatic-studio-engine world-info <world-or-dimension-or-region-dir>
+Saved anchors: animatic-studio-engine entities <world> <min-x> <min-y> <min-z> <max-x> <max-y> <max-z> <comma-separated-types> [--models] (inclusive blocks)
+Terrain overview: animatic-studio-engine map-tile <world-or-region-dir> <tile-x> <tile-z> <level> [--detail=4|2, level 0 only]
+Preview: animatic-studio-engine preview <world-or-region-dir> <min-cx> <min-cz> <max-cx> <max-cz> [--step=1|2|4]
+Blender protocol (binary stdin/stdout): animatic-studio-engine compact <world> <min-cx> <min-cz> <max-cx> <max-cz> <side> [block flags] [--work <folder> <context>] [--expanded | --no-instances | --dense]
+Model stream: animatic-studio-engine blocks <world-or-region-dir> <min-cx> <min-cz> <max-cx> <max-cz> [--vanilla-cull] [--y-range=MIN,MAX] [--xz-range=X0,Z0,X1,Z1]
 --rules=drop:stone,mod:name;groups:leaves,grass;box:X0,Y0,Z0,X1,Y1,Z1;air
 Optional rules: only:IDs, except:IDs (family exceptions), inside, hide or fill. Textured only: individual, split:IDs or keep_faces.
 Coordinates are inclusive CHUNK indices (16 blocks per side), not block coordinates.
-Example: geonexis export ./World ./take-01.obj -1 -1 1 1 --greedy
+Example: animatic-studio-engine export ./World ./take-01.obj -1 -1 1 1 --greedy
 Missing chunks and the outside of the selection are air; the cut is capped.
 A completed export never replaces an existing file. Target must support hard links.
 --memory-mib=N: decoded-chunk retention estimate only (default: 128); not an RSS cap.
@@ -513,17 +513,17 @@ fn main() {
         return;
     }
     let result = if args[0] == "world-info" {
-        geonexis::inventory::run(&args)
+        animatic_studio_engine::inventory::run(&args)
     } else if args[0] == "entities" {
         world::entities::run(&args)
     } else if args[0] == "map-tile" {
-        geonexis::terrain::run(&args)
+        animatic_studio_engine::terrain::run(&args)
     } else if args[0] == "preview" {
-        geonexis::preview::run(&args)
+        animatic_studio_engine::preview::run(&args)
     } else if args[0] == "compact" {
-        geonexis::blocks::compact::run(&args)
+        animatic_studio_engine::blocks::compact::run(&args)
     } else if args[0] == "blocks" {
-        geonexis::blocks::run(&args)
+        animatic_studio_engine::blocks::run(&args)
     } else {
         parse(&args).and_then(run)
     };
@@ -534,7 +534,7 @@ fn main() {
         {
             eprintln!("GX_STORAGE_FULL");
         }
-        eprintln!("geonexis: {e}");
+        eprintln!("animatic-studio-engine: {e}");
         std::process::exit(1);
     }
 }

@@ -1,6 +1,6 @@
 use super::{BLOCKS, preview_dimensions};
 use crate::{backend::Preview, map::valid_block_name};
-use geonexis::{inventory::real_dir, terrain::Atlas};
+use animatic_studio_engine::{inventory::real_dir, terrain::Atlas};
 use serde::Serialize;
 use std::{
     collections::{BTreeMap, btree_map::Entry},

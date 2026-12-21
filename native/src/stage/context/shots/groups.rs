@@ -14,12 +14,43 @@ pub(super) struct Batch {
     pub actor_ids: Vec<u64>,
     pub alternatives: Vec<Alternative>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scene_draft: Option<Draft>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contact: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crossing: Option<u32>,
 }
+const SCENE_MAX: usize = 16;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Draft {
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unresolved: Vec<String>,
+}
+impl Draft {
+    fn valid(&self) -> bool {
+        prose(&self.title, 96)
+            && self.unresolved.len() <= 8
+            && self
+                .unresolved
+                .iter()
+                .enumerate()
+                .all(|(i, label)| prose(label, 96) && !self.unresolved[..i].contains(label))
+    }
+}
+
+fn prose(text: &str, max: usize) -> bool {
+    !text.trim().is_empty()
+        && text.chars().count() <= max
+        && text
+            .chars()
+            .all(|c| c.is_alphanumeric() || " .,;!?'-’()+%°–«»".contains(c))
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Alternative {
@@ -31,6 +62,8 @@ pub(super) struct Alternative {
 pub(super) struct Change {
     pub shot_id: u64,
     pub camera_id: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub motion: Option<Movement>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -61,6 +94,7 @@ impl Batch {
                 .request_id
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+            && self.scene_draft.as_ref().is_none_or(Draft::valid)
             && (1..=4).contains(&self.actor_ids.len())
             && self
                 .actor_ids
@@ -69,17 +103,23 @@ impl Batch {
                 .all(|(i, id)| *id != 0 && !self.actor_ids[..i].contains(id))
             && self.rig_revision > 0
             && self.alternatives.len() <= 3
-            && (1..=4).contains(&first.shots.len())
+            && (1..=if self.scene_draft.is_some() {
+                SCENE_MAX
+            } else {
+                4
+            })
+                .contains(&first.shots.len())
             && self.alternatives.iter().enumerate().all(|(i, a)| {
-                !a.motivation.trim().is_empty()
-                    && a.motivation.chars().count() <= 160
-                    && a.motivation
-                        .chars()
-                        .all(|c| c.is_alphanumeric() || " .,;!?'-’()+%°–«»".contains(c))
+                prose(&a.motivation, 160)
                     && a.shots.len() == first.shots.len()
                     && !self.alternatives[..i].iter().any(|b| b.shots == a.shots)
                     && a.shots.iter().zip(&first.shots).all(|(change, base)| {
                         change.shot_id == base.shot_id
+                            && change.keep != Some(false)
+                            && (change.keep.is_none()
+                                || self.scene_draft.is_some()
+                                    && change.motion.is_none()
+                                    && change.remove_motion.is_none())
                             && change.remove_motion != Some(false)
                             && !(change.remove_motion.is_some() && change.motion.is_some())
                             && self.request(change).valid()
@@ -101,6 +141,7 @@ impl Batch {
         let start = rows[0].start;
         let end = rows.last().ok_or(ERROR)?.end_exclusive;
         if end > MAX
+            || self.scene_draft.is_some() && (first != 0 || start != 0 || rows.len() != shots.len())
             || rows.windows(2).any(|p| p[0].end_exclusive != p[1].start)
             || [self.line, self.contact, self.crossing]
                 .into_iter()
@@ -117,12 +158,26 @@ impl Batch {
         };
         let mut edits = Vec::new();
         for (c, row) in a.shots.iter().zip(rows) {
+            if c.shot_id != row.id || row.start >= row.end_exclusive {
+                return Err(ERROR.into());
+            }
+            if c.keep == Some(true) {
+                if c.camera_id != row.camera_id {
+                    return Err(ERROR.into());
+                }
+                edits.push(ShotEdit {
+                    shot_id: c.shot_id,
+                    camera: None,
+                    movement: None,
+                    tracking: None,
+                    roll: 0,
+                });
+                continue;
+            }
             let cam = get(c.camera_id)?;
             let old = get(row.camera_id)?;
-            if c.shot_id != row.id
-                || row.linked
+            if row.linked
                 || row.locked
-                || row.start >= row.end_exclusive
                 || old.revision != row.camera_revision
                 || (c.motion.is_none() && row.end_camera_id.is_some() != c.remove_motion.is_some())
                 || old.view.ortho != cam.view.ortho
@@ -157,18 +212,19 @@ impl Batch {
         }
         // A no-op candidate must not make its siblings impossible to preview.
         if a.shots.iter().zip(rows).all(|(c, row)| {
-            c.camera_id == row.camera_id
-                && match &c.motion {
-                    None => row.end_camera_id.is_none(),
-                    Some(m) => {
-                        row.end_camera_id == Some(m.end_camera_id)
-                            && row.interpolation.as_deref() == Some(m.interpolation.label())
-                            && m.keys
-                                .iter()
-                                .map(|k| (k.at, k.camera_id))
-                                .eq(row.path.iter().map(|&(at, id, _)| (at, id)))
+            c.keep == Some(true)
+                || c.camera_id == row.camera_id
+                    && match &c.motion {
+                        None => row.end_camera_id.is_none(),
+                        Some(m) => {
+                            row.end_camera_id == Some(m.end_camera_id)
+                                && row.interpolation.as_deref() == Some(m.interpolation.label())
+                                && m.keys
+                                    .iter()
+                                    .map(|k| (k.at, k.camera_id))
+                                    .eq(row.path.iter().map(|&(at, id, _)| (at, id)))
+                        }
                     }
-                }
         }) {
             return Err(ERROR.into());
         }
@@ -259,10 +315,10 @@ fn parse(args: Value, project: Option<String>) -> R<Group> {
 }
 
 fn replay<'a>(offers: &'a [Group], offer: &Group) -> R<Option<&'a Group>> {
-    if let Some(old) = offers
-        .iter()
-        .find(|g| g.batch.request_id == offer.batch.request_id)
-    {
+    if let Some(old) = offers.iter().find(|g| {
+        g.same_share(&offer.batch.session, offer.batch.share_id)
+            && g.batch.request_id == offer.batch.request_id
+    }) {
         if old.id != offer.id {
             return Err(ERROR.into());
         }
@@ -286,7 +342,12 @@ pub(in crate::stage::context) fn queue_group(
         {
             return Err(ERROR.into());
         }
-        offers.retain(|g| g.same_share(&b.session, share_id));
+        offers.retain(|g| {
+            g.same_share(&b.session, share_id)
+                || (g.project == offer.project
+                    && g.decision.is_some_and(|d| d > 0)
+                    && g.batch.scene_draft.is_some())
+        });
         let old = replay(offers, &offer)?;
         if let Some(d) = old.and_then(|g| g.decision) {
             result["status"] = json!(if d == 0 { "rejected" } else { "accepted" });
@@ -299,9 +360,22 @@ pub(in crate::stage::context) fn queue_group(
                 .filter(|row| b.alternatives[0].shots.iter().any(|c| c.shot_id == row.id))
                 .collect::<Vec<_>>()
         );
+        if let Some(draft) = &b.scene_draft {
+            result["scene_draft"] = json!(draft);
+            if !draft.unresolved.is_empty() {
+                result["status"] = json!("review_with_unresolved_resources");
+            }
+        }
         if old.is_none() {
             if offers.iter().filter(|g| g.decision.is_none()).count() >= 4 {
                 return Err(ERROR.into());
+            }
+            while offers.len() >= Group::MAX_COUNT {
+                let historical = offers
+                    .iter()
+                    .position(|g| !g.same_share(&b.session, share_id))
+                    .ok_or(ERROR)?;
+                offers.remove(historical);
             }
             enqueue(offers, offer.clone())?;
         }
@@ -368,6 +442,51 @@ mod tests {
         assert!(eval(&batch, &rows, &cameras).is_ok());
         rows[1].linked = true;
         assert!(eval(&batch, &rows, &cameras).is_err());
+    }
+    #[test]
+    fn full_scene_keeps_protected_shots_and_refuses_partial_coverage() {
+        let cameras: Vec<_> = (3..=4)
+            .map(|id| Camera {
+                id,
+                revision: 1,
+                locked: false,
+                name: format!("Caméra {id}"),
+                view: View::default(),
+            })
+            .collect();
+        let rows: Vec<Interval> = (0..6)
+            .map(|i| {
+                serde_json::from_value(json!({
+                    "id":i+1, "start": i*40, "end_exclusive": (i+1)*40, "locked": i==0,
+                    "camera_id":3, "camera_revision":1, "end_camera_id": null, "cue_count":0
+                }))
+                .unwrap()
+            })
+            .collect();
+        let mut raw = request();
+        raw["scene_draft"] = json!({"title":"Scène du retour","unresolved":["Clip de marche"]});
+        raw["alternatives"] = json!([{"motivation":"Passage au plan large","shots":
+            rows.iter().enumerate().map(|(i, row)| if i == 2 {
+                json!({"shot_id":row.id,"camera_id":4})
+            } else {
+                json!({"shot_id":row.id,"camera_id":3,"keep":true})
+            }).collect::<Vec<_>>()
+        }]);
+        let batch = parse(raw.clone(), None).unwrap().batch;
+        let edits = batch
+            .edits(&batch.alternatives[0], &rows, &cameras)
+            .unwrap();
+        assert_eq!(edits.len(), 6);
+        assert!(edits[0].camera.is_none() && edits[2].camera.as_ref().unwrap().id == 4);
+        let mut partial = batch.alternatives[0].clone();
+        partial.shots.pop();
+        assert!(batch.edits(&partial, &rows, &cameras).is_err());
+        let mut wrong = batch.alternatives[0].clone();
+        wrong.shots[0].keep = None;
+        wrong.shots[0].camera_id = 4;
+        assert!(batch.edits(&wrong, &rows, &cameras).is_err());
+        raw["scene_draft"]["unresolved"] = json!(["../source privée"]);
+        assert!(parse(raw, None).is_err());
     }
     #[test]
     fn replay_uses_identity_and_payload_even_after_closing() {

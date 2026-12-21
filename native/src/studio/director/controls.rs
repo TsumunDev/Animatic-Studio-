@@ -20,7 +20,7 @@ impl Desk {
                 .on_hover_text("Dossier d’un projet local de confiance")
                 .clicked()
                 && let Some(path) = FileDialog::new()
-                    .set_title("Projet Geonexis · dossier contenant geonexis.json")
+                    .set_title("Dossier du projet Animatic Studio")
                     .pick_folder()
             {
                 self.load(app, path, false)
@@ -71,6 +71,7 @@ impl Desk {
             );
             return;
         }
+        self.geography_panel(app, ui);
         let ctx = ui.ctx().clone();
         let ready = !self.busy() && !app.world_loading;
         let conflict = self.state.revision != self.revision;
@@ -398,32 +399,41 @@ impl Desk {
                 }
             });
         }
-        if let Some(t) = open
-            && let Some(p) = self.project.clone()
-            && !self.busy()
-        {
-            self.note("Vérification de la prise…");
-            self.worker = Some(thread::spawn(move || {
-                let current = p
-                    .state()?
-                    .history
-                    .into_iter()
-                    .find(|v| v.plan.id == t.plan.id && v.result == t.result)
-                    .ok_or("Prise modifiée. Prépare à nouveau le plan.")?;
-                let path = crate::stage::checked_take(
-                    &p,
-                    &current,
-                    &std::sync::atomic::AtomicBool::new(false),
-                )?;
-                p.tools.open_blender(&path)?;
-                Ok(ResultData::Launched)
-            }));
+        if let Some(t) = open {
+            self.open_take(t);
         }
         if let Some(f) = restore {
             match self.apply(app, ui.ctx(), &f) {
                 Ok(()) => self.note("Lieu rappelé. Prépare le plan pour vérifier ses sources."),
                 Err(e) => self.error(e),
             }
+        }
+    }
+}
+
+impl Desk {
+    pub(super) fn open_take(&mut self, take: crate::project::Take) {
+        if let Some(project) = self.project.clone()
+            && !self.busy()
+        {
+            self.note("Vérification de la prise…");
+            self.worker = Some(thread::spawn(move || {
+                let current = project
+                    .state()?
+                    .history
+                    .into_iter()
+                    .find(|present| {
+                        present.plan.id == take.plan.id && present.result == take.result
+                    })
+                    .ok_or("Prise modifiée. Prépare à nouveau le plan.")?;
+                let path = crate::stage::checked_take(
+                    &project,
+                    &current,
+                    &std::sync::atomic::AtomicBool::new(false),
+                )?;
+                project.tools.open_blender(&path)?;
+                Ok(ResultData::Launched)
+            }));
         }
     }
 }

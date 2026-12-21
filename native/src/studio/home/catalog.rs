@@ -80,14 +80,41 @@ pub(super) fn clock() -> u64 {
         .as_millis() as u64
 }
 
-pub(crate) fn profile() -> Option<PathBuf> {
-    env::var_os("GEONEXIS_PROFILE")
+pub(crate) fn profile_override() -> Option<PathBuf> {
+    ["ANIMATIC_STUDIO_PROFILE", "GEONEXIS_PROFILE"]
+        .into_iter()
+        .filter_map(env::var_os)
         .map(PathBuf::from)
-        .filter(|path| path.is_absolute())
-        .or_else(|| env::var_os("LOCALAPPDATA").map(|dir| PathBuf::from(dir).join("Geonexis")))
-        .or_else(|| env::var_os("XDG_STATE_HOME").map(|dir| PathBuf::from(dir).join("geonexis")))
-        .or_else(|| env::var_os("HOME").map(|dir| PathBuf::from(dir).join(".local/state/geonexis")))
-        .filter(|path| path.is_absolute())
+        .find(|path| path.is_absolute())
+}
+
+pub(crate) fn profile() -> Option<PathBuf> {
+    profile_override().or_else(|| {
+        for (key, current, legacy) in [
+            ("LOCALAPPDATA", "Animatic Studio", "Geonexis"),
+            ("XDG_STATE_HOME", "animatic-studio", "geonexis"),
+            (
+                "HOME",
+                ".local/state/animatic-studio",
+                ".local/state/geonexis",
+            ),
+        ] {
+            let Some(parent) = env::var_os(key)
+                .map(PathBuf::from)
+                .filter(|p| p.is_absolute())
+            else {
+                continue;
+            };
+            let current = parent.join(current);
+            let legacy = parent.join(legacy);
+            return Some(if !current.exists() && legacy.is_dir() {
+                legacy
+            } else {
+                current
+            });
+        }
+        None
+    })
 }
 
 fn invalid() -> io::Error {

@@ -10,7 +10,7 @@ impl Live {
         rect: egui::Rect,
         response: &egui::Response,
     ) {
-        if self.editor.poses.comparing() {
+        if self.acting_overlay(ui, rect, response) || self.editor.poses.comparing() {
             return;
         }
         if self.editor.place || !self.editor.open {
@@ -19,6 +19,7 @@ impl Live {
         if self.brush.mode != 0 {
             return self.brush_overlay(ui, rect, response);
         }
+        self.handoff_overlay(ui, rect);
         let prefs = theme::workshop(ui.ctx());
         let view = self.rig.free;
         let cast = &self.board.doc.cut.cast;
@@ -60,7 +61,7 @@ impl Live {
                 return;
             }
         }
-        for item in cast.items.iter().filter(|s| s.visible_in(cast)) {
+        for item in cast.items.iter().filter(|s| s.visible_in(cast, t)) {
             let selected = Some(item.id) == self.editor.selected;
             let (m, j) = cast.evaluate(item, t);
             let project = |i: usize| motion::project(view, j[i].p, rect);

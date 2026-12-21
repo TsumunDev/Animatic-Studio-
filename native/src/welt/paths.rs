@@ -39,7 +39,7 @@ pub(super) fn plain_file(path: &Path) -> io::Result<Metadata> {
 }
 
 pub(super) fn project_root(path: &Path) -> Result<PathBuf, String> {
-    use geonexis::inventory::real_dir;
+    use animatic_studio_engine::inventory::real_dir;
     if !real_dir(path) {
         return Err("Choisis un dossier de projet ordinaire.".into());
     }
@@ -111,7 +111,7 @@ pub(super) fn associate(project: &Path, location: &str, path: &Path) -> Result<P
     association(&project, location)?;
     let entry = Association { schema: 1, world };
     let bytes = serde_json::to_vec_pretty(&entry).map_err(|e| e.to_string())?;
-    let temp = project.join(format!(".geonexis-welt-{}.tmp", unique_suffix()?));
+    let temp = project.join(format!(".engine-welt-{}.tmp", unique_suffix()?));
     let mut file = OpenOptions::new()
         .write(true)
         .create_new(true)

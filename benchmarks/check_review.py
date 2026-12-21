@@ -1,4 +1,4 @@
-"""Conform a trusted local Geonexis review in a new headless FilmCraft project."""
+"""Conform a trusted local Animatic Studio review in a new headless FilmCraft project."""
 import argparse
 import hashlib
 from fractions import Fraction
@@ -37,7 +37,7 @@ def check_manifest(review, images):
         require(audio == {"sample_rate": 48000, "samples_per_frame": 2000,
                           "samples": manifest["frames"] * 2000}, "Invalid audio timeline")
     cursor = 0
-    edl = "TITLE: GEONEXIS\nFCM: NON-DROP FRAME\n\n"
+    edl = "TITLE: ANIMATIC STUDIO\nFCM: NON-DROP FRAME\n\n"
     for i, shot in enumerate(shots, 1):
         reel = f"GX{i:06}"
         trim, length = shot["trim"], shot["frames"]
@@ -61,8 +61,10 @@ def check_manifest(review, images):
         edl += (f"{i:03}  {reel} V     C        {tc(trim)} {tc(trim + length)} "
                 f"{tc(cursor)} {tc(end)}\n\n")
         cursor = end
+    source_edl = read(review / "montage.edl", 65536)
+    legacy_edl = edl.replace("TITLE: ANIMATIC STUDIO", "TITLE: GEONEXIS", 1)
     require(cursor == manifest["frames"] and cursor <= 14400 and
-            read(review / "montage.edl", 65536) == edl.encode("ascii"),
+            source_edl in (edl.encode("ascii"), legacy_edl.encode("ascii")),
             "The video EDL and manifest differ")
     return shots, edl
 
@@ -81,7 +83,7 @@ def plate_path(review, shot):
 
 def proxy_edl(shots, handles):
     require(len(shots) == len(handles), "Select one proxy and lead-in per shot")
-    edl = "TITLE: GEONEXIS\nFCM: NON-DROP FRAME\n\n"
+    edl = "TITLE: ANIMATIC STUDIO\nFCM: NON-DROP FRAME\n\n"
     for i, (shot, lead) in enumerate(zip(shots, handles), 1):
         require(type(lead) is int and 0 <= lead <= 14400, "Invalid proxy lead-in")
         start = shot["trim"] + lead

@@ -2,9 +2,13 @@
 
 **Builds on** 2.2.0. **Demonstrable result** Build editable camera coverage from written staging instructions.
 
-**Status · Product design.** [Sprint index](../README.md) · [Roadmap](../../feuille-de-route-java.md#after-20) · [Storyboard and animatic](STORYBOARD-AND-ANIMATIC.md) · [Codex review](CODEX-REVIEW.md)
+**Status · [Local candidate](../../HANDOFF/2.2.2-beta.md).** [Sprint index](../README.md) · [Roadmap](../../feuille-de-route-java.md#after-20) · [Storyboard and animatic](STORYBOARD-AND-ANIMATIC.md) · [Codex review](CODEX-REVIEW.md)
 
 The authors write the episode and define how it should feel and what the audience should understand. Agents normally prepare the staging, camera coverage and edit from that material. The director can review the whole draft and change a camera or a cut directly. The result remains editable.
+
+## Implementation boundary
+
+The storyboard inspector accepts a written intention and a structured subject or reveal choice. It previews saved cameras against the loaded terrain and existing performance. The normal shot split, validation and undo own the accepted edit. Existing camera keys, tracking and cinematography controls remain available for precision after adoption.
 
 ## Director decisions
 

@@ -12,8 +12,8 @@ report = Path(sys.argv[sys.argv.index("--")+1])
 scene = bpy.context.scene
 area = next(a for a in bpy.context.screen.areas if a.type == "VIEW_3D")
 rv = area.spaces.active.region_3d
-bg = bpy.data.collections["Geonexis Background"]
-fg = bpy.data.collections["Geonexis Foreground"]
+bg = (bpy.data.collections.get("Animatic Studio Background") or bpy.data.collections["Geonexis Background"])
+fg = (bpy.data.collections.get("Animatic Studio Foreground") or bpy.data.collections["Geonexis Foreground"])
 tiles = [c for c in bpy.data.collections if "gx_min" in c]
 subjects = [o for o in bpy.data.objects if "gx_min" in o] or tiles
 start = time.monotonic()

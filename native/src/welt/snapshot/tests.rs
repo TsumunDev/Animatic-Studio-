@@ -91,7 +91,13 @@ fn welt_snapshot_accepts_complete_cross_zero_tiles_only() {
     let stamped = inspect_files(&region, &world.join("level.dat"), selection.chunks).unwrap();
     assert_eq!(
         validate(stage, selection, &cancel).unwrap(),
-        (world.clone(), 4786)
+        (
+            world.clone(),
+            Versions {
+                level: 4786,
+                chunks: 4786
+            }
+        )
     );
     assert_eq!(
         inspect_files(&region, &world.join("level.dat"), selection.chunks).unwrap(),
@@ -169,4 +175,55 @@ fn welt_association_and_staging_do_not_touch_sources() {
     assert!(paths::prepare(&project, &world).is_err());
     assert_eq!(fs::read(world).unwrap(), b"editable");
     assert_eq!(fs::read(other_world).unwrap(), b"editable sequel");
+}
+
+#[test]
+#[ignore = "requires a trusted local WorldPainter .world exported as two adjacent tile selections"]
+fn real_welt_tiles_validate_together_and_separately() {
+    let source = PathBuf::from(std::env::var_os("GX_WELT_EXPORT").unwrap());
+    let root = fs::canonicalize(source).unwrap();
+    let coords: Vec<i32> = fs::read_to_string(root.join("tiles.txt"))
+        .unwrap()
+        .split_whitespace()
+        .skip(1)
+        .map(|s| s.parse().unwrap())
+        .collect();
+    let [x, z, right, same_z]: [i32; 4] = coords.as_slice().try_into().unwrap();
+    assert_eq!(x + 1, right);
+    assert_eq!(z, same_z);
+    let whole = Selection::new([x * 8, z * 8, right * 8 + 7, z * 8 + 7], false).unwrap();
+    let token = AtomicBool::new(false);
+    let (joint, version) = validate(&root.join("joint"), whole, &token).unwrap();
+    let mut cases = 0;
+    for (name, tx, sx) in [("ouest", x, right * 128 - 1), ("est", right, right * 128)] {
+        let sel = Selection::new([tx * 8, z * 8, tx * 8 + 7, z * 8 + 7], false).unwrap();
+        let (apart, separate_version) = validate(&root.join(name), sel, &token).unwrap();
+        assert_eq!(separate_version, version);
+        for sz in [z * 128 + 7, z * 128 + 63, z * 128 + 114] {
+            let measures = |path: &Path| {
+                let c = animatic_studio_engine::world::read_chunk_with_biomes(
+                    path,
+                    sx.div_euclid(16),
+                    sz.div_euclid(16),
+                )
+                .unwrap()
+                .unwrap();
+                let lx = sx.rem_euclid(16) as u8;
+                let lz = sz.rem_euclid(16) as u8;
+                (-64..320)
+                    .map(|y| {
+                        (
+                            c.block_name(lx, y, lz).to_owned(),
+                            c.biome_at(lx, y, lz).map(str::to_owned),
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(measures(&joint), measures(&apart), "Seam X{sx} Z{sz}");
+            cases += 1;
+        }
+    }
+    token.store(true, Ordering::Relaxed);
+    assert!(validate(&root.join("joint"), whole, &token).is_err());
+    println!("GX_WELT_TILE_PASS {coords:?} {version:?} {cases}");
 }

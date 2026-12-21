@@ -35,7 +35,7 @@ pub(super) fn intervals(l: &Live) -> Vec<Interval> {
             at += s.frames;
             Interval {
                 linked: s.has_source(),
-                locked: s.cameras().any(|c| c.locked),
+                locked: s.card.protects_performance() || s.cameras().any(|c| c.locked),
                 second_actor: s.composition.and_then(|c| c.second),
                 id: s.id,
                 start,
@@ -235,7 +235,7 @@ pub(super) fn here(scene: &serde_json::Map<String, Value>) -> Value {
     json!({"source":"live","location":r["location_state"],"cut":origin("cut_revision","cut_pending"),"registry":origin("rig_revision","camera_pending"),
     "selected_actor":cast["selected"],"selected_rig":cast["selected_rig"]["id"],"shot_id":get("shot")["id"],"camera_id":get("monitor")["id"],
     "warnings":warnings,"tools":{"blender":status("blender_present"),"pipeline":status("pipeline_present"),"python":status("python_present"),
-    "artcraft":"unverified","mcp":"reachable"},"groups":{"max_alternatives":3,"max_shots":4,"max_pending":4,"max_requests_per_share":16,"changes":"saved_camera_snapshots_only"}})
+    "artcraft":"unverified","mcp":"reachable"},"groups":{"max_alternatives":3,"max_shots":4,"max_scene_shots":16,"max_pending":4,"max_requests_per_share":16,"changes":"saved_camera_snapshots_only"}})
 }
 pub(super) fn report(name: &str, live: &Value) -> R<Value> {
     let s = &live["scene"];

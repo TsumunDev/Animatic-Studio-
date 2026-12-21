@@ -1,7 +1,7 @@
 //! Demand-driven storyboard thumbnails, independent of the two live viewports.
 use super::{ContentKey, DrawKey, Mesh, Surface, TerrainRender, View, egui, w};
 use crate::project::canonical;
-use geonexis::inventory::real_dir;
+use animatic_studio_engine::inventory::real_dir;
 use sha2::{Digest, Sha256};
 use std::{
     collections::VecDeque,
@@ -246,19 +246,29 @@ pub(super) fn readback(
     identify: bool,
 ) -> (w::Buffer, Receiver<bool>) {
     let s = &render.state;
+    let surface = Surface::new(s, size, &render.layout, w::TextureUsages::COPY_SRC);
+    let mut encoder = s.device.create_command_encoder(&Default::default());
+    render.draw(&mut encoder, &surface, view, identify);
+    read_texture(&render.state, ctx, &surface.color, size, encoder)
+}
+
+pub(super) fn read_texture(
+    s: &eframe::egui_wgpu::RenderState,
+    ctx: &egui::Context,
+    texture: &w::Texture,
+    size: [u32; 2],
+    mut encoder: w::CommandEncoder,
+) -> (w::Buffer, Receiver<bool>) {
     let [width, height] = size;
     let stride = row_stride(width);
-    let surface = Surface::new(s, size, &render.layout, w::TextureUsages::COPY_SRC);
     let buffer = s.device.create_buffer(&w::BufferDescriptor {
         label: Some("Storyboard readback"),
         size: u64::from(stride * height),
         usage: w::BufferUsages::COPY_DST | w::BufferUsages::MAP_READ,
         mapped_at_creation: false,
     });
-    let mut encoder = s.device.create_command_encoder(&Default::default());
-    render.draw(&mut encoder, &surface, view, identify);
     encoder.copy_texture_to_buffer(
-        surface.color.as_image_copy(),
+        texture.as_image_copy(),
         w::TexelCopyBufferInfo {
             buffer: &buffer,
             layout: w::TexelCopyBufferLayout {
@@ -279,7 +289,7 @@ pub(super) fn readback(
         let _ = reply.try_send(status.is_ok());
         repaint.request_repaint();
     });
-    render.state.queue.submit([encoder.finish()]);
+    s.queue.submit([encoder.finish()]);
     ctx.request_repaint_after(Duration::from_millis(16));
     (buffer, result)
 }

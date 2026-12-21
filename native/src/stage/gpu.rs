@@ -197,7 +197,7 @@ impl TerrainRender {
         )?;
         let indices = buffer(bytemuck::cast_slice(&mesh.indices), w::BufferUsages::INDEX)?;
         let module = d.create_shader_module(w::ShaderModuleDescriptor {
-            label: Some("Geonexis Stage"),
+            label: Some("Animatic Studio Stage"),
             source: w::ShaderSource::Wgsl(include_str!("terrain.wgsl").into()),
         });
         let layout = d.create_bind_group_layout(&w::BindGroupLayoutDescriptor {

@@ -56,7 +56,7 @@ impl Studio {
             return;
         }
         if let Some(bounds) = self.selected {
-            if ui.button("Préparer l’ouverture progressive").on_hover_text("Le fichier démarre sur le premier plan. Geonexis ouvre ensuite toutes les zones dans Blender.").clicked() {
+            if ui.button("Préparer l’ouverture progressive").on_hover_text("Le fichier démarre sur le premier plan. Animatic Studio ouvre ensuite toutes les zones dans Blender.").clicked() {
                 if self.foreground_selection!=Some((bounds,8)) || self.foreground.is_empty(){
                     self.foreground=center(bounds,8);
                     self.foreground_selection=Some((bounds,8));

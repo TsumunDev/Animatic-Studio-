@@ -16,6 +16,7 @@ use std::{
 
 const NAME: &str = "workspace-v1.json";
 const MAX: usize = 48;
+const FOLDER_ID: &str = "studio-folder-v1";
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -24,14 +25,21 @@ struct Tab {
     project: bool,
     id: Option<String>,
     history: Vec<Option<Mode>>,
+    #[serde(skip)]
+    forward: Vec<Option<Mode>>,
 }
 impl Tab {
+    fn folder(&self) -> bool {
+        !self.project && self.id.as_deref() == Some(FOLDER_ID)
+    }
+
     fn view(&self) -> Option<Mode> {
         self.history.last().copied().flatten()
     }
     fn visit(&mut self, view: Option<Mode>) {
         if self.history.last() != Some(&view) {
             self.history.push(view);
+            self.forward.clear();
             if self.history.len() > 32 {
                 self.history.remove(0);
             }
@@ -43,7 +51,9 @@ impl Tab {
             && (self.root == other.root || self.project && self.id.is_some())
     }
     fn resolve(&self, h: &home::Home) -> Option<PathBuf> {
-        if self.project {
+        if self.folder() {
+            super::explorer::Explorer::open_folder(&self.root)
+        } else if self.project {
             h.resolve_project(&self.root, &self.id)
         } else {
             h.resolve_map(&self.root, &self.id)
@@ -74,7 +84,8 @@ impl Workspace {
                         !t.root.is_absolute()
                             || t.history.is_empty()
                             || t.history.len() > 32
-                            || (!t.project && t.history != [None])
+                            || t.forward.len() > 32
+                            || (!t.project && (t.history != [None] || !t.forward.is_empty()))
                     }) =>
             {
                 Err(io::Error::other("Session invalide."))
@@ -98,6 +109,8 @@ impl Workspace {
 }
 #[derive(Default)]
 pub(crate) struct Session {
+    pub(super) explorer: super::explorer::Explorer,
+    pub(super) folder: Option<PathBuf>,
     loaded: bool,
     started: bool,
     was_live: bool,
@@ -128,6 +141,7 @@ impl Session {
                 .find(|t| t.matches(&tab))
             {
                 tab.history.clone_from(&t.history);
+                tab.forward.clone_from(&t.forward);
             }
             tab.visit(view);
             if self.tabs.len() >= MAX {
@@ -170,6 +184,7 @@ impl Session {
 }
 impl Studio {
     pub(super) fn open_tab_project(&mut self, root: PathBuf, shot: bool) {
+        self.session.folder = None;
         self.persist_scout();
         let context = self
             .session
@@ -184,6 +199,45 @@ impl Studio {
         self.desk = Desk::start();
         self.at_home = false;
     }
+    pub(super) fn open_tab_folder(&mut self, root: PathBuf) {
+        if self.world_loading
+            || self.exporting
+            || self.create_at.is_some()
+            || self.desk.switching_blocked()
+        {
+            self.home
+                .problem("Attends la fin du travail en cours avant d’ouvrir un dossier.");
+            return;
+        }
+        let Some(root) = super::explorer::Explorer::open_folder(&root) else {
+            self.home.problem("Dossier inaccessible.");
+            return;
+        };
+        if !self.stage.navigate(None) {
+            self.home
+                .problem("Enregistre le plateau avant d’ouvrir un dossier.");
+            return;
+        }
+        self.persist_scout();
+        self.desk = Desk::start();
+        self.world = None;
+        self.world_root = None;
+        self.args.project = None;
+        self.args.stage = false;
+        self.at_home = false;
+        self.session.folder = Some(root.clone());
+        self.session.track(
+            Tab {
+                root,
+                project: false,
+                id: Some(FOLDER_ID.into()),
+                history: vec![],
+                forward: vec![],
+            },
+            None,
+        );
+    }
+
     fn activate_tab(&mut self, i: usize, ctx: &egui::Context) {
         let tab = &self.session.tabs[i];
         let Some(root) = tab.resolve(&self.home) else {
@@ -194,13 +248,16 @@ impl Studio {
             return;
         };
         let project = tab.project;
+        let folder = tab.folder();
         self.session.warning = None;
         if !self.stage.navigate(None) {
             self.session.warning = Some("Termine la modification en cours.".into());
             return;
         }
         self.session.tabs[i].root = root.clone();
-        if project {
+        if folder {
+            self.open_tab_folder(root);
+        } else if project {
             self.open_tab_project(root, false);
         } else {
             self.open_map(root, ctx);
@@ -234,6 +291,7 @@ impl Studio {
             }
             self.persist_scout();
             self.at_home = true;
+            self.session.folder = None;
             self.desk = Desk::start();
             self.world = None;
             self.world_root = None;
@@ -250,11 +308,24 @@ impl Studio {
         }
         self.session.changed = true;
     }
-    fn back(&mut self) {
-        let tab = &mut self.session.tabs[self.session.active];
-        let view = tab.history[tab.history.len() - 2];
-        if self.stage.navigate(view) {
-            tab.history.pop();
+    fn move_history(&mut self, forward: bool) {
+        let Some(tab) = self.session.tabs.get_mut(self.session.active) else {
+            return;
+        };
+        let view = if forward {
+            tab.forward.last().copied()
+        } else {
+            tab.history.len().checked_sub(2).map(|i| tab.history[i])
+        };
+        if let Some(view) = view
+            && self.stage.navigate(view)
+        {
+            if forward {
+                tab.forward.pop();
+                tab.history.push(view);
+            } else if let Some(current) = tab.history.pop() {
+                tab.forward.push(current);
+            }
             self.args.stage = view.is_some() && !self.stage.active();
             stage::remember(&tab.root, view.is_some());
             self.session.changed = true;
@@ -291,7 +362,7 @@ impl Studio {
             && !self.args.stage;
         if let Some((old, new, id)) = self.home.take_relinked_map() {
             for t in s.tabs.iter_mut().chain(&mut s.saved.tabs) {
-                if !t.project && t.root == old && t.id.as_ref() == Some(&id) {
+                if !t.project && !t.folder() && t.root == old && t.id.as_ref() == Some(&id) {
                     t.root.clone_from(&new);
                     s.changed = true;
                 }
@@ -315,6 +386,7 @@ impl Studio {
                     id,
                     project: true,
                     history: vec![],
+                    forward: vec![],
                 }
             } else {
                 Tab {
@@ -322,6 +394,7 @@ impl Studio {
                     id: self.home.stamp.clone(),
                     project: false,
                     history: vec![],
+                    forward: vec![],
                 }
             };
             if let Some(label) = self.stage.shot_caption() {
@@ -340,10 +413,13 @@ impl Studio {
         }
         self.home.session_count = s.saved.tabs.len();
         let mut switch = None;
+        let mut toggle_explorer = false;
         let mut back = false;
+        let mut forward = false;
+        let mut search = false;
         let mut new_tab = false;
         let mut close = None;
-        if !s.tabs.is_empty() || s.warning.is_some() {
+        if !s.tabs.is_empty() || s.warning.is_some() || self.desk.project.is_some() {
             egui::Panel::top("session").show(ui, |ui| {
                 if let Some(message) = &s.warning
                     && ui.button(message).clicked()
@@ -355,69 +431,89 @@ impl Studio {
                         back = ui
                             .add_enabled(
                                 !self.at_home
-                                    && s.tabs.get(s.active).is_some_and(|t| t.history.len() > 1),
-                                egui::Button::new(crate::studio::theme::label(
-                                    ui.ctx(),
-                                    "Retour",
-                                    "Back",
-                                )),
+                                    && (s.explorer.showing_file()
+                                        || s.tabs
+                                            .get(s.active)
+                                            .is_some_and(|t| t.history.len() > 1)),
+                                egui::Button::new("←").min_size(egui::vec2(23., 23.)),
                             )
-                            .on_hover_text("Vue précédente de cet onglet")
+                            .on_hover_text("Retour")
                             .clicked();
+                        forward = ui
+                            .add_enabled(
+                                !self.at_home
+                                    && (s.explorer.can_forward()
+                                        || s.tabs
+                                            .get(s.active)
+                                            .is_some_and(|t| !t.forward.is_empty())),
+                                egui::Button::new("→").min_size(egui::vec2(23., 23.)),
+                            )
+                            .on_hover_text("Vue suivante")
+                            .clicked();
+                        if !self.at_home && (self.desk.project.is_some() || s.folder.is_some()) {
+                            search =
+                                super::theme::search_button(ui, "Rechercher un fichier").clicked();
+                        }
+                        if !self.at_home && self.desk.project.is_some() {
+                            toggle_explorer = ui
+                                .selectable_label(
+                                    s.explorer.visible(),
+                                    super::theme::label(ui.ctx(), "Fichiers", "Files"),
+                                )
+                                .on_hover_text(super::theme::label(
+                                    ui.ctx(),
+                                    "Explorateur du projet",
+                                    "Project explorer",
+                                ))
+                                .clicked();
+                        }
                         egui::ScrollArea::horizontal()
                             .id_salt("tabs")
                             .max_width((ui.available_width() - 42.).max(40.))
+                            .auto_shrink([true, true])
                             .show(ui, |ui| {
-                                ui.horizontal(|ui| {
-                                    for (i, t) in s.tabs.iter().enumerate() {
-                                        ui.push_id(i, |ui| {
-                                            let active = i == s.active && !self.at_home;
-                                            let label = format!(
-                                                "{} · {}",
-                                                if t.project { "Projet" } else { "Carte" },
-                                                display_name(&t.root)
-                                            );
-                                            if ui
-                                                .selectable_label(active, label)
-                                                .on_hover_text(t.root.display().to_string())
-                                                .clicked()
-                                                && !active
-                                            {
-                                                switch = Some(i);
-                                            }
-                                            if ui
-                                                .scope(|ui| {
-                                                    ui.visuals_mut()
-                                                        .widgets
-                                                        .hovered
-                                                        .fg_stroke
-                                                        .color =
-                                                        egui::Color32::from_rgb(255, 104, 104);
-                                                    ui.visuals_mut()
-                                                        .widgets
-                                                        .active
-                                                        .fg_stroke
-                                                        .color =
-                                                        egui::Color32::from_rgb(255, 104, 104);
-                                                    ui.small_button("×")
-                                                })
-                                                .inner
-                                                .on_hover_text("Fermer l’onglet")
-                                                .clicked()
-                                            {
-                                                if !t.project {
-                                                    close = Some((i, false));
-                                                } else if let Some(k) = s.saved.keep {
-                                                    close = Some((i, k));
-                                                } else {
-                                                    s.closing = Some(i);
-                                                    s.keep = true;
-                                                    s.always = false;
+                                ui.with_layout(
+                                    egui::Layout::left_to_right(egui::Align::Center),
+                                    |ui| {
+                                        for (i, t) in s.tabs.iter().enumerate() {
+                                            ui.push_id(i, |ui| {
+                                                let active = i == s.active
+                                                    && !self.at_home
+                                                    && !s.explorer.showing_file();
+                                                let label = format!(
+                                                    "{} · {}",
+                                                    if t.folder() {
+                                                        "Dossier"
+                                                    } else if t.project {
+                                                        "Projet"
+                                                    } else {
+                                                        "Carte"
+                                                    },
+                                                    display_name(&t.root)
+                                                );
+                                                let (select, exit) =
+                                                    tab_button(ui, &label, &t.root, active);
+                                                if select && !active {
+                                                    switch = Some(i);
                                                 }
-                                            }
-                                        });
-                                    }
-                                });
+                                                if exit {
+                                                    if !t.project {
+                                                        close = Some((i, false));
+                                                    } else if let Some(k) = s.saved.keep {
+                                                        close = Some((i, k));
+                                                    } else {
+                                                        s.closing = Some(i);
+                                                        s.keep = true;
+                                                        s.always = false;
+                                                    }
+                                                }
+                                            });
+                                        }
+                                        if !self.at_home {
+                                            s.explorer.tabs(ui);
+                                        }
+                                    },
+                                );
                             });
                         new_tab = ui
                             .add_sized(
@@ -458,10 +554,22 @@ impl Studio {
                 s.closing = None;
             }
         }
+        if search {
+            self.session.explorer.request_search();
+        }
+        if toggle_explorer {
+            self.session.explorer.toggle();
+            if self.session.explorer.visible() && ui.available_width() < 920. {
+                self.desk.inspector = false;
+            }
+        }
         if let Some((i, k)) = close {
             self.close_tab(i, k);
         } else if let Some(i) = switch {
-            self.activate_tab(i, &ctx);
+            let from_file = self.session.explorer.dismiss();
+            if i != self.session.active || !from_file || self.at_home {
+                self.activate_tab(i, &ctx);
+            }
         } else if new_tab && !self.at_home {
             if self.stage.navigate(None) {
                 self.return_to_home();
@@ -471,9 +579,60 @@ impl Studio {
                 self.session.warning =
                     Some("Enregistre le plateau avant d’ouvrir un onglet.".into());
             }
-        } else if back {
-            self.back();
+        } else if back && !self.session.explorer.back_to_workspace() {
+            self.move_history(false);
+        } else if forward && !self.session.explorer.forward_to_file() {
+            self.move_history(true);
         }
         self.session.persist();
     }
+}
+
+pub(super) fn tab_button(ui: &mut egui::Ui, name: &str, path: &Path, active: bool) -> (bool, bool) {
+    let fill = if active {
+        ui.visuals().selection.bg_fill
+    } else {
+        ui.visuals().widgets.inactive.bg_fill
+    };
+    let frame = egui::Frame::new()
+        .fill(fill)
+        .corner_radius(3.)
+        .inner_margin(egui::Margin::symmetric(3, 1));
+    frame
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.x = 1.;
+            let text = egui::WidgetText::from(name);
+            let width = text
+                .clone()
+                .into_galley(
+                    ui,
+                    Some(egui::TextWrapMode::Extend),
+                    f32::INFINITY,
+                    egui::TextStyle::Button,
+                )
+                .size()
+                .x;
+            let width = (width + 13.).clamp(38., 173.);
+            let select = ui
+                .add_sized(
+                    [width, 23.],
+                    egui::Button::new(text).frame(false).truncate(),
+                )
+                .on_hover_text(format!("{name}\n{}", path.display()))
+                .clicked();
+            let close = super::theme::destructive(
+                ui,
+                egui::Button::new("×")
+                    .frame(false)
+                    .min_size(egui::vec2(23., 23.)),
+            )
+            .on_hover_text(super::theme::label(
+                ui.ctx(),
+                "Fermer l’onglet",
+                "Close tab",
+            ))
+            .clicked();
+            (select, close)
+        })
+        .inner
 }

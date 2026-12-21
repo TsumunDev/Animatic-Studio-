@@ -157,7 +157,8 @@ def empty_geometry(exc, world, bounds, geonexis, assets, y_range, xz_range=None,
     text = str(exc)
     if assets is None:
         return text == "La sélection ne contient pas de géométrie exportable."
-    if "Flux Geonexis tronqué ou sans géométrie visible." not in text:
+    if not any(f"Flux {brand} tronqué ou sans géométrie visible." in text
+               for brand in ("Animatic Studio", "Geonexis")):
         return False
     # The renderer shares one message for truncated input and empty geometry.
     # Only skip if the Rust sidecar independently produces a clean header/end
@@ -326,15 +327,15 @@ def export_tiles(world, out, bounds, side, geonexis, blender, assets=None, packs
         (staging / "LISEZ-MOI.txt").write_text(
             "Chaque fichier tiles/*.blend est autonome et reste à son origine locale.\n"
             "manifest.json indique les coordonnées et décalages vers une origine commune.\n"
-            "Dans Geonexis, clique sur Ouvrir des secteurs… et choisis ce dossier.\n"
+            "Dans Animatic Studio, clique sur Ouvrir des secteurs… et choisis ce dossier.\n"
             "Sélectionne les secteurs puis Créer le .blend… dans un dossier extérieur au lot.\n"
             "Une case inclut toutes ses subdivisions. La hauteur et le détail sont conservés.\n"
             "Limites par scène de 128 fichiers, 12 millions de faces et 1536 Mio de sources.\n"
             "L'assemblage charge les tuiles choisies en mémoire. Les autres restent sur disque.\n"
-            "Les tuiles assemblées sont rangées dans les collections Geonexis Foreground et Geonexis Background.\n"
+            "Les tuiles assemblées sont rangées dans les collections Animatic Studio Foreground et Animatic Studio Background.\n"
             "Le préréglage caméra et lumière s’applique à l’assemblage, pas à chaque tuile.\n"
             "Tu peux le remplacer avec --scene-preset raw|preview|isometric lors de l’assemblage.\n"
-            "Sans sélection de premier plan, toutes les tuiles vont dans Geonexis Foreground.\n"
+            "Sans sélection de premier plan, toutes les tuiles vont dans Animatic Studio Foreground.\n"
             "Ce rangement ne change pas la géométrie ni la qualité du rendu.\n"
             "Dans le proxy, --no-merge-faces désactive la fusion des faces visibles dans chaque secteur.\n"
             "Les faces de découpe peuvent rester dupliquées entre tuiles ; pas de fusion globale.\n"
@@ -367,7 +368,7 @@ def main():
                         help="mode proxy : garder les faces visibles séparées à l’intérieur de chaque secteur")
     parser.add_argument("--scene-preset", choices=pipeline.SCENE_PRESETS, default="raw",
                         help="préréglage caméra/lumière appliqué à l’assemblage uniquement")
-    parser.add_argument("--geonexis", required=True, help="exécutable moteur Geonexis")
+    parser.add_argument("--engine", "--geonexis", dest="engine", required=True, help="exécutable moteur Animatic Studio")
     parser.add_argument("--blender", required=True, help="exécutable Blender")
     parser.add_argument("--assets", type=Path, help="JAR client ou dossier de ressources")
     parser.add_argument("--pack", type=Path, action="append", default=[], help="ZIP/dossier, dernier prioritaire")
@@ -376,12 +377,12 @@ def main():
     parser.add_argument("--y-range", type=pipeline.parse_height_range, help="plage Y en blocs : MIN,MAX")
     a = parser.parse_args()
     try:
-        report = export_tiles(a.world, a.out, a.bounds, a.tile_chunks, a.geonexis, a.blender,
+        report = export_tiles(a.world, a.out, a.bounds, a.tile_chunks, a.engine, a.blender,
                               a.assets, a.pack, a.y_range, foreground=a.foreground,
                               no_merge_faces=a.no_merge_faces, scene_preset=a.scene_preset,
                               tile_workers=a.tile_workers, xz_range=a.xz_range, rules=a.rules)
     except (OSError, pipeline.PipelineError) as exc:
-        status(f"Geonexis tuilé : {exc}")
+        status(f"Animatic Studio tuilé : {exc}")
         return 1
     except KeyboardInterrupt:
         status("Export tuilé interrompu ; aucun dossier final publié.")

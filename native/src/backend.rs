@@ -23,7 +23,7 @@ use crate::MAX_PACKS;
 
 #[derive(Clone, Debug)]
 pub struct Tools {
-    pub geonexis: PathBuf,
+    pub engine: PathBuf,
     pub blender: Option<PathBuf>,
     pub python: Option<PathBuf>,
     pub pipeline: PathBuf,
@@ -34,7 +34,7 @@ pub struct WorldInfo {
     #[serde(skip)]
     pub stamp: Option<String>,
     #[serde(skip)]
-    pub level_map: geonexis::world::LevelMap,
+    pub level_map: animatic_studio_engine::world::LevelMap,
     #[serde(default)]
     pub version_name: Option<String>,
     pub dimensions: Vec<Dimension>,
@@ -64,7 +64,7 @@ pub struct TerrainTile {
     pub step_chunks: u32,
     pub min_cx: i32,
     pub min_cz: i32,
-    pub cells: Vec<Vec<geonexis::terrain::Cell>>,
+    pub cells: Vec<Vec<animatic_studio_engine::terrain::Cell>>,
     #[serde(skip)]
     pub water: Vec<u8>,
     #[serde(default)]
@@ -94,7 +94,7 @@ pub struct Preview {
     pub max_cx: i32,
     pub max_cz: i32,
     pub step: u32,
-    pub cells: Vec<Vec<geonexis::terrain::Cell>>,
+    pub cells: Vec<Vec<animatic_studio_engine::terrain::Cell>>,
     #[serde(skip)]
     pub water: Vec<u8>,
     #[serde(default)]
@@ -188,7 +188,7 @@ pub struct ObjResult {
 impl Tools {
     /// Explicit arguments take precedence; installed or bundled paths are otherwise discovered.
     pub fn discover(
-        geonexis: Option<PathBuf>,
+        engine: Option<PathBuf>,
         blender: Option<PathBuf>,
         python: Option<PathBuf>,
         pipeline: Option<PathBuf>,
@@ -201,9 +201,13 @@ impl Tools {
         }
 
         let cli_names = if cfg!(windows) {
-            ["geonexis-studio.exe", "geonexis.exe"]
+            [
+                "animatic-studio-engine.exe",
+                "geonexis-studio.exe",
+                "geonexis.exe",
+            ]
         } else {
-            ["geonexis-studio", "geonexis"]
+            ["animatic-studio-engine", "geonexis-studio", "geonexis"]
         };
         let cli_dirs = roots
             .iter()
@@ -211,12 +215,13 @@ impl Tools {
         let cli_candidates = cli_dirs
             .flat_map(|dir| cli_names.map(|name| dir.join(name)))
             .chain(path_candidates(&cli_names));
-        let geonexis = choose(geonexis, "GEONEXIS_BIN", cli_candidates)?
-            .ok_or("Binaire Geonexis 0.3 introuvable. Indique son chemin avec --geonexis.")?;
-        if normalize(&own)
-            .ok()
-            .is_some_and(|p| same_path(&p, &geonexis))
-        {
+        let engine = choose(
+            engine,
+            &["ANIMATIC_STUDIO_ENGINE", "GEONEXIS_BIN"],
+            cli_candidates,
+        )?
+        .ok_or("Moteur Animatic Studio introuvable. Indique son chemin avec --engine.")?;
+        if normalize(&own).ok().is_some_and(|p| same_path(&p, &engine)) {
             return Err("Le binaire moteur ne peut pas être le lanceur Studio lui-même.".into());
         }
 
@@ -242,7 +247,7 @@ impl Tools {
                 "/Applications/Blender.app/Contents/MacOS/Blender",
             ));
         }
-        let blender = choose(blender, "BLENDER_BIN", blender_candidates)?;
+        let blender = choose(blender, &["BLENDER_BIN"], blender_candidates)?;
 
         let py_names: &[&str] = if cfg!(windows) {
             &["python.exe", "python3.exe"]
@@ -272,11 +277,15 @@ impl Tools {
             };
             py_candidates.extend(version_children(parent, "", suffix));
         }
-        let python = choose(python, "GEONEXIS_PYTHON", py_candidates)?;
+        let python = choose(
+            python,
+            &["ANIMATIC_STUDIO_PYTHON", "GEONEXIS_PYTHON"],
+            py_candidates,
+        )?;
 
         let pipeline = choose(
             pipeline,
-            "GEONEXIS_PIPELINE",
+            &["ANIMATIC_STUDIO_PIPELINE", "GEONEXIS_PIPELINE"],
             roots.iter().flat_map(|dir| {
                 [
                     dir.join("studio").join("pipeline.py"),
@@ -286,7 +295,7 @@ impl Tools {
         )?
         .unwrap_or_else(|| own_dir.join("studio").join("pipeline.py"));
         Ok(Self {
-            geonexis,
+            engine,
             blender,
             python,
             pipeline,
@@ -295,7 +304,7 @@ impl Tools {
 
     pub fn world_info(&self, world: &Path) -> Result<WorldInfo, String> {
         let world = directory(world)?;
-        let mut cmd = quiet_command(&file(&self.geonexis)?);
+        let mut cmd = quiet_command(&file(&self.engine)?);
         cmd.arg("world-info").arg(&world);
         let raw = run_bounded(cmd, "Index Minecraft Java", 8 * 1024 * 1024)?;
         let mut info: WorldInfo =
@@ -308,7 +317,7 @@ impl Tools {
                 check_bounds(bounds)?;
             }
         }
-        info.level_map = geonexis::world::probe_level_map(&world).unwrap_or_default();
+        info.level_map = animatic_studio_engine::world::probe_level_map(&world).unwrap_or_default();
         Ok(info)
     }
 
@@ -319,7 +328,7 @@ impl Tools {
             return Err("Niveau de carte invalide.".into());
         }
         let world = directory(world)?;
-        let mut cmd = quiet_command(&file(&self.geonexis)?);
+        let mut cmd = quiet_command(&file(&self.engine)?);
         cmd.arg("map-tile")
             .arg(world)
             .args([x.to_string(), z.to_string(), level.to_string()]);
@@ -364,13 +373,13 @@ impl Tools {
     pub fn preview(&self, world: &Path, bounds: [i32; 4], step: u32) -> Result<Preview, String> {
         preview_dims(bounds, step)?;
         let world = directory(world)?;
-        let mut cmd = quiet_command(&file(&self.geonexis)?);
+        let mut cmd = quiet_command(&file(&self.engine)?);
         cmd.arg("preview")
             .arg(world)
             .args(bounds.map(|x| x.to_string()))
             .arg(format!("--step={step}"))
             .arg("--blocks");
-        let raw = run_bounded(cmd, "Aperçu Geonexis", MAX_PREVIEW_BYTES)?;
+        let raw = run_bounded(cmd, "Aperçu Animatic Studio", MAX_PREVIEW_BYTES)?;
         parse_preview(&raw, bounds, step)
     }
 
@@ -439,7 +448,7 @@ impl Tools {
     pub fn export_obj(&self, request: &ExportRequest) -> Result<ObjResult, String> {
         check_bounds(request.bounds)?;
         let (world, out) = output_paths(&request.world, &request.out, "obj")?;
-        let mut cmd = quiet_command(&file(&self.geonexis)?);
+        let mut cmd = quiet_command(&file(&self.engine)?);
         cmd.arg("export")
             .arg(world)
             .arg(&out)
@@ -458,7 +467,7 @@ impl Tools {
         if let Some(flag) = y_flag(request.y_bounds)? {
             cmd.arg(flag);
         }
-        let raw = run(cmd, "Export OBJ Geonexis")?;
+        let raw = run(cmd, "Export OBJ Animatic Studio")?;
         let result: ObjResult = parse_json(&raw, "OBJ")?;
         let bytes = fs::symlink_metadata(&out)
             .map_err(|e| format!("Le fichier OBJ annoncé est introuvable : {e}"))?;
@@ -489,7 +498,7 @@ impl Tools {
                 .ok_or("Choisis Blender dans Outils.")?,
         )?;
         let script = file(&self.pipeline.with_file_name("blender_compact.py"))?;
-        let engine = file(&self.geonexis)?;
+        let engine = file(&self.engine)?;
         let assets = resource(
             request
                 .assets
@@ -551,7 +560,7 @@ impl Tools {
             .motion
             .validate(&options.entity_types, &options.appearance)?;
         cmd.args(options.motion.args(&options.appearance));
-        if !geonexis::world::entities::valid_types(&options.entity_types) {
+        if !animatic_studio_engine::world::entities::valid_types(&options.entity_types) {
             return Err("Types d’entités invalides ou dupliqués.".into());
         }
         if !options.entity_types.is_empty() {
@@ -621,7 +630,7 @@ impl Tools {
         if report.entity_anchors.is_some() == options.entity_types.is_empty()
             || report
                 .entity_anchors
-                .is_some_and(|n| n > geonexis::world::entities::LIMIT)
+                .is_some_and(|n| n > animatic_studio_engine::world::entities::LIMIT)
         {
             return Err("Rapport des repères d’entités invalide.".into());
         }
@@ -680,7 +689,7 @@ impl Tools {
             .arg(&out)
             .args(request.bounds.map(|x| x.to_string()))
             .arg("--geonexis")
-            .arg(file(&self.geonexis)?)
+            .arg(file(&self.engine)?)
             .arg("--blender")
             .arg(blender);
         if let Some(raw) = &request.rules {
@@ -701,7 +710,7 @@ impl Tools {
             cmd.arg("--pack").arg(resource(pack, &out, &["zip"])?);
         }
         cmd.arg("--scene-preset").arg(request.scene_preset.cli());
-        let raw = run(cmd, "Export Blender Geonexis")?;
+        let raw = run(cmd, "Export Blender Animatic Studio")?;
         let result: ExportResult = parse_json(&raw, "Blender")?;
         verify_scene(&out, request, &result)?;
         Ok(result)
@@ -762,7 +771,7 @@ impl Tools {
                 &workers.to_string(),
             ])
             .arg("--geonexis")
-            .arg(file(&self.geonexis)?)
+            .arg(file(&self.engine)?)
             .arg("--blender")
             .arg(blender);
         if let Some(raw) = &request.rules {
@@ -970,13 +979,17 @@ impl Tools {
 
 fn choose(
     explicit: Option<PathBuf>,
-    env_key: &str,
+    env_keys: &[&str],
     candidates: impl IntoIterator<Item = PathBuf>,
 ) -> Result<Option<PathBuf>, String> {
     if let Some(path) = explicit {
         return file(&path).map(Some);
     }
-    if let Some(path) = env::var_os(env_key).filter(|v| !v.is_empty()) {
+    if let Some(path) = env_keys
+        .iter()
+        .filter_map(env::var_os)
+        .find(|v| !v.is_empty())
+    {
         return file(&PathBuf::from(path)).map(Some);
     }
     Ok(candidates.into_iter().find_map(|p| file(&p).ok()))
@@ -1428,7 +1441,7 @@ fn verify_scene(out: &Path, request: &ExportRequest, result: &ExportResult) -> R
 
 impl Preview {
     pub fn read(
-        atlas: &geonexis::terrain::Atlas,
+        atlas: &animatic_studio_engine::terrain::Atlas,
         bounds: [i32; 4],
         step: u32,
     ) -> Result<Self, String> {
@@ -1450,7 +1463,10 @@ impl Preview {
     }
 }
 impl TerrainTile {
-    pub fn read(atlas: &geonexis::terrain::Atlas, key: crate::TerrainKey) -> Result<Self, String> {
+    pub fn read(
+        atlas: &animatic_studio_engine::terrain::Atlas,
+        key: crate::TerrainKey,
+    ) -> Result<Self, String> {
         let grid = atlas.tile(key).map_err(|e| e.to_string())?;
         let (tile_x, tile_z, level, detail_blocks) = key;
         let step_chunks = 1u32 << level;
@@ -1634,12 +1650,14 @@ fn map_route() {
     use std::time::Instant;
     let world = PathBuf::from(env::var_os("MAP_WORLD").unwrap());
     let tools = Tools {
-        geonexis: env::var_os("MAP_ENGINE").unwrap().into(),
+        engine: env::var_os("MAP_ENGINE").unwrap().into(),
         blender: None,
         python: None,
         pipeline: PathBuf::new(),
     };
-    let atlas = geonexis::terrain::Atlas::new(geonexis::world::region_dir(&world).unwrap());
+    let atlas = animatic_studio_engine::terrain::Atlas::new(
+        animatic_studio_engine::world::region_dir(&world).unwrap(),
+    );
     let mut measurements = [Vec::new(), Vec::new(), Vec::new()];
     let mut samples = 0;
     for key in [(4, -2, 1, 16), (9, -3, 0, 16), (9, -3, 0, 4), (9, -3, 0, 2)] {

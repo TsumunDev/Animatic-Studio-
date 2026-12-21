@@ -55,6 +55,13 @@ pub(in crate::stage::performance) struct Replacement {
 
 impl Replacement {
     fn prepare(cast: &Cast, id: u64, source: &Catalog) -> Result<Self, String> {
+        if cast
+            .items
+            .iter()
+            .any(|item| item.has_handoffs() && item.ever_held_by(id))
+        {
+            return Err("Ce rig intervient dans un passage d’accessoire. Prépare une variante avant de le remplacer.".into());
+        }
         let item = cast.items.iter().find(|i| i.id == id).ok_or(STALE)?;
         if item.locked {
             return Err("Déverrouille cet acteur pour le remplacer.".into());
@@ -128,6 +135,13 @@ impl Replacement {
     }
 
     fn apply(self, cast: &mut Cast, selected: Option<u64>) -> Result<(), String> {
+        if selected.is_some_and(|id| {
+            cast.items
+                .iter()
+                .any(|item| item.has_handoffs() && item.ever_held_by(id))
+        }) {
+            return Err("Le rig intervient désormais dans un passage d’accessoire.".into());
+        }
         if let Some(reason) = self.delta.refused.first() {
             return Err(reason.clone());
         }

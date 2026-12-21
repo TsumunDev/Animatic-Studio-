@@ -6,12 +6,15 @@ use super::{
 use crate::project::R;
 use eframe::egui;
 use serde::{Deserialize, Serialize};
+mod acting;
 mod action_move;
 mod appearance;
 mod blockbench;
 mod export;
+mod eyes;
 mod floor;
 mod gizmo;
+mod handoff;
 mod inspector;
 pub(super) mod layers;
 mod library;
@@ -19,7 +22,10 @@ mod models;
 mod overlay;
 mod placement;
 mod resources;
+mod route;
+pub(crate) use blockbench::{local_resource_path, reveal_resource};
 pub(in crate::stage) use resources::Resource;
+pub(crate) use resources::{ResourceModel, drag_media};
 mod pose;
 mod poses;
 #[cfg(test)]
@@ -121,6 +127,8 @@ pub(in crate::stage) struct Item {
     pub(in crate::stage) visible: bool,
     locked: bool,
     link: Option<Link>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    handoffs: Vec<handoff::Grip>,
 }
 impl Item {
     pub(in crate::stage) fn once_span(&self, key: &Keyframe) -> Option<[u32; 2]> {
@@ -188,6 +196,7 @@ impl Item {
             visible: true,
             locked: false,
             link: None,
+            handoffs: Vec::new(),
         }
     }
     pub(super) fn context(&self, frame: u32) -> super::context::Subject {
@@ -200,7 +209,7 @@ impl Item {
             position: k.pos,
             yaw: k.yaw,
             clip: self.label(&k).into(),
-            parent: self.link.as_ref().map(|l| l.target),
+            parent: self.holder(frame),
             visible: self.visible,
             locked: self.locked,
         }
@@ -262,12 +271,11 @@ impl Item {
             key.start = key.start.min(at as i32);
         }
     }
-    fn visible_in(&self, cast: &Cast) -> bool {
+    fn visible_in(&self, cast: &Cast, frame: u32) -> bool {
         self.visible
             && self
-                .link
-                .as_ref()
-                .is_none_or(|l| cast.items.iter().any(|p| p.id == l.target && p.visible))
+                .holder(frame)
+                .is_none_or(|id| cast.items.iter().any(|p| p.id == id && p.visible))
     }
 }
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -333,6 +341,7 @@ impl Cast {
                 || s.keys.len() > 256
                 || s.keys.windows(2).any(|p| p[1].at <= p[0].at)
                 || (!s.actor() && s.keys.len() != 1)
+                || !s.valid_handoffs(self)
             {
                 return Err(err());
             }
@@ -384,7 +393,7 @@ impl Cast {
         let mut vertices = Vec::new();
         scene.animate_tiles(frame);
         scene.actors.clear();
-        for item in self.items.iter().filter(|s| s.visible_in(self)) {
+        for item in self.items.iter().filter(|s| s.visible_in(self, frame)) {
             let (model, joints) = self.evaluate_preview(item, frame, preview);
             let textured = appearance::draw(item, &model, &joints, scene, origin, &mut vertices);
             let name = if item.name.is_empty() {
@@ -431,6 +440,9 @@ pub(super) struct Editor {
     drag_preview: Option<([u8; 32], blockbench::Turntable)>,
     deferred_drop: Option<std::path::PathBuf>,
     gizmo: gizmo::Gizmo,
+    acting: Option<acting::Acting>,
+    look_panel: acting::Look,
+    handoff: handoff::Handoff,
 }
 impl Live {
     pub(super) fn blender_options(&mut self, ui: &mut egui::Ui) {

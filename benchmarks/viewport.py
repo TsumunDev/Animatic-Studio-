@@ -34,7 +34,7 @@ rv = view.region_3d
 if options and not progressive:
     # Benchmark a complete view without changing the saved opening preset.
     scene = bpy.context.scene
-    background = bpy.data.collections["Geonexis Background"]
+    background = (bpy.data.collections.get("Animatic Studio Background") or bpy.data.collections["Geonexis Background"])
     assert scene.get("geonexis_focus")
     if staged:
         zones = sorted(background.children, key=lambda zone: zone.name)
@@ -70,7 +70,7 @@ def drawn():
 def tick():
     global requested, phase
     if progressive and time.perf_counter() < deadline and not samples:
-        zones_live = bpy.data.collections["Geonexis Background"].children
+        zones_live = (bpy.data.collections.get("Animatic Studio Background") or bpy.data.collections["Geonexis Background"]).children
         if any(zone.hide_viewport for zone in zones_live):
             # Keep the same close framing during warm-up too. Otherwise
             # startup zoom events may realise the entire panorama first.
@@ -95,10 +95,10 @@ def tick():
                         p95_ms=sorted(durations)[28]*1000)
         if progressive:
             assert len(samples)==35
-            assert not any(z.hide_viewport for z in bpy.data.collections["Geonexis Background"].children)
-            data["zones"] = len(bpy.data.collections["Geonexis Background"].children)
+            assert not any(z.hide_viewport for z in (bpy.data.collections.get("Animatic Studio Background") or bpy.data.collections["Geonexis Background"]).children)
+            data["zones"] = len((bpy.data.collections.get("Animatic Studio Background") or bpy.data.collections["Geonexis Background"]).children)
             graph = bpy.context.evaluated_depsgraph_get()
-            rendered = [o for name in ("Geonexis Background", "Geonexis Foreground")
+            rendered = [o for name in ("Animatic Studio Background", "Animatic Studio Foreground")
                         for o in bpy.data.collections[name].all_objects if o.type=="MESH" and o.visible_get()]
             data["faces"] = sum(len(o.evaluated_get(graph).data.polygons) for o in rendered)
             if follow:
@@ -118,7 +118,7 @@ def tick():
                 return None
         if staged:
             active = [z for z in zones if not z.hide_viewport]
-            tiles = list(bpy.data.collections["Geonexis Foreground"].children)
+            tiles = list((bpy.data.collections.get("Animatic Studio Foreground") or bpy.data.collections["Geonexis Foreground"]).children)
             tiles.extend(t for z in active for t in z.children)
             graph = bpy.context.evaluated_depsgraph_get()
             faces = sum(len(o.evaluated_get(graph).data.polygons) for t in tiles

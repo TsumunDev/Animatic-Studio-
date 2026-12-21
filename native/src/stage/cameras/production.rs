@@ -563,7 +563,10 @@ impl Live {
                     action=Some((Some(report.clone()),false));
                 }
             }
-            open=ui.button("Ouvrir au plan · production examinée").clicked();
+            let path=report.candidate.as_ref().map_or(&report.source,|(p,_)|p);
+            open=ui.button(format!("Ouvrir P{:02} · Blender i{}",report.at.shot,report.at.head+1))
+                .on_hover_text(format!("{} · caméra {} r{} · format {:.3}",path.display(),
+                    report.review.camera,report.review.version,report.review.aspect)).clicked();
             if ui.button(if report.accepted {"Fermer l’examen"}else{"Conserver Blender · ignorer cet essai"}).clicked(){
                 *panel=Panel::default();
             }

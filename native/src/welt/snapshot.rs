@@ -1,7 +1,7 @@
 use super::paths::plain_file;
 use crate::backend::{CHUNK_MAX, CHUNK_MIN};
-use geonexis::inventory::real_dir;
-use geonexis::world::{probe_level_map, read_chunk};
+use animatic_studio_engine::inventory::real_dir;
+use animatic_studio_engine::world::{probe_level_map, probe_level_worldpainter, read_chunk};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::{self, Read};
@@ -159,11 +159,17 @@ fn inspect_files(region: &Path, level: &Path, chunks: [i32; 4]) -> Result<Finger
     Ok(stats)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) struct Versions {
+    pub level: i32,
+    pub chunks: i32,
+}
+
 pub(super) fn validate(
     stage: &Path,
     selection: Selection,
     cancel: &AtomicBool,
-) -> Result<(PathBuf, i32), String> {
+) -> Result<(PathBuf, Versions), String> {
     if fs::canonicalize(stage).map_err(|e| e.to_string())? != stage {
         return Err("Le dossier d’export a été déplacé ou redirigé.".into());
     }
@@ -179,6 +185,9 @@ pub(super) fn validate(
             "DataVersion Java {version} hors des versions du pont Welt."
         ));
     }
+    // The pinned WorldPainter exporter labels level.dat with 26.1 but encodes its chunks as 1.18.
+    let welt_26_1 = version == 4786 && probe_level_worldpainter(&root);
+    let mut payload_version = None;
     let [x0, z0, x1, z1] = selection.chunks;
     for z in z0..=z1 {
         for x in x0..=x1 {
@@ -188,9 +197,12 @@ pub(super) fn validate(
             let chunk = read_chunk(&region, x, z)
                 .map_err(|e| format!("Chunk ({x}, {z}) illisible ({e})."))?
                 .ok_or_else(|| format!("Chunk ({x}, {z}) manquant."))?;
-            if chunk.data_version != Some(version) {
-                return Err(format!("DataVersion incohérente au chunk ({x}, {z})."));
-            }
+            let native = chunk
+                .data_version
+                .filter(|&v| v == version || welt_26_1 && v == 2860)
+                .filter(|&v| payload_version.is_none_or(|prior| prior == v))
+                .ok_or_else(|| format!("DataVersion incohérente au chunk ({x}, {z})."))?;
+            payload_version = Some(native);
         }
     }
     if only_child(stage)? != root
@@ -199,7 +211,13 @@ pub(super) fn validate(
     {
         return Err("Le snapshot a changé pendant la vérification.".into());
     }
-    Ok((root, version))
+    Ok((
+        root,
+        Versions {
+            level: version,
+            chunks: payload_version.ok_or("Snapshot vide.")?,
+        },
+    ))
 }
 
 #[cfg(test)]

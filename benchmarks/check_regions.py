@@ -38,8 +38,13 @@ def inspect(path, bounds, y_range, side):
 
 
 folder = Path(sys.argv[sys.argv.index("--") + 1])
-left = inspect(folder / "Geonexis-001.blend", (2160, -544, 2193, -510), (-64, 319), 2)
-right = inspect(folder / "Geonexis-002.blend", (2188, -515, 2223, -481), (-32, 240), 1)
+def region(number):
+    current = folder / f"Animatic Studio - {number:03d}.blend"
+    return current if current.is_file() else folder / f"Geonexis-{number:03d}.blend"
+
+
+left = inspect(region(1), (2160, -544, 2193, -510), (-64, 319), 2)
+right = inspect(region(2), (2188, -515, 2223, -481), (-32, 240), 1)
 error = max(abs(left[k] - right[k]) for k in left)
 print("GX_ALIGNED", len(left), "columns, maximum vertical difference", error)
 assert error < 0.0001, (left, right)

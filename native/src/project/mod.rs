@@ -1,6 +1,11 @@
 //! A trusted project binds one closed world. Remote requests carry IDs only.
+pub(crate) mod background;
+pub(crate) mod episode;
+pub(crate) mod geography;
 pub(crate) mod identity;
 mod jobs;
+pub(crate) mod projection;
+pub(crate) mod relief;
 mod revision;
 use crate::{Preset, Tools, presets, scout, takes};
 pub(crate) use jobs::Job;
@@ -49,6 +54,13 @@ impl Frame {
     pub fn bounds(&self) -> Bounds {
         self.preset.bounds.expect("validated frame")
     }
+    pub(crate) fn footprint(&self) -> Bounds {
+        self.preset.block_bounds.unwrap_or_else(|| {
+            let [x, z, end_x, end_z] = self.bounds();
+            [x * 16, z * 16, end_x * 16 + 15, end_z * 16 + 15]
+        })
+    }
+
     pub fn normalize(&mut self) -> R<()> {
         let s = &self.slate;
         for name in [&s.series, &s.episode, &s.scene, &s.shot, &s.location] {
@@ -215,6 +227,13 @@ fn check_destination(root: &Path, b: &Binding) -> R<()> {
     Ok(())
 }
 impl Project {
+    pub(crate) fn projection_inputs(
+        &self,
+        frame: &Frame,
+    ) -> R<(String, Option<String>, Vec<String>)> {
+        revision::inputs(self, frame)
+    }
+
     pub fn create(
         root: &Path,
         world: &Path,

@@ -5,7 +5,7 @@ import bpy
 from mathutils import Vector
 
 scene = bpy.context.scene
-group = scene.collection.children["Geonexis Entities"]
+group = (scene.collection.children.get("Animatic Studio Entities") or scene.collection.children["Geonexis Entities"])
 assert not bpy.data.actions and not bpy.data.texts
 assert scene["geonexis_entity_models"] == 8
 assert scene["geonexis_entity_fallbacks"] == 0

@@ -20,7 +20,7 @@ const CELLS: usize = SIDE as usize * SIDE as usize;
 const MAX_LEVEL: u32 = 18;
 const HEADER_PROBES_PER_CELL: usize = 3;
 const CHUNK_PROBES_PER_CELL: usize = 4;
-const HELP: &str = "Usage: geonexis map-tile <world-or-region-dir> <tile-x> <tile-z> <level:0..18> [--detail=4|2, level 0 only] [--biomes] [--blocks]";
+const HELP: &str = "Usage: animatic-studio-engine map-tile <world-or-region-dir> <tile-x> <tile-z> <level:0..18> [--detail=4|2, level 0 only] [--biomes] [--blocks]";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Tile {

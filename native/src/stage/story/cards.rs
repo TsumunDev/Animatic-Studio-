@@ -7,6 +7,8 @@ use std::collections::BTreeMap;
 #[serde(deny_unknown_fields, default)]
 pub(in crate::stage) struct Card {
     pub frame: u32,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) beats: Vec<u32>,
     pub intent: String,
     pub line: String,
     pub gaze: String,
@@ -25,6 +27,11 @@ pub(in crate::stage) struct Card {
 }
 impl Card {
     pub(super) fn split_at(&mut self, right: &mut Self, offset: u32) {
+        right.beats.retain(|at| *at >= offset);
+        for at in &mut right.beats {
+            *at -= offset;
+        }
+        self.beats.retain(|at| *at < offset);
         for (before, after) in [
             (&mut self.candidate, &mut right.candidate),
             (&mut self.accepted, &mut right.accepted),
@@ -81,6 +88,9 @@ impl Card {
     pub(in crate::stage) fn has_reference(&self) -> bool {
         self.reference.is_some()
     }
+    pub(in crate::stage) fn protects_performance(&self) -> bool {
+        self.approvals.iter().any(Option::is_some) || self.accepted.is_some()
+    }
     pub fn empty(&self) -> bool {
         self == &Self::default()
     }
@@ -101,6 +111,15 @@ impl Card {
                 .pins
                 .iter()
                 .all(|(at, src)| *at < MAX_LEN && src.validate().is_ok() && src.frames().is_none())
+            && self.beats.len() <= 16
+            && self.beats.iter().all(|&at| at < MAX_LEN)
+            && self
+                .beats
+                .iter()
+                .copied()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len()
+                == self.beats.len()
             && self.frame < MAX_LEN
             && [&self.intent, &self.line, &self.gaze, &self.continuity]
                 .iter()
@@ -223,22 +242,16 @@ impl Desk {
         if self.hide {
             return;
         }
-        let draw = |line: &StrokeData| {
-            let points = line
-                .points
-                .iter()
-                .map(|[x, y]| r.min + r.size() * vec2(*x as f32, *y as f32) / 65535.)
-                .collect::<Vec<_>>();
-            if points.len() < 2 {
-                return;
-            }
-            let pen = Stroke::new(2., GOLD);
-            if line.arrow {
-                p.arrow(points[0], points[points.len() - 1] - points[0], pen);
-            } else {
-                p.add(egui::Shape::line(points, pen));
-            }
-        };
+        self.paint_committed(root, p, r, s);
+        if let Some((id, slot, line)) = &self.draft
+            && *id == s.id
+            && *slot == s.slot()
+        {
+            paint_line(p, r, line)
+        }
+    }
+
+    pub fn paint_committed(&mut self, root: &Path, p: &egui::Painter, r: Rect, s: &Shot) {
         if let Some(hash) = s.drawing() {
             if self.cache.len() >= 160 && !self.cache.contains_key(&hash) {
                 self.cache.clear()
@@ -249,7 +262,7 @@ impl Desk {
                 .or_insert_with(|| read(root, hash).ok())
             {
                 for line in paths {
-                    draw(line)
+                    paint_line(p, r, line)
                 }
             } else {
                 p.text(
@@ -261,14 +274,9 @@ impl Desk {
                 );
             }
         }
-        if let Some((id, slot, line)) = &self.draft
-            && *id == s.id
-            && *slot == s.slot()
-        {
-            draw(line)
-        }
     }
     pub fn fields(&mut self, ui: &mut Ui, s: &mut Shot, cut: &Cut, start: u32, local: u32) {
+        board_view::beat_controls(ui, s, local);
         let key = self.fingerprint(cut);
         let slot = s.slot();
         ui.horizontal_wrapped(|ui| {
@@ -408,6 +416,23 @@ impl Board {
         }
     }
 }
+pub(super) fn paint_line(p: &egui::Painter, r: Rect, line: &StrokeData) {
+    let points = line
+        .points
+        .iter()
+        .map(|[x, y]| r.min + r.size() * vec2(*x as f32, *y as f32) / 65535.)
+        .collect::<Vec<_>>();
+    if points.len() < 2 {
+        return;
+    }
+    let pen = Stroke::new(2., GOLD);
+    if line.arrow {
+        p.arrow(points[0], points[points.len() - 1] - points[0], pen);
+    } else {
+        p.add(egui::Shape::line(points, pen));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

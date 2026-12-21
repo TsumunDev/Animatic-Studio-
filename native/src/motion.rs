@@ -1,8 +1,8 @@
 //! One timeline per scene, shared with Java texture animation when enabled.
 use crate::{Studio, WARN};
+use animatic_studio_engine::appearance::Appearance;
+use animatic_studio_engine::world::entities::MOB_TYPES;
 use eframe::egui;
-use geonexis::appearance::Appearance;
-use geonexis::world::entities::MOB_TYPES;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]

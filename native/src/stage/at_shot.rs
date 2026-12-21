@@ -152,11 +152,13 @@ impl Live {
         if ui
             .add_enabled(ready, button)
             .on_hover_text(format!(
-                "{} · {}\nImage {} du montage → image {} dans Blender. Ouverture sans sauvegarde.",
+                "{} · {} · format {:.3}\nImage {} du montage → image {} dans Blender.\n{}",
                 shot.action,
                 shot.camera.name,
+                shot.camera.view.aspect,
                 head,
-                head + 1
+                head + 1,
+                path.display()
             ))
             .on_disabled_hover_text(if self.board.playing.is_some() || self.board.pending {
                 "Mets en pause et attends l’enregistrement."

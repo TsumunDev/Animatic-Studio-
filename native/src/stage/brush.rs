@@ -405,6 +405,9 @@ impl Live {
         }
         let layers = cut.cast.layers.as_ref();
         ui.weak("Calque cible · source Java en lecture seule");
+        if let Some(revision) = b.source.relief_revision {
+            ui.label(format!("Relief de Carte · r{revision}"));
+        }
         let mut action = None;
         let mut erase = None;
         for i in 0..3 {

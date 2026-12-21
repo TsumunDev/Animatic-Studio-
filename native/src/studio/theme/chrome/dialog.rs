@@ -96,9 +96,14 @@ fn connectors(ui: &mut egui::Ui, chrome: &Chrome, sharing: Option<bool>) -> bool
         .striped(true)
         .spacing([28., 6.])
         .show(ui, |ui| {
-            for (name, found) in ["Moteur Geonexis", "Blender", "Python", "Pont Blender"]
-                .into_iter()
-                .zip(chrome.tools)
+            for (name, found) in [
+                "Moteur Animatic Studio",
+                "Blender",
+                "Python",
+                "Pont Blender",
+            ]
+            .into_iter()
+            .zip(chrome.tools)
             {
                 ui.label(name);
                 if found {

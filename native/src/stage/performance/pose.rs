@@ -1,5 +1,6 @@
 use super::*;
-#[derive(Clone, Copy, Debug, Serialize, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub(super) struct Joint {
     pub p: Point,
     pub axes: [V; 3],
@@ -102,7 +103,7 @@ impl Keyframe {
 }
 
 impl Joint {
-    fn dir(self, d: V) -> V {
+    pub(super) fn dir(self, d: V) -> V {
         std::array::from_fn(|i| {
             self.axes[0][i] * d[0] + self.axes[1][i] * d[1] + self.axes[2][i] * d[2]
         })
@@ -162,23 +163,17 @@ impl Joint {
     }
 }
 impl Cast {
-    pub(super) fn evaluate(&self, item: &Item, frame: u32) -> (models::Model, Vec<Joint>) {
-        self.evaluate_preview(item, frame, None)
-    }
-    pub(super) fn evaluate_preview(
+    pub(super) fn prop_root(
         &self,
         item: &Item,
+        key: &Keyframe,
+        scale: f32,
         frame: u32,
         preview: Option<RootPreview<'_>>,
-    ) -> (models::Model, Vec<Joint>) {
-        let mut key = item.sample(frame);
-        let mut scale = item.scale;
-        if let Some(root) = preview.filter(|p| p.id == item.id) {
-            key.apply_pose(root.pos, root.yaw, root.rotations);
-            scale = root.scale.unwrap_or(scale);
+    ) -> Joint {
+        if let Some(grip) = item.grip(frame) {
+            return grip.world(self, frame, preview);
         }
-        let time = (i64::from(frame) - i64::from(key.start)) as f32 * key.speed / 24.;
-        let model = item.rig(key.clip, time);
         let (world, offset) = if let Some(link) = &item.link {
             let parent = self
                 .items
@@ -198,7 +193,27 @@ impl Cast {
                 [0.; 3],
             )
         };
-        let root = world.child(offset, [0., key.yaw, 0.], scale);
+        world.child(offset, [0., key.yaw, 0.], scale)
+    }
+
+    pub(super) fn evaluate(&self, item: &Item, frame: u32) -> (models::Model, Vec<Joint>) {
+        self.evaluate_preview(item, frame, None)
+    }
+    pub(super) fn evaluate_preview(
+        &self,
+        item: &Item,
+        frame: u32,
+        preview: Option<RootPreview<'_>>,
+    ) -> (models::Model, Vec<Joint>) {
+        let mut key = item.sample(frame);
+        let mut scale = item.scale;
+        if let Some(root) = preview.filter(|p| p.id == item.id) {
+            key.apply_pose(root.pos, root.yaw, root.rotations);
+            scale = root.scale.unwrap_or(scale);
+        }
+        let time = (i64::from(frame) - i64::from(key.start)) as f32 * key.speed / 24.;
+        let model = item.rig(key.clip, time);
+        let root = self.prop_root(item, &key, scale, frame, preview);
         let offsets = item.asset.as_ref().map(|a| a.offsets(key.clip, time));
         let mut joints: Vec<Joint> = Vec::with_capacity(model.bones.len());
         for (i, bone) in model.bones.iter().enumerate() {

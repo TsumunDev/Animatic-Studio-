@@ -14,7 +14,7 @@ struct Stage {
     selection: Selection,
 }
 
-type SnapshotResult = Result<(PathBuf, i32), String>;
+type SnapshotResult = Result<(PathBuf, snapshot::Versions), String>;
 
 struct Check {
     rx: Receiver<SnapshotResult>,
@@ -93,7 +93,10 @@ impl Panel {
         match result {
             Ok((root, version)) => {
                 self.notice = Some((
-                    format!("Snapshot contrôlé · DataVersion Java {version}"),
+                    format!(
+                        "Snapshot contrôlé · niveau {} · chunks {}",
+                        version.level, version.chunks
+                    ),
                     false,
                 ));
                 self.open_bounds = Some(stage.selection.crop);
@@ -146,7 +149,9 @@ impl Panel {
                     ui.strong(format!("{}   /   {}", slate.series, slate.location));
                     self.controls(ctx, ui, bounds);
                 } else {
-                    ui.label("Ouvre un dossier de projet Geonexis pour associer un fichier Welt.");
+                    ui.label(
+                        "Ouvre un dossier de projet Animatic Studio pour associer un fichier Welt.",
+                    );
                 }
                 if let Some((notice, error)) = &self.notice {
                     if *error {
@@ -263,7 +268,7 @@ impl Panel {
             ui.spinner();
             ui.label("Contrôle des chunks Java…");
         } else if ui
-            .button("Export terminé · Vérifier et ouvrir dans Geonexis")
+            .button("Export terminé · Vérifier et ouvrir dans Animatic Studio")
             .clicked()
         {
             self.check_snapshot(ctx);
@@ -280,6 +285,6 @@ fn show_tiles(ui: &mut egui::Ui, selection: Selection) {
     let [cx0, cz0, cx1, cz1] = selection.crop;
     ui.label(format!("Tuiles Welt · X {x0} à {x1} · Z {z0} à {z1}"));
     ui.label(format!(
-        "Carte Geonexis · chunks X {cx0} à {cx1} · Z {cz0} à {cz1}"
+        "Carte Animatic Studio · chunks X {cx0} à {cx1} · Z {cz0} à {cz1}"
     ));
 }

@@ -176,10 +176,6 @@ impl Home {
     }
 }
 
-pub(super) fn remove_button(label: &str) -> Button<'_> {
-    Button::new(RichText::new(label).color(Color32::WHITE)).fill(Color32::from_rgb(168, 42, 48))
-}
-
 fn actions(ui: &mut Ui, entry: &Entry, found: bool, action: &mut CardAction) {
     ui.set_min_width(182.);
     ui.set_max_width(320.);
@@ -220,10 +216,7 @@ fn actions(ui: &mut Ui, entry: &Entry, found: bool, action: &mut CardAction) {
         }
     }
     ui.separator();
-    if ui
-        .add(remove_button("Retirer de la bibliothèque…"))
-        .clicked()
-    {
+    if crate::studio::theme::destructive(ui, Button::new("Retirer de la liste…")).clicked() {
         *action = CardAction::Forget;
         ui.close();
     }

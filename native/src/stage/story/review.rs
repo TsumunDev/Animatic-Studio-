@@ -6,6 +6,8 @@ use std::fs;
 use std::io::Read;
 use std::io::Write;
 mod board;
+mod image_board;
+pub(in crate::stage::story) use image_board::BoardImage;
 mod exchange;
 mod plates;
 mod rehearsal;
@@ -61,7 +63,7 @@ fn report(doc: &Document, plates: Vec<Plate>) -> R<Report> {
     }
     let total = cut.total();
     let mut list = Vec::new();
-    let mut edl = String::from("TITLE: GEONEXIS\nFCM: NON-DROP FRAME\n\n");
+    let mut edl = String::from("TITLE: ANIMATIC STUDIO\nFCM: NON-DROP FRAME\n\n");
     let mut cursor = 0;
     for (i, s) in cut.shots.iter().enumerate() {
         let end = cursor + s.frames;

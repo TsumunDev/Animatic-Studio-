@@ -12,6 +12,7 @@ use eframe::egui::{
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
+pub(crate) mod geography;
 mod selection;
 use selection::{SelectionEditor, paint_handles};
 
@@ -158,7 +159,7 @@ impl MapRaster {
     }
 
     pub fn read(
-        atlas: &geonexis::terrain::Atlas,
+        atlas: &animatic_studio_engine::terrain::Atlas,
         bounds: [i32; 4],
         step: u32,
         (generation, colors): (u64, std::sync::Arc<MaterialColors>),
@@ -506,7 +507,10 @@ pub struct Prepared {
     pub sampling_limited_cells: u32,
 }
 impl Prepared {
-    pub fn read(atlas: &geonexis::terrain::Atlas, key: TerrainKey) -> Result<Box<Self>, String> {
+    pub fn read(
+        atlas: &animatic_studio_engine::terrain::Atlas,
+        key: TerrainKey,
+    ) -> Result<Box<Self>, String> {
         let raw = TerrainTile::read(atlas, key)?;
         Ok(Box::new(Self {
             block_palette: raw.block_palette.clone(),
@@ -994,6 +998,7 @@ pub struct MapViewport {
     previous_texture: Option<DetailTransition>,
     texture_dirty: bool,
     selection_editor: SelectionEditor,
+    geography: geography::Geography,
     pan: Option<PanDrag>,
     hover_world: Option<[f64; 2]>,
 }
@@ -1031,6 +1036,7 @@ impl Default for MapViewport {
             previous_texture: None,
             texture_dirty: false,
             selection_editor: SelectionEditor::default(),
+            geography: Default::default(),
             pan: None,
             hover_world: None,
         }
@@ -1042,6 +1048,14 @@ impl MapViewport {
     /// Any in-progress selection gesture is cancelled.
     pub fn set_block_selection(&mut self, enabled: bool, bounds: Option<[i32; 4]>) {
         self.selection_editor.set_blocks(enabled, bounds);
+    }
+
+    pub(crate) fn set_geography(&mut self, overlay: geography::Overlay) {
+        self.geography.set(overlay);
+    }
+
+    pub(crate) fn take_geography(&mut self) -> Option<geography::Action> {
+        self.geography.take()
     }
 
     pub fn block_bounds(&self) -> Option<[i32; 4]> {
@@ -1877,6 +1891,8 @@ impl MapViewport {
             if !secondary_down {
                 self.pan = None;
             }
+        } else if self.geography.input(self.camera, rect, &response) {
+            self.selection_editor.cancel();
         } else if let Some(world) =
             self.selection_editor
                 .interact(self.camera, rect, &response, selection, foreground)
@@ -1928,6 +1944,7 @@ impl MapViewport {
             self.update_detail_texture(ui, rect);
         }
         self.paint(ui, rect, *selection);
+        self.geography.paint(self.camera, rect, ui);
         if self.pan.is_some() {
             ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
         } else if foreground {
@@ -3141,13 +3158,13 @@ mod navigation_checks {
         let world = PathBuf::from(env::var_os("MAP_WORLD").unwrap());
         let assets = PathBuf::from(env::var_os("MAP_ASSETS").unwrap());
         let tools = crate::Tools {
-            geonexis: PathBuf::new(),
+            engine: PathBuf::new(),
             blender: None,
             python: Some(env::var_os("MAP_PYTHON").unwrap().into()),
             pipeline: env::var_os("MAP_PIPELINE").unwrap().into(),
         };
-        let region = geonexis::world::region_dir(&world).unwrap();
-        let probe = geonexis::terrain::Atlas::new(region.clone());
+        let region = animatic_studio_engine::world::region_dir(&world).unwrap();
+        let probe = animatic_studio_engine::terrain::Atlas::new(region.clone());
         let mut ids = std::collections::BTreeSet::new();
         for x in [145, 161] {
             ids.extend(
@@ -3180,7 +3197,7 @@ mod navigation_checks {
                 names.len(),
                 start.elapsed().as_micros()
             );
-            let atlas = geonexis::terrain::Atlas::new(region.clone());
+            let atlas = animatic_studio_engine::terrain::Atlas::new(region.clone());
             let mut frames = Frames::default();
             for round in 0..3 {
                 let mut times = Vec::new();

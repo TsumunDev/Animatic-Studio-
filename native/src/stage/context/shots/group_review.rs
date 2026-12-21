@@ -12,6 +12,7 @@ pub(super) struct Desk {
     index: usize,
     trial: Option<Trial>,
     error: Option<String>,
+    receipts: Vec<Group>,
 }
 struct Candidate {
     edits: Vec<ShotEdit>,
@@ -34,6 +35,17 @@ impl Desk {
     pub fn poll(&mut self, project: &Project) {
         match directory(project).and_then(|root| load::<Group>(&root)) {
             Ok(offers) => {
+                let project = identity::load(&project.root).ok().flatten();
+                self.receipts = offers
+                    .iter()
+                    .rev()
+                    .filter(|g| {
+                        g.project == project
+                            && g.batch.scene_draft.is_some()
+                            && g.decision.is_some_and(|d| d > 0)
+                    })
+                    .cloned()
+                    .collect();
                 self.offers = offers
                     .into_iter()
                     .filter(|o| o.decision.is_none())
@@ -45,6 +57,7 @@ impl Desk {
                     self.error = Some(error);
                 }
                 self.offers.clear();
+                self.receipts.clear();
             }
         }
     }
@@ -111,6 +124,9 @@ impl Live {
                 if &trial.group != g
                     || !self.group_current(g)
                     || trial.error.is_some()
+                    || b.scene_draft
+                        .as_ref()
+                        .is_some_and(|draft| !draft.unresolved.is_empty())
                     || identity::load(&self.project.root)? != g.project
                 {
                     return Err(ERROR.into());
@@ -150,7 +166,12 @@ impl Live {
             .get(desk.index)
             .filter(|g| self.group_shared(g))
             .cloned();
-        if offer.is_none() && desk.error.is_none() {
+        let receipt = desk
+            .receipts
+            .iter()
+            .find(|g| g.batch.scope == self.board.doc.scope)
+            .cloned();
+        if offer.is_none() && desk.error.is_none() && receipt.is_none() {
             return;
         }
         egui::Panel::top("shot-group-review").show(ui, |ui| {
@@ -162,13 +183,39 @@ impl Live {
                     }
                 });
             }
-            let Some(g) = offer else { return };
+            let Some(g) = offer else {
+                if let Some(record) = receipt
+                    && let Some(draft) = record.batch.scene_draft
+                {
+                    ui.collapsing("Dernière décision Codex", |ui| {
+                        ui.label(draft.title);
+                        ui.weak(format!(
+                            "Révision de départ r{} · choix {}",
+                            record.batch.cut_revision,
+                            record.decision.unwrap_or_default()
+                        ));
+                    });
+                }
+                return;
+            };
             ui.horizontal_wrapped(|ui| {
-                ui.strong(format!(
-                    "Codex · {} variante(s) · {} plan(s)",
-                    g.batch.alternatives.len(),
-                    g.batch.alternatives[0].shots.len()
-                ));
+                if let Some(draft) = &g.batch.scene_draft {
+                    ui.strong(format!("Codex · {}", draft.title));
+                    ui.weak(format!(
+                        "Scène · {} plan(s) · r{}",
+                        g.batch.alternatives[0].shots.len(),
+                        g.batch.cut_revision
+                    ));
+                    if !draft.unresolved.is_empty() {
+                        ui.colored_label(crate::WARN, "Ressources à compléter");
+                    }
+                } else {
+                    ui.strong(format!(
+                        "Codex · {} variante(s) · {} plan(s)",
+                        g.batch.alternatives.len(),
+                        g.batch.alternatives[0].shots.len()
+                    ));
+                }
                 let desk = &mut self.review.shots.groups;
                 if desk.offers.len() > 1 && ui.small_button("Groupe suivant").clicked() {
                     desk.index = (desk.index + 1) % desk.offers.len();
@@ -219,12 +266,20 @@ impl Live {
                 return;
             }
             ui.horizontal_wrapped(|ui|{
-                    apply=ui.add_enabled(t.error.is_none(),Button::new(format!("Appliquer {}",LABELS[t.selected+1]))).on_hover_text("Un seul Ctrl+Z pour annuler tout le groupe.").clicked();
+                    let complete=t.group.batch.scene_draft.as_ref().is_none_or(|draft| draft.unresolved.is_empty());
+                    apply=ui.add_enabled(t.error.is_none() && complete,Button::new(format!("Appliquer {}",LABELS[t.selected+1]))).on_hover_text("Un seul Ctrl+Z pour annuler tout le groupe.").clicked();
                     close=ui.button("Retour aux variantes").clicked();
                     reject=ui.button("Refuser le groupe").clicked();
                 });
             egui::ScrollArea::vertical().max_height((screen.y-118.).max(130.)).show(ui,|ui|{
-                ui.heading("Comparer les cadrages");
+                if let Some(draft) = &t.group.batch.scene_draft {
+                    ui.heading(&draft.title);
+                    for resource in &draft.unresolved {
+                        ui.colored_label(crate::WARN, format!("À compléter · {resource}"));
+                    }
+                } else {
+                    ui.heading("Comparer les cadrages");
+                }
                 ui.weak("Simulation 3D · mix témoin commun · coupes, acteurs et décor conservés");
                 t.transport(ui,&self.board,&self.project.root);
                 ui.horizontal_wrapped(|ui|{
@@ -234,7 +289,7 @@ impl Live {
                         }
                     }
                     for (c,edit) in t.group.batch.alternatives[t.selected].shots.iter().zip(&t.options[t.selected].edits){
-                        let action=if c.remove_motion.is_some(){"trajet retiré"}else if c.motion.is_some(){"trajet"}else{"départ"};
+                        let action=if c.keep==Some(true){"conservé"}else if c.remove_motion.is_some(){"trajet retiré"}else if c.motion.is_some(){"trajet"}else{"départ"};
                         ui.label(format!("P{:02} · CAM {:02} · {action}",c.shot_id,edit.camera.as_ref().map_or(c.camera_id,|cam|cam.id)));
                     }
                 });
@@ -303,6 +358,10 @@ impl Live {
         };
         let mut id = shot.camera.id;
         let changes = &t.group.batch.alternatives[t.selected].shots;
+        if changes[index].keep == Some(true) {
+            ui.weak(format!("P{:02} · cadrage conservé", shot.id));
+            return;
+        }
         ui.horizontal_wrapped(|ui| {
             ui.label(format!("P{:02} · départ", shot.id));
             egui::ComboBox::from_id_salt("group-local-camera")

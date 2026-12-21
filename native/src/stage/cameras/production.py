@@ -93,7 +93,7 @@ def _prod_index(scene, snapshot):
             if tag in obj:
                 key = obj[tag]
                 if not isinstance(key, str) or key in container:
-                    raise ValueError("Identifiant Geonexis absent ou en double")
+                    raise ValueError("Identifiant Animatic Studio absent ou en double")
                 container[key] = obj
     shots = snapshot["shots"]
     if (not 1 <= len(shots) <= 160 or len(shots) != len(objects)

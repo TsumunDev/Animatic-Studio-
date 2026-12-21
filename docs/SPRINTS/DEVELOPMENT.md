@@ -1,13 +1,13 @@
-# Geonexis • Prompt for a new Codex conversation
+# Animatic Studio • Prompt for a new Codex conversation
 
-Use only after an explicit request to implement. For design work use the [brainstorm prompt](../RESTART-STUDIO.md). The handoff identifies where to start when the priority table has already advanced.
+Use only after an explicit request to implement. For design work use the [brainstorm prompt](../RESTART-STUDIO.md). Use the [version plan](README.md#version-plan) to select the current scope and its prerequisites. Connector work must reconcile the [MCP and background baseline](2.0/BACKGROUND-WORK.md#what-exists-today) against the actual host and package first.
 
 ```text
-Resume development of Geonexis in Development/NewWorld/Geonexis. Respond to me in French. Keep repository documentation and code comments in English and the application UI in French. This is a desktop software development task. Keep work inside Geonexis and preserve existing changes.
+Resume development of Animatic Studio in Development/NewWorld/Geonexis. Respond to me in French. Keep repository documentation and code comments in English and the application UI in French. This is a desktop software development task. Keep work inside Animatic Studio and preserve existing changes.
 
 Read the applicable AGENTS.md files, README.md, docs/feuille-de-route-java.md (Current studio order, J36–J40, live stage and relevant Java debt), docs/SPRINTS/SPRINT-STUDIO.md in full, docs/HANDOFF/README.md and its latest linked release record and the relevant parts of docs/utilisation.md. Follow their actual paths from the project root. Compare the handoff against the source, Git status, installed releases and active entry points. Treat old version paths as historical evidence. Do not revert local work or create a branch. No commit, push or publication without a new explicit request.
 
-Product direction from the director. Codex is my conversation. Geonexis is the visual workspace connecting the project, scouting, acting, cameras, storyboard and animatic. I need real Minecraft Java textures, correct block states and believable 3D silhouettes for staging. Blockbench remains my model, rig and clip editor. Blender owns the production scene and renders elsewhere. Geonexis must open matching work and bring back previews without destroying manual edits. Keep the compact configurable ImGui style. FilmCraft, SoundCraft, EffectCraft and PhotoCraft remain separate optional tools. Do not turn Geonexis into a finishing editor. There is no fixed 30 fps target.
+Product direction from the director. Codex is my conversation. Animatic Studio is the visual workspace connecting the project, scouting, acting, cameras, storyboard and animatic. I need real Minecraft Java textures, correct block states and believable 3D silhouettes for staging. Blockbench remains my model, rig and clip editor. Blender owns the production scene and renders elsewhere. Animatic Studio must open matching work and bring back previews without destroying manual edits. Keep the compact configurable ImGui style. FilmCraft, SoundCraft, EffectCraft and PhotoCraft remain separate optional tools. Do not turn Animatic Studio into a finishing editor. There is no fixed 30 fps target.
 
 Use docs/SPRINTS/README.md (Version plan) and the matching sheet under docs/SPRINTS/2.0/ alongside SPRINT-STUDIO.md. Read the current package and version record before choosing a number. The Poursuite record covers 1.8.0 and 1.8.1. Avoid regenerating a working feature to tick a planning box. Preserve any concurrent changes in the worktree and record proof in the existing handoff.
 
@@ -19,7 +19,7 @@ For each slice trace desktop action, persistent owner, native preview, connector
 
 After each coherent change run checks from AGENTS.md for both Cargo manifests and any relevant opt-in, Python, Blender or connector tests. Build a fresh version without overwriting an installation. Verify the actual packaged app, not only the target binary. Keep a safe rollback. Update the same roadmap, sprint, version record and current handoff index with observed results, failed cases, missing evidence, next exact action and human acceptance steps. Keep generated binaries, user projects, worlds and licensed assets local.
 
-Use the river scene exercise in the sprint to evaluate results. Report what I can now open, what you verified, what still needs my eyes and a numbered manual test list. Prefer fixes that directly improve directing a scene. Continue through the agreed order while progress is possible.
+Run the river scene exercise or the relevant equivalent yourself through the installed entry. Diagnose and fix recoverable failures, then rerun the affected workflow before handing it over. Report what I can open, what you verified, and any specific artistic decision or observation you could not make with the available environment. Continue through the agreed order while progress is possible.
 ```
 
 [Version plan](README.md#version-plan) · [Current order](../feuille-de-route-java.md#current-studio-order) · [Sprint](SPRINT-STUDIO.md) · [Handoff](../HANDOFF/README.md)

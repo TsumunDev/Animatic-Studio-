@@ -1,4 +1,4 @@
-"""Use only in a dedicated Blender process with a focused Geonexis probe."""
+"""Use only in a dedicated Blender process with a focused Animatic Studio probe."""
 import hashlib
 from pathlib import Path
 import runpy
@@ -40,7 +40,7 @@ if not large:
     assert indices.shape == ((len(cells)+walls)*2,3), indices.shape
 top = points[:4*len(cells)]
 assert len(set(map(tuple, top))) == len(set(map(tuple, top[:,:2])))
-zones = list(scene.collection.children["Geonexis Background"].children)
+zones = list((scene.collection.children.get("Animatic Studio Background") or scene.collection.children["Geonexis Background"]).children)
 assert all(z.hide_viewport and not z.hide_render for z in zones)
 area = next(a for a in bpy.context.screen.areas if a.type == "VIEW_3D")
 area.spaces.active.region_3d.view_distance = 315 if wide else 92

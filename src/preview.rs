@@ -12,7 +12,7 @@ const DEFAULT_STEP: usize = 4;
 const MAX_CELLS: usize = 32_768;
 const MAX_AXIS: i32 = 20;
 const HELP: &str =
-    "Usage: geonexis preview <world-or-region-dir> <min-cx> <min-cz> <max-cx> <max-cz> [--step=1|2|4] [--blocks] (inclusive chunk indices, max 20x20 and 32768 samples)";
+    "Usage: animatic-studio-engine preview <world-or-region-dir> <min-cx> <min-cz> <max-cx> <max-cz> [--step=1|2|4] [--blocks] (inclusive chunk indices, max 20x20 and 32768 samples)";
 
 #[derive(Clone, Copy, Debug)]
 struct Bounds {

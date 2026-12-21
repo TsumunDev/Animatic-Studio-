@@ -31,7 +31,7 @@ path = Path(bpy.data.filepath)
 package = path.with_suffix(".secteurs")
 manifest = json.loads((package / "manifest.json").read_bytes())
 assert sum(t["status"] == "empty_geometry" for t in manifest["tiles"]) == 7
-assert all(len(bpy.data.collections["Geonexis " + layer].all_objects) == 4 for layer in ("Foreground", "Background"))
+assert all(len(bpy.data.collections["Animatic Studio " + layer].all_objects) == 4 for layer in ("Foreground", "Background"))
 print("GX_VERIFIED", json.dumps(dict(version=bpy.app.version_string, objects=len(objects), quads=48,
       images=len(images), materials=len(materials), bytes=path.stat().st_size,
       source_bytes=sum(t.get("bytes", 0) for t in manifest["tiles"]))))

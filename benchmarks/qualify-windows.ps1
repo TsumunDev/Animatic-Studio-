@@ -13,7 +13,12 @@ param(
 )
 $ErrorActionPreference='Stop'
 $exe=(Resolve-Path -LiteralPath $Blender).Path
-$engine=(Resolve-Path -LiteralPath "$Release/bin/geonexis-studio.exe").Path
+$engineName = 'animatic-studio-engine.exe'
+$enginePath = Join-Path $Release "bin/$engineName"
+if (!(Test-Path -LiteralPath $enginePath -PathType Leaf)) {
+    $enginePath = Join-Path $Release 'bin/geonexis-studio.exe'
+}
+$engine=(Resolve-Path -LiteralPath $enginePath).Path
 $bridge=(Resolve-Path -LiteralPath "$Release/studio/blender_compact.py").Path
 $world=(Resolve-Path -LiteralPath $World).Path
 $client=(Resolve-Path -LiteralPath $Client).Path

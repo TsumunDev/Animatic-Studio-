@@ -32,6 +32,7 @@ impl Live {
     pub(super) fn inspector(&mut self, ui: &mut Ui) {
         ui.collapsing("Ressources du projet", |ui| self.story_resources(ui));
         self.board.film_selector(ui);
+        self.render_preparation(ui);
         theme::strip(ui, "SÉQUENCE   /   24 i/s");
         if let Some(c) = cameras(ui, &self.rig, "+ Ajouter depuis une caméra", None) {
             self.board.append(c);
@@ -42,6 +43,10 @@ impl Live {
         let Some((i, local)) = self.board.current() else {
             return;
         };
+        self.board.blender_return_panel(ui, &self.project, i, local);
+        if self.directing_panel(ui, i) {
+            return;
+        }
         let count = self.board.doc.cut.shots.len();
         let start = self.board.doc.cut.start(i);
         let original = self.board.doc.cut.shots[i].clone();

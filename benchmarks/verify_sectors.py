@@ -106,7 +106,7 @@ def main():
             continue
         key = obj["geonexis_source"]
         t = tiles[key]
-        parent = "Geonexis Foreground" if t.get("foreground", True) else "Geonexis Background"
+        parent = "Animatic Studio Foreground" if t.get("foreground", True) else "Animatic Studio Background"
         gx, gz = t["grid"]
         group = scene.collection.children[parent].children[f"Tile {gx}, {gz}"]
         require(tuple(obj.users_collection) == (group,), f"Wrong group for {obj.name}")

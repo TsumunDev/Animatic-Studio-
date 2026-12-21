@@ -95,3 +95,46 @@ fn rehearse_river_groups() {
     assert_eq!(live.rig.free, free);
     eprintln!("GX_RIVER_GROUPS_PASS · 432 frames · line 168 · contact 240 · resumed at 184");
 }
+
+#[test]
+#[ignore = "Fresh profile, six-shot stage copy, GPU and local Codex CLI"]
+fn rehearse_complete_scene_review() {
+    let source = PathBuf::from(env::var_os("GX_SHOT_DEMO").unwrap());
+    let mut test = Rehearsal::open_copy(&source);
+    let initial = test.live().board.doc.cut.clone();
+    assert_eq!(initial.shots.len(), 6);
+
+    test.host(false);
+    test.click("Partager avec Codex");
+    test.run_client(false, false, Some("scene-blocked"));
+    test.click("Comparer les variantes");
+    test.locate("À compléter · Rôle témoin introuvable");
+    test.click("Appliquer A");
+    assert_eq!(test.live().board.doc.cut, initial);
+    test.click("Refuser le groupe");
+    test.run_client(false, false, Some("scene-ready"));
+    test.click("Comparer les variantes");
+    test.click("Appliquer A");
+
+    let approved = test.live().board.doc.cut.clone();
+    assert_eq!(approved.shots.len(), initial.shots.len());
+    assert_eq!(approved.total(), initial.total());
+    assert_eq!(approved.cast, initial.cast);
+    assert_eq!(approved.marks, initial.marks);
+    assert_eq!(
+        approved
+            .shots
+            .iter()
+            .zip(&initial.shots)
+            .filter(|(a, b)| a != b)
+            .count(),
+        1
+    );
+    test.click("Arrêter le partage");
+    test.host(false);
+    let live = test.live();
+    let reopened = story::Board::open(&live.project, &live.rig, None).unwrap();
+    assert_eq!(reopened.doc.cut, approved);
+    test.edit().board.undo(false);
+    assert_eq!(test.live().board.doc.cut, initial);
+}

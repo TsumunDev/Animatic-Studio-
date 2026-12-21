@@ -1,6 +1,6 @@
-# Geonexis studio sprint • Direct a Minecraft animatic across tools
+# Animatic Studio studio sprint • Direct a Minecraft animatic across tools
 
-**Director decision • 20 December 2026.** Codex carries the conversation. Geonexis is the director's continuous, visual workspace and the project record connecting the creative tools. Blockbench owns model authoring. Blender owns the production scene and final render. An animatic can be approved in Geonexis before anyone opens a finishing application.
+**Director decision • 20 December 2026.** Codex carries the conversation. Animatic Studio is the director's continuous, visual workspace and the project record connecting the creative tools. Blockbench owns model authoring. Blender owns the production scene and final render. An animatic can be approved in Animatic Studio before anyone opens a finishing application.
 
 [Roadmap and priority](../feuille-de-route-java.md#current-studio-order) · [Current evidence](../HANDOFF/2.0.0-beta.md) · [Resume prompt](../RESTART-STUDIO.md) · [Controls](../utilisation.md#project-library-and-3d-stage) · [Version sheets](README.md#version-plan)
 
@@ -58,16 +58,16 @@ The first short rehearsal uses Tsumun and Lye. At frame 12, change focus between
 
 ## Outcome and boundaries
 
-A director should be able to say “Go back to the river, show me the reverse angle, have the fox cross behind the post, keep the line at seven seconds, and open the matching shot in Blender.” Codex identifies the project and revision. Geonexis shows the proposed action on the actual terrain. The director can change it with the mouse, accept, undo, or compare versions. A new conversation recovers that state from the project. The render operator gets the same positions, framing, performances and frame numbers.
+A director should be able to say “Go back to the river, show me the reverse angle, have the fox cross behind the post, keep the line at seven seconds, and open the matching shot in Blender.” Codex identifies the project and revision. Animatic Studio shows the proposed action on the actual terrain. The director can change it with the mouse, accept, undo, or compare versions. A new conversation recovers that state from the project. The render operator gets the same positions, framing, performances and frame numbers.
 
 The milestone is an **editable, playable, visually trustworthy animatic**. The test is whether the director can decide if a shot works. Faithful Java silhouettes, occlusion, lens and gesture timing come before advanced lighting. A wrong stair, mirrored sleeve or misplaced hand changes a decision. A missing cinematic reflection can wait. A fast labelled simplification may help scouting. It must never silently become the approved reference.
 
 ### Ownership
 
-| Authoritative workspace | Owns | Geonexis keeps |
+| Authoritative workspace | Owns | Animatic Studio keeps |
 |---|---|---|
 | Director and Codex | Intent, proposals, decisions and interpretation of “here” | Explicit references to the accepted scene, selected object and revision, with reviewable proposals |
-| Geonexis | Library, map, set overrides, blocking, cameras, pose timing, storyboard, animatic, review and transfer status | Editable native records and immutable accepted versions |
+| Animatic Studio | Library, map, set overrides, blocking, cameras, pose timing, storyboard, animatic, review and transfer status | Editable native records and immutable accepted versions |
 | Minecraft Java and selected packs | Closed source terrain, block states, resources and saved entities | Registered source IDs and fingerprints. Treat original worlds as read-only |
 | Blockbench | Editable model, UV layout, textures, groups, pivots, rig and authored clips | Source reference, imported versions, supported subset and per-instance overrides |
 | Blender | Production collections, detailed animation, lights, materials, simulation, rendering and manual edits | Shot correspondence, verified take, candidate, render previews and comparison notes |
@@ -90,7 +90,7 @@ This is a baseline for planning. Recheck the [handoff](../HANDOFF/README.md) and
 | Board and player | Resizable timeline, storyboard, PNG preview, overlapping reference sound and locked cues. Poursuite can move acting with shots on request. The six-shot fixture spans 432 frames at 24 fps | Existing keys stay on scene time for ordinary reorder. Duration changes, selective action links, longer audio windows and measured device sync need separate evidence |
 | Sets | Spatial XZ preview with changed cells and props, stale checks and undo. Temporary actor and take bounds | A local version list exists. No shared revision history or vertical collision solver. Old scenes keep their own copies |
 | Blender | Checked takes, fresh baked copies, hidden terrain candidate, continuity copy and PNG return | A continuity copy preserves the chosen cast and edit. It does not merge later performance changes. A terrain edit currently exports a separate full preview mesh |
-| Connectors | Project-scoped Geonexis stdio server. Blender and FilmCraft connectors were listed in the review environment | A listed tool is not a connected application. A Blockbench MCP and other creative MCPs were not exposed in that inventory. Rediscover on each host |
+| Connectors | Project-scoped Animatic Studio stdio server. Blender and FilmCraft connectors were listed in the review environment | A listed tool is not a connected application. A Blockbench MCP and other creative MCPs were not exposed in that inventory. Rediscover on each host |
 | Review | Versioned EDL and JSON, moving FilmCraft edit, stereo reference stems, shot composition | An edited return, version reconciliation and final mix remain open. These are optional delivery work |
 
 ### Constraints to preserve until measured
@@ -192,7 +192,7 @@ The [stdio contract](../utilisation.md#local-connector) starts with one trusted 
 - Open-stage inspection uses the current share and freshness indicator. A project-bound background task uses an explicit saved revision and its own authority. An old viewport snapshot cannot authorize a draft operation after closing. Multiple windows or revisions require an unambiguous project, scene and source revision before application.
 - Compare project identity, scope, expected revision and affected object IDs at application time. A stale write returns a conflict with enough information to refresh. Never retry a mutation blind. Undo one accepted proposal as a single operation. Preserve director edits on disconnect.
 - Provide a small connection drawer with local session name, project, granted operations, last activity, job and disconnect status. The green dot reports an initialized connection. The declared client name is not proof of identity.
-- Use Codex as the first cross-tool orchestrator. Let Geonexis expose registered records and narrow jobs. Call each application's own verified MCP or CLI through the host. A native multi-server client inside Geonexis is an open architecture question. Avoid a general command relay, unrestricted file reads, script execution from models, automatic network listeners or desktop input.
+- Use Codex as the first cross-tool orchestrator. Let Animatic Studio expose registered records and narrow jobs. Call each application's own verified MCP or CLI through the host. A native multi-server client inside Animatic Studio is an open architecture question. Avoid a general command relay, unrestricted file reads, script execution from models, automatic network listeners or desktop input.
 - Tool discovery distinguishes absent, installed, reachable, compatible and verified on this project. Record the observed executable or protocol version, local scope, last successful check and fallback route. A missing connector must not prevent ordinary file exchange.
 - For every operation test malformed payloads, stale revisions, cross-project IDs, removal while pending, duplicate requests, path traversal, links outside the project, interrupted writes, bounded queue growth and recovery. No provider credentials or private paths in exported reports.
 
@@ -200,7 +200,7 @@ The [stdio contract](../utilisation.md#local-connector) starts with one trusted 
 
 ## C. Minecraft fidelity from the same scene data
 
-**Goal** • A camera placed in a doorway sees the same opening, actor and background in Geonexis and Blender. Test a real client view on a copy or use director-provided references. A successful export alone cannot establish visual fidelity.
+**Goal** • A camera placed in a doorway sees the same opening, actor and background in Animatic Studio and Blender. Test a real client view on a copy or use director-provided references. A successful export alone cannot establish visual fidelity.
 
 **1.5.1 moving shadows.** Compare New World and Aube with the cast slider at zero and at full strength. Check PNG cutouts, movement, removal, stale capture lighting and unchanged Jour, Nuit and Silhouettes. Compare small and widely separated casts before adjusting the 1024² map.
 
@@ -289,7 +289,7 @@ The [world and scene coverage sprint](2.0/WORLD-AND-SCENE-COVERAGE.md#director-d
 
 ## H. Production handoff and return
 
-**Required path** • A director opens a shot in Blender with the same lens, aspect, crop, origin, performance and time. A later Blender adjustment remains available. A new playblast can be reviewed in the original Geonexis card without destroying its editable state.
+**Required path** • A director opens a shot in Blender with the same lens, aspect, crop, origin, performance and time. A later Blender adjustment remains available. A new playblast can be reviewed in the original Animatic Studio card without destroying its editable state.
 
 1. Prepare one transfer manifest per location revision with shot IDs, camera snapshots, source and destination ranges, cast instances, model revisions, parents, packs and world fingerprints. Specify axes, unit scale, handedness, vertical FOV, aperture reference, pixel aspect, FPS and native frame zero to Blender frame one. Validate first and last frame, projected landmarks and near clipping.
 2. Keep the existing fresh bake and continuity copy as separate labelled actions. Add **Ouvrir au plan** with the scene and frame visible before launch. Prefer deterministic background preparation through the installed bridge. A verified Blender MCP can inspect the chosen working copy or arrange a requested adjustment. Check the target file and dirty state first. Never issue a save against an unrelated interactive scene.
@@ -358,7 +358,7 @@ The director approved the overall roadmap and the simple animatic workflow. Keep
 
 | Question | Recommended first choice | Evidence that could change it |
 |---|---|---|
-| How does Codex reach tools? | Host orchestrates scoped MCPs, Geonexis records proposals and results | A repeated operation cannot recover after reconnect or needs unattended local supervision |
+| How does Codex reach tools? | Host orchestrates scoped MCPs, Animatic Studio records proposals and results | A repeated operation cannot recover after reconnect or needs unattended local supervision |
 | What identifies a production? | Stable project ID, scene ID and location reuse, explicit duplicate versus relocate | A multi-project series needs a shared location registry |
 | What does moving a card move? | Keep scene keys fixed by default. **Plans et jeu** explicitly exchanges the performance intervals. Preview locked and relative cues | Selected action links need new rules when only one performer should move |
 | What is the correct appearance? | Java client plus selected pack order, judged from the shot camera | An intentional art-direction override needs its own named reference |

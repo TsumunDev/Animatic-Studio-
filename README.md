@@ -4,6 +4,60 @@
 
 [Documentation](docs/README.md) · [Release history](docs/CHANGELOG.md) · [Benchmarks](benchmarks/README.md) · [Java roadmap](docs/feuille-de-route-java.md) · [MiEx comparison](docs/parite-miex.md)
 
+## Studio 2.5.1-beta · Projection
+
+Use **Carte → Lieux et prises → Projection** to screen a saved episode,
+compare two versions and keep a framing decision across a recut. See the
+[screening workflow](docs/utilisation.md#screen-an-episode).
+
+## Studio 2.5.0-beta.1 · Fichiers
+
+Open a folder from Home or use **Fichiers** inside a project. Read Markdown,
+inspect photos and local media, and keep file tabs beside the folder tree.
+The Home toolbar wraps at compact widths and the session bar provides
+back, forward and file search. See the [file workspace guide](docs/utilisation.md#read-documents-and-media).
+
+## Studio 2.5.0-beta · Orchestre
+
+Use **Carte → Lieux et prises → Agents · Épisode** to hand over a local script
+for the current episode. Follow scene preparation and reopen the same pass
+to read its timed cards or return to an editable scene. See the
+[episode handoff](docs/utilisation.md#prepare-and-review-an-episode).
+
+## Studio 2.4.1-beta · Welt
+
+In **Carte → Édition**, raise or lower the natural surface in the current
+selection. Preview a stroke, accept it for the **Plateau 3D**, or restore the
+previous accepted relief. **Échange .world…** opens the separate Welt bridge.
+See the [terrain workflow](docs/utilisation.md#edit-terrain-in-carte).
+
+## Studio 2.4.0-beta · Passerelles
+
+Use **Retour de production** in the shot inspector to check a Blender PNG
+sequence, compare it with the current reference and accept it explicitly.
+A complete check and its receipt remain available on reopening. **Exporter
+l’image…** on the storyboard saves a PNG of the selected panels using the
+board’s layout. See the [local rehearsal and current scope](docs/HANDOFF/README.md).
+
+## Studio 2.3.0-beta · Décor
+
+Open **Carte → Lieux et prises → Itinéraire et scènes** to mark the departure,
+save scene footprints and draw an annotated route. Select a planned frame or
+reopen the exact coverage of a verified Blender take. The source Java save is
+read-only. **Tâches** can verify a saved stage in a separate process. See the
+[route and scene coverage guide](docs/utilisation.md#map-an-episode)
+and the [current handoff](docs/HANDOFF/README.md).
+
+## Studio 2.2.2-beta.1 · Explorateur
+
+Open **Fichiers** in a project to browse its real folder tree. Preview a PNG, WAV
+or Blockbench file, keep it in a dedicated tab and return to the same stage or
+storyboard. See [the workflow and local checks](docs/SPRINTS/2.0/PROJECT-EXPLORER.md#local-verification).
+
+## Studio 2.2.2-beta · Réalisation
+
+The Windows candidate adds a directing proposal in the shot inspector and carries the temporary actor-eye view and verified Blender workflow from Plateau et Blender. See the [directing recipe](docs/utilisation.md#direct-a-shot-and-open-blender) and the [current handoff](docs/HANDOFF/README.md).
+
 ## Studio 2.2.0-beta · Animatique
 
 The Windows launcher opens the local Animatique candidate with checked native media export, direct camera cuts, separate FR and EN edits and a new-tab button in the project bar. See the [recipe](docs/utilisation.md#edit-an-animatic), [Animatique evidence](docs/HANDOFF/2.2.0-beta.md) and [Fidélité evidence](docs/HANDOFF/2.1.2-beta.md).
@@ -48,7 +102,7 @@ Compare shared sets, locate a moved production by identity and try a different t
 
 [Current studio priorities](docs/feuille-de-route-java.md#current-studio-order) · [Full sprint](docs/SPRINTS/SPRINT-STUDIO.md) · [Next chat](docs/RESTART-STUDIO.md) · [2.0 brainstorm](docs/SPRINTS/BRAINSTORM-2.0.md) · [Resume here](docs/HANDOFF/README.md)
 
-Right-click a project card or use **…** for library actions. Start `releases/2.2.0-beta-animatique-r2/bin/geonexis-native.exe` to browse local projects. Open a project, frame an area on the map and choose **Plateau 3D**. Fly through the Java terrain, press **C** and keep the shot visible in its own monitor. The [stage guide](docs/utilisation.md#project-library-and-3d-stage) covers camera controls and checked Blender copies. The native preview uses simplified block geometry for framing.
+Right-click a project card or use **…** for library actions. Start `Animatic Studio.exe` to browse local projects. Open a project, frame an area on the map and choose **Plateau 3D**. Fly through the Java terrain, press **C** and keep the shot visible in its own monitor. The [stage guide](docs/utilisation.md#project-library-and-3d-stage) covers camera controls and checked Blender copies. The native preview uses supported Java block models and local pack textures for framing, with a fallback for unsupported blocks.
 
 Switch to **Décor et acteurs** to [stage a performance](docs/utilisation.md#sets-and-actors). Place props and actors on the terrain, pose bones, attach props, play clips and follow the same frame through the stage monitor and the edit. The preview samples the registered client and packs. Choose a Java skin, archive a textured Blockbench model, brush the surface or reopen a matching Blender set in a fresh copy. The map groups tools by task. Use **Interface** to resize the bar or change the accent colour.
 
@@ -70,7 +124,7 @@ From the repository root, run the following command once.
 .\build-windows.ps1
 ```
 
-The [build script](build-windows.ps1) uses both Cargo lockfiles and puts the engine, native app and Blender bridge in `releases/2.2.0-beta-animatique-r2/`. It refuses to overwrite an existing installation. See the [build guide](docs/architecture-pratique.md) for manual builds.
+The [build script](build-windows.ps1) uses both Cargo lockfiles and puts the engine, native app and Blender bridge in `releases/2.4.0-beta-passerelles-r3/`. It refuses to overwrite an existing installation. See the [build guide](docs/architecture-pratique.md) for manual builds.
 
 Run `Animatic Studio.exe` for [saved creatures and Blender skeletons](docs/utilisation.md#saved-creatures), [visible equipment and motion](docs/utilisation.md#equipment-and-motion), [USD exchange](docs/utilisation.md#usd-exchange), [saved entity anchors](docs/utilisation.md#saved-entity-anchors), [aligned regions and viewport relief](docs/utilisation.md#regions-and-viewport-relief), [texture conflicts](docs/utilisation.md#texture-priority), [filters](docs/utilisation.md#filters-and-occlusion), [water and biomes](docs/utilisation.md#water-and-biomes), [precise selection](docs/utilisation.md#map-and-selection) and [interrupted exports](docs/HANDOFF/RIVAGE.md#rivage-recovery).
 
@@ -80,7 +134,7 @@ The current interface is in French. The labels below match what you will see in 
 
 1. Close the world in Minecraft. In **Monde…** (World), open a copy of the save and select a Java dimension. Drag on the map or enter inclusive chunk coordinates in **Bornes…** (Bounds).
 2. Select the matching client JAR and any resource packs. The first pack wins. Set the Blender executable under **Outils** (Tools) if needed. Compact export uses Blender’s bundled Python. Other workflows may require a separate Python interpreter.
-3. Choose **Blender (.blend)** and **Textures Minecraft**. Keep compact mode enabled. Start with a small area. For a large map, select **Navigation 8 × 8** and **Préparer l’ouverture progressive** (Prepare progressive loading). Geonexis uses your marked foreground or defaults to the center.
+3. Choose **Blender (.blend)** and **Textures Minecraft**. Keep compact mode enabled. Start with a small area. For a large map, select **Navigation 8 × 8** and **Préparer l’ouverture progressive** (Prepare progressive loading). Animatic Studio uses your marked foreground or defaults to the center.
 4. Click **Exporter…**, review any **Export étendu** warning and choose a new file outside the save directory. If unavailable, check the selection and required tools in the export inspector.
 
 ## Customize a compact export

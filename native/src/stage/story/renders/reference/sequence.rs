@@ -3,6 +3,8 @@
 #[path = "sequence_tests.rs"]
 mod tests;
 use super::*;
+mod candidate;
+pub(in crate::stage::story) use candidate::ReturnDesk;
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -14,7 +16,7 @@ const BUSY: &str = "Vérification de la séquence en cours.";
 const INTERRUPTED: &str = "Vérification interrompue.";
 const MISSING: &str = "Image de la séquence absente ou inaccessible";
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Manifest {
     stamp: Stamp,

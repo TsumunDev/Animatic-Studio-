@@ -19,7 +19,7 @@ fn midpoint([x, z, ex, ez]: [i32; 4]) -> [i32; 2] {
     [x + (ex - x) / 2, z + (ez - z) / 2]
 }
 
-fn height(atlas: &geonexis::terrain::Atlas, [x, z]: [i32; 2]) -> Result<i32, String> {
+fn height(atlas: &animatic_studio_engine::terrain::Atlas, [x, z]: [i32; 2]) -> Result<i32, String> {
     let (cx, cz) = (x.div_euclid(16), z.div_euclid(16));
     let grid = atlas
         .preview([cx, cz, cx, cz], 1)

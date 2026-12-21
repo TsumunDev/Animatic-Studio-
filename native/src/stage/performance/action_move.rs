@@ -131,6 +131,9 @@ impl Cast {
         if !(a < split && split < end && end <= total && total <= MAX_TIME) {
             return Err("Plage de jeu invalide.".into());
         }
+        if self.items.iter().any(Item::has_handoffs) {
+            return Err("Le découpage est modifiable seul. Le déplacement lié du jeu déplacerait un contact d’accessoire.".into());
+        }
         for item in self.items.iter_mut().filter(|item| item.actor()) {
             if item.keys.len() == 1 && item.keys[0].clip == 0 {
                 continue;

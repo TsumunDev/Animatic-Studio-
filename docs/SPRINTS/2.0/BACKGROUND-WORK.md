@@ -1,6 +1,6 @@
 # 2.2.5-beta · Arrière-plan — Scoped local project work
 
-**Status · Proposed product design, audited against the installed 2.0 beta.** [Sprint index](../README.md) · [Roadmap audit](../../feuille-de-route-java.md#agents-and-integration-audit) · [Live Codex review](CODEX-REVIEW.md) · [Episode orchestration](EPISODE-ORCHESTRATION.md).
+**Status · Local Windows candidate for durable scene checks.** [Sprint index](../README.md) · [Roadmap audit](../../feuille-de-route-java.md#agents-and-integration-audit) · [Live Codex review](CODEX-REVIEW.md) · [Episode orchestration](EPISODE-ORCHESTRATION.md).
 
 **Builds on** 2.2.4-beta and the project resume path. **Demonstrable result** An authorized local task reads a saved scene and prepares a playable draft while both the Animatic Studio and Codex windows are closed. Reopening the studio reveals the same draft and review controls. A separate local job can be rediscovered after the MCP client restarts.
 
@@ -57,3 +57,27 @@ Use the same saved scene as the live review rehearsal. Record the approved state
 3. Submit the same job twice and try two clients changing the same scene, then two clients handling separate scenes. Verify one result for a duplicate request, a conflict for the overlapping change and progress for the independent scene. Check undo and reopening.
 4. Withdraw live stage sharing while the separately authorized background task is running. Verify live inspection ends and the saved task displays its separate authority. Revoke that task's permission and verify it cannot write another result or promote a completed candidate. Exercise cross-project IDs and a changed output destination on disposable data.
 5. Test the supported Codex desktop or CLI host with the intended package and a fresh session. Record capabilities, launch mode, stable output identities, recovery result and runtime cost. Verify the app can browse existing local results with Codex or the network unavailable. The [Orchestre rehearsal](EPISODE-ORCHESTRATION.md#proposed-episode-rehearsal) later extends this proof to a complete two-scene episode.
+
+
+## Current local candidate
+
+Use `releases/2.2.5-beta-arriere-plan`. **Tâches → Vérifier en arrière-plan**
+captures the saved scene and terrain selection. The project-scoped MCP entry
+can start, list, cancel and retry the same check. Starting, cancelling and
+retrying require the existing project edit capability. The separate live
+share grants none of these operations.
+
+The native worker opens the registered project in a separate process. It
+compares the saved scene, camera registry, cut and world fingerprints before
+returning the scene duration and exact prospective Blender crop. It stores a
+bounded job record in `studio-jobs-v1`. An identical request returns the same
+identifier. A disjoint process can read the result, and a stopped computation
+can resume against the same saved input. Changed input or cancellation leaves
+the saved storyboard, original world and accepted take intact.
+
+The packaged [process rehearsal](../../../benchmarks/check_background_scene.py)
+closed the requesting client, found the same 432-frame result in a fresh
+client and recovered the same result after a simulated interruption. The
+copied project documents matched their initial hashes. The local worker here
+checks a saved cut and its sources. Unattended model-driven generation of an
+episode and production approval are separate work.

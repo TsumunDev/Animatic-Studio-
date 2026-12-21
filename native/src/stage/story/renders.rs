@@ -1,6 +1,7 @@
 //! Project-local Blender PNG sources for the animatic monitor.
 mod reference;
 use eframe::egui;
+pub(super) use reference::{PanelInput, ReturnDesk};
 use sha2::{Digest, Sha256};
 use std::{
     collections::VecDeque,
@@ -18,6 +19,8 @@ const MAX_EDGE: usize = 4096;
 const MAX_PIXELS: usize = 4096 * 2304;
 const PREVIEW_EDGE: usize = 1600;
 const CACHE_ITEMS: usize = 4;
+const BOARD_CACHE_ITEMS: usize = 48;
+const BOARD_PREVIEW_EDGE: usize = 512;
 const INVALID_PATH: &str = "Choisis un PNG ordinaire dans le projet.";
 const UNREADABLE: &str = "PNG absent ou illisible dans le projet.";
 const INVALID_PNG: &str = "Image PNG invalide ou trop volumineuse.";
@@ -71,7 +74,7 @@ impl Source {
     }
 }
 
-fn ordinary_name(name: &str) -> bool {
+pub(super) fn ordinary_name(name: &str) -> bool {
     if name.is_empty()
         || name.ends_with(['.', ' '])
         || name
@@ -144,14 +147,14 @@ fn local_path(root: &Path, relative: &Path) -> Result<PathBuf, String> {
     if !relative
         .components()
         .all(|part| matches!(part, std::path::Component::Normal(_)))
-        || !geonexis::inventory::real_dir(root)
+        || !animatic_studio_engine::inventory::real_dir(root)
         || crate::project::canonical(root)? != root
     {
         return Err(INVALID_PATH.into());
     }
     for folder in relative.parent().iter().flat_map(|path| path.components()) {
         parent.push(folder);
-        if !geonexis::inventory::real_dir(&parent) {
+        if !animatic_studio_engine::inventory::real_dir(&parent) {
             return Err(INVALID_PATH.into());
         }
     }
@@ -192,7 +195,7 @@ pub(super) fn discover(root: &Path, selected: &Path, sequence: bool) -> Result<S
     Ok(source)
 }
 
-type Pixels = (egui::ColorImage, egui::Vec2);
+pub(super) type Pixels = (egui::ColorImage, egui::Vec2);
 type Texture = (egui::TextureHandle, egui::Vec2);
 
 #[derive(PartialEq, Eq)]
@@ -200,6 +203,7 @@ struct Key {
     root: PathBuf,
     relative: PathBuf,
     proof: Option<reference::Proof>,
+    thumbnail: bool,
 }
 
 struct Decode {
@@ -214,6 +218,7 @@ pub(super) struct Renders {
     sequences: reference::Scans,
     cache: VecDeque<(Key, Result<Texture, String>)>,
     worker: Option<Decode>,
+    thumbnail: bool,
 }
 
 impl Renders {
@@ -245,6 +250,10 @@ impl Renders {
         }
     }
 
+    pub(super) fn storyboard_thumbnails(&mut self, thumbnail: bool) {
+        self.thumbnail = thumbnail;
+    }
+
     pub(super) fn paint_reference(
         &mut self,
         ui: &egui::Ui,
@@ -268,11 +277,12 @@ impl Renders {
         let ctx = ui.ctx();
         self.collect(ctx);
         let relative = source.frame_path(offset)?;
-        if let Some(index) = self
-            .cache
-            .iter()
-            .position(|(key, _)| key.root == root && key.relative == relative && key.proof == proof)
-        {
+        if let Some(index) = self.cache.iter().position(|(key, _)| {
+            key.root == root
+                && key.relative == relative
+                && key.proof == proof
+                && key.thumbnail == self.thumbnail
+        }) {
             let hit = self.cache.remove(index).expect("index from this cache");
             self.cache.push_front(hit);
             let (texture, size) = self.cache[0].1.as_ref().map_err(Clone::clone)?;
@@ -282,7 +292,8 @@ impl Renders {
             ui.painter().rect_filled(rect, 0.0, egui::Color32::BLACK);
             ui.painter()
                 .image(texture.id(), fit, uv, egui::Color32::WHITE);
-            if rect.width() > 300.
+            if !self.thumbnail
+                && rect.width() > 300.
                 && let Some(next) = offset.checked_add(1)
                 && source.frames().is_some_and(|frames| next < frames)
                 && let Ok(relative) = source.frame_path(next)
@@ -313,7 +324,16 @@ impl Renders {
                 (tex, size)
             });
             self.cache.push_front((worker.key, texture));
-            self.cache.truncate(CACHE_ITEMS);
+            let (mut thumbnails, mut monitor) = (0, 0);
+            self.cache.retain(|(key, _)| {
+                if key.thumbnail {
+                    thumbnails += 1;
+                    thumbnails <= BOARD_CACHE_ITEMS
+                } else {
+                    monitor += 1;
+                    monitor <= CACHE_ITEMS
+                }
+            });
         }
     }
 
@@ -325,10 +345,12 @@ impl Renders {
         proof: Option<reference::Proof>,
     ) -> Result<(), String> {
         if self.worker.is_some()
-            || self
-                .cache
-                .iter()
-                .any(|(key, _)| key.root == root && key.relative == relative && key.proof == proof)
+            || self.cache.iter().any(|(key, _)| {
+                key.root == root
+                    && key.relative == relative
+                    && key.proof == proof
+                    && key.thumbnail == self.thumbnail
+            })
         {
             return Ok(());
         }
@@ -336,13 +358,19 @@ impl Renders {
             root: root.to_owned(),
             relative,
             proof,
+            thumbnail: self.thumbnail,
         };
         let (root, relative) = (key.root.clone(), key.relative.clone());
         let wake = ctx.clone();
+        let edge = if key.thumbnail {
+            BOARD_PREVIEW_EDGE
+        } else {
+            PREVIEW_EDGE
+        };
         let pending = thread::Builder::new()
             .name("geonexis-blender-preview".into())
             .spawn(move || {
-                let image = decode(&root, &relative, proof);
+                let image = decode_at(&root, &relative, proof, edge);
                 wake.request_repaint();
                 image
             })
@@ -387,13 +415,22 @@ fn read_png(root: &Path, relative: &Path) -> Result<Vec<u8>, String> {
 }
 
 fn decode(root: &Path, relative: &Path, proof: Option<reference::Proof>) -> Result<Pixels, String> {
+    decode_at(root, relative, proof, PREVIEW_EDGE)
+}
+
+fn decode_at(
+    root: &Path,
+    relative: &Path,
+    proof: Option<reference::Proof>,
+    edge: usize,
+) -> Result<Pixels, String> {
     let bytes = read_png(root, relative)?;
     if let Some(proof) = proof
         && proof.digest != <[u8; 32]>::from(Sha256::digest(&bytes))
     {
         return Err("Retour périmé · le fichier PNG a changé.".into());
     }
-    decode_png(&bytes)
+    resource_png_at(&bytes, edge)
 }
 
 fn png_pixels(bytes: &[u8]) -> Result<(png::OutputInfo, Vec<u8>), String> {
@@ -428,11 +465,15 @@ fn png_pixels(bytes: &[u8]) -> Result<(png::OutputInfo, Vec<u8>), String> {
     Ok((frame, pixels))
 }
 
-fn decode_png(bytes: &[u8]) -> Result<Pixels, String> {
+pub(crate) fn resource_png(bytes: &[u8]) -> Result<Pixels, String> {
+    resource_png_at(bytes, PREVIEW_EDGE)
+}
+
+fn resource_png_at(bytes: &[u8], edge: usize) -> Result<Pixels, String> {
     let (frame, pixels) = png_pixels(bytes)?;
     let (width, height) = (frame.width as usize, frame.height as usize);
     let channels = frame.color_type.samples();
-    let stride = width.max(height).div_ceil(PREVIEW_EDGE);
+    let stride = width.max(height).div_ceil(edge);
     let resolution = [width.div_ceil(stride), height.div_ceil(stride)];
     let mut preview = Vec::with_capacity(resolution[0] * resolution[1]);
     for y in (0..height).step_by(stride) {
@@ -547,6 +588,7 @@ mod tests {
             root: project.clone(),
             relative,
             proof: None,
+            thumbnail: false,
         };
         renders.cache.push_front((key, Ok((image, size))));
         let _ = ctx.run_ui(Default::default(), |ui| {

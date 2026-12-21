@@ -224,7 +224,8 @@ fn animated_fixture_usd(name: &str, models: usize, moving: usize, plants: usize)
 #[ignore = "requires a closed Java 26.3 save with Data.spawn"]
 fn saved_map_spawn() {
     let path = std::env::var_os("GX_SAVE").unwrap();
-    let level = geonexis::world::probe_level_map(std::path::Path::new(&path)).unwrap();
+    let level =
+        animatic_studio_engine::world::probe_level_map(std::path::Path::new(&path)).unwrap();
     assert!(level.data_version.is_some());
     assert_eq!(level.spawn.unwrap().dimension, "minecraft:overworld");
 }

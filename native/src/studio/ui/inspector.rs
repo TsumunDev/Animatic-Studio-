@@ -145,7 +145,7 @@ impl Studio {
                 })
                 .unwrap_or("—");
             ui.ctx().copy_text(format!(
-                "Geonexis {} · {stage} · {dimension} · {} chunks · {} packs · sélection {} chunks",
+                "Animatic Studio {} · {stage} · {dimension} · {} chunks · {} packs · sélection {} chunks",
                 crate::STUDIO_VERSION,
                 dim.map_or(0, |d| d.chunk_count),
                 self.first_wins_packs.len(),
@@ -178,7 +178,7 @@ impl Studio {
                 };
             }
             if ui.add_enabled(!self.exporting, egui::Button::new("Ouvrir toute la carte par zones…"))
-                .on_hover_text("Pour un .blend Geonexis avec premier plan. Charge progressivement le fond entier. Échap interrompt le chargement.").clicked()
+                .on_hover_text("Pour un .blend Animatic Studio avec premier plan. Charge progressivement le fond entier. Échap interrompt le chargement.").clicked()
                 && let Some(path)=FileDialog::new().add_filter("Blender", &["blend"]).pick_file(){
                 self.notice=match self.tools.as_ref().ok_or_else(||"Vérifie les outils.".to_string()).and_then(|tools|tools.launch_blender(&path,true)){
                     Ok(())=>Notice::new("Ouverture progressive · Échap dans Blender pour arrêter l’ajout de zones."),
@@ -402,7 +402,7 @@ mod tests {
         let cc = eframe::CreationContext::_new_kittest(ctx.clone());
         let mut app = Studio::new(&cc, Default::default());
         app.tools = Some(crate::Tools {
-            geonexis: "gx".into(),
+            engine: "gx".into(),
             blender: None,
             python: None,
             pipeline: "bridge".into(),
@@ -449,7 +449,7 @@ mod tests {
         assert!(app.desk.open && app.desk.inspector);
         app.world = Some("test/region".into());
         app.tools = Some(crate::Tools {
-            geonexis: "gx".into(),
+            engine: "gx".into(),
             blender: None,
             python: None,
             pipeline: "bridge".into(),

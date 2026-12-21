@@ -17,8 +17,8 @@ expanded = 0
 individual = []
 points = Counter()
 expected_by_name = {}
-background = bpy.data.collections["Geonexis Background"]
-foreground = bpy.data.collections["Geonexis Foreground"]
+background = (bpy.data.collections.get("Animatic Studio Background") or bpy.data.collections["Geonexis Background"])
+foreground = (bpy.data.collections.get("Animatic Studio Foreground") or bpy.data.collections["Geonexis Foreground"])
 focus = bool(scene.get("geonexis_focus", False))
 zoned = focus and "geonexis_zones" in scene
 assert (focus and not zoned) == background.hide_viewport and not background.hide_render
@@ -39,7 +39,8 @@ assert all(not tile.hide_render and not tile.hide_viewport for tile in sectors)
 assert len({tile.name for tile in sectors}) == len(sectors)
 assert len(sectors) == scene.get("geonexis_tiles", len(sectors))
 assert not focus or len(foreground.children) > 0
-entities = bpy.data.collections.get("Geonexis Entities")
+entities = (bpy.data.collections.get("Animatic Studio Entities")
+            or bpy.data.collections.get("Geonexis Entities"))
 entity_meshes = 0
 moving = 0
 for obj in bpy.data.objects:

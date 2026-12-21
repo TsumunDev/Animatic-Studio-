@@ -1,4 +1,4 @@
-"""Independent checker for Geonexis' integer, axis-aligned OBJ subset (stdlib only)."""
+"""Independent checker for Animatic Studio' integer, axis-aligned OBJ subset (stdlib only)."""
 import argparse
 from array import array
 from collections import Counter

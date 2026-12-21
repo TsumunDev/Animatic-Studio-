@@ -2,7 +2,7 @@
 
 **Builds on** 2.2.1 and 2.2.3. **Demonstrable result** Return a verified preview and test a selective library update.
 
-**Status · Product design.** [Beta roadmap](../../feuille-de-route-java.md#after-20) · [Blender baseline](STAGE-AND-BLENDER.md) · [Resource versions](PRODUCTION-AND-PORTABILITY.md)
+**Status · Local Windows candidate for director review.** [Beta roadmap](../../feuille-de-route-java.md#after-20) · [Blender baseline](STAGE-AND-BLENDER.md) · [Resource versions](PRODUCTION-AND-PORTABILITY.md)
 
 Open the correct production shot in Blender, selectively review external revisions and bring back an identified preview. The companion [Welt sprint](WELT-IN-CARTE.md) qualifies editing inside Carte on its own schedule.
 
@@ -66,3 +66,32 @@ The studio animatic sets shot timing, cameras and the intended performance shot 
 For each transfer maintain one receipt with shot, camera, source revision, aspect, frame range and the verified media status. Keep unsupported comparisons visibly unresolved. Treat third-party companion panels as an optional convenience for repeated work.
 
 **Witness case.** Transfer a take with a hand-edited light and then return previews of both aspect ratios. Check one interrupted result and one incorrectly referenced frame. Reopening retains the same accepted relation and the agent can tell which edit is still pending.
+
+## Local candidate
+
+Use the Windows root launcher for `releases/2.4.0-beta-passerelles-r3`. The shipped
+native executable SHA-256 is `46F656128B0A1F12FF0C7DA38DADCA3005B8FB9BBC608D61619AA7AB497ED2DF`. The launcher reopened
+Home, and its Animatic view showed the adopted P03 preview at scene frame 184.
+**Retour de production** in the shot inspector runs the same sequence scan as
+the existing Blender reference reader. Choose the first numbered frame under
+the project. The receipt binds the candidate to its scene, film language,
+shot, source sequence, current camera revision, aspect and absolute frame
+interval. It records the film rate and consistent per-frame PNG format. A
+new candidate remains **À revoir** separately from the retained reference; a
+second verification precedes adoption. Reopening retains the editable cut and
+the separately saved return. Adopting uses the existing cut and undo owner.
+
+The local transfer exercise reopened a six-shot Blender 5.3.1 production.
+A selective two-shot camera update kept the edited light, the other camera
+signatures, the armature pose samples and the 384,835-face terrain layer.
+A manual lens conflict blocked the overlapping update. The PNG return used
+that real production's P03 sequence with two leading handles, a trim of two
+frames and 48 editorial frames. Removing image 185 refused the incomplete
+sequence. The complete candidate reopened as pending and adopted without
+altering the shot duration or playhead.
+
+The Blockbench selective model update continues to use its explicitly mapped
+bindings and per-instance policy. Direct production rig and existing model
+replacement checks cover the locally exercised rigs. Retargeting to a new
+Coquelicot finishing rig, matching its artistic render in both aspect ratios,
+and show-specific physical simulation remain separate qualification.

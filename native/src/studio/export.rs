@@ -85,7 +85,7 @@ impl Studio {
             return Err("Choisis .blend ou rétablis l’origine du chunk dans Sélection.".into());
         }
         let block_bounds = self.export_crop(bounds, compact)?;
-        if compact && count_chunks(bounds) > geonexis::blocks::compact::MAX_CHUNKS {
+        if compact && count_chunks(bounds) > animatic_studio_engine::blocks::compact::MAX_CHUNKS {
             return Err("Au-delà de 6 144 chunks, réduis le cadre ou choisis Secteurs.".into());
         }
         if compact
@@ -189,9 +189,9 @@ impl Studio {
             }
         };
         let (ext, file) = match self.format {
-            Format::Blend => ("blend", "Geonexis.blend"),
-            Format::Obj => ("obj", "Geonexis.obj"),
-            Format::Tiled => ("secteurs Blender", "Geonexis-Secteurs"),
+            Format::Blend => ("blend", "Animatic Studio.blend"),
+            Format::Obj => ("obj", "Animatic Studio.obj"),
+            Format::Tiled => ("secteurs Blender", "Animatic Studio - Secteurs"),
         };
         let dialog = FileDialog::new().set_file_name(file);
         let dialog = if self.format == Format::Tiled {

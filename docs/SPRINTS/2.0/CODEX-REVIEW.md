@@ -2,7 +2,7 @@
 
 **Builds on** 2.2.0 and 2.2.2. **Demonstrable result** Receive and review a complete playable single-scene proposal under scoped sharing.
 
-**Status · Product design.** [Sprint index](../README.md) · [Roadmap](../../feuille-de-route-java.md#before-stable-20) · [Storyboard and animatic](STORYBOARD-AND-ANIMATIC.md) · [World and scene coverage](WORLD-AND-SCENE-COVERAGE.md)
+**Status · Local Windows candidate.** [Sprint index](../README.md) · [Roadmap](../../feuille-de-route-java.md#before-stable-20) · [Storyboard and animatic](STORYBOARD-AND-ANIMATIC.md) · [World and scene coverage](WORLD-AND-SCENE-COVERAGE.md)
 
 The director wants to judge an agent's work in a coherent, playable scene. Offer enough visibility to understand what is being worked on, and enough control to compare, approve or revise the resulting work in the studio.
 
@@ -38,3 +38,25 @@ The [Episode orchestration sprint](EPISODE-ORCHESTRATION.md#task-context-and-pro
 Keep the first scoped capability on one scene. Expose which scene the agent can inspect, which operation it proposes and which revision the proposal was based on. Review at the studio’s current shot and allow the same undo entry as a local edit.
 
 **Witness case.** Disconnect or withdraw sharing during a proposal. Reopen the scene, confirm the prior saved version is intact, and verify that reconnecting does not duplicate work or silently restore access.
+
+
+## Local verification
+
+The package is `releases/2.2.4-beta-revue-codex`. Native SHA-256
+`B831B5AAA6470A5BF69545B0845591581DEBBAD34199AF595B4517E9C8FA71AC`.
+The root launcher opened Home and the disposable stage. The local Codex client
+discovered the ten tools through the packaged executable without changing its
+regular registration.
+
+The completed rehearsal proposed all six shots of the 432-frame cut. A missing
+resource left the comparison playable and prevented application. The complete
+variant changed one editable camera and preserved the five other shots, timing,
+actors and markers. An incomplete scene, stale rig and access after withdrawing
+sharing were refused. Retrying the identical request reused its proposal. The
+accepted cut reopened at the saved revision and one undo restored the original.
+
+The current complete-scene route reviews the framing of an already staged cut.
+It accepts one scene with up to 16 shots and keeps explicitly protected shots.
+Editing the cast and building the episode are separate paths. An unavailable
+resource remains a visible draft constraint until the director sends a resolved
+proposal.

@@ -65,3 +65,36 @@ fn a_foreign_revision_cannot_retarget_a_clip_by_name() {
     assert!(item.place_clip(&other, 12).is_err());
     assert_eq!(item, before);
 }
+
+/// A read-only turntable backed by the same validated catalog as the stage importer.
+pub(crate) struct ResourceModel {
+    catalog: blockbench::Catalog,
+    preview: blockbench::Turntable,
+}
+
+impl ResourceModel {
+    pub(crate) fn open(path: &std::path::Path) -> R<Self> {
+        let catalog = blockbench::Catalog::open(path)?;
+        let preview = blockbench::Turntable::new(catalog.neutral()?);
+        Ok(Self { catalog, preview })
+    }
+
+    pub(crate) fn panel(&mut self, ui: &mut egui::Ui) {
+        self.preview.panel(ui);
+        ui.weak(self.catalog.names().join(" · "));
+    }
+}
+
+impl crate::stage::Stage {
+    pub(crate) fn import_resource(&mut self, model: ResourceModel) {
+        if let Some(scene) = &mut self.live {
+            scene.editor.open = true;
+            scene.editor.as_prop = false;
+            scene.editor.pending_model = Some((model.catalog, None));
+        }
+    }
+}
+
+pub(crate) fn drag_media(row: &egui::Response, path: PathBuf) {
+    row.dnd_set_drag_payload(Resource::Media(path));
+}

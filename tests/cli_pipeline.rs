@@ -33,7 +33,7 @@ impl Drop for Scratch {
     }
 }
 fn run(dir: &Path, out: &str, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_geonexis"))
+    Command::new(env!("CARGO_BIN_EXE_animatic-studio-engine"))
         .arg("export")
         .arg(dir)
         .arg(dir.join(out))
@@ -227,7 +227,7 @@ fn export_filters_change_faces_on_real_process_boundaries() {
         assert_eq!(face_count(&d.0.join(out)), count, "{out}");
     }
     let stream = |rules: &str| {
-        Command::new(env!("CARGO_BIN_EXE_geonexis"))
+        Command::new(env!("CARGO_BIN_EXE_animatic-studio-engine"))
             .arg("blocks")
             .arg(&d.0)
             .args([

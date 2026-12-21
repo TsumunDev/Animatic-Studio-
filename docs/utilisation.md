@@ -10,6 +10,94 @@
 4. Click **+** in the tab bar to open Home and keep the current tab. Switch tabs by name. **Retour** visits the previous view of the current project. **×** closes a tab. Choose whether to keep its browsing history. The project still owns its edits. **Reprendre la session** restores the workspace after a restart. Missing tabs remain available for retry or closure. Reconnect a drive or use the library to relink the corresponding entry.
 5. On the map, use **Lieux et prises → Préparer le plan → Enregistrer le lieu** to save a framing. **Exporter une prise Blender…** creates a separate delivery. Expand a location to choose a take, copy its path or explicitly verify and open it in Blender. If the check fails, verify the sources and prepare a fresh take.
 
+## Read documents and media
+
+1. From Home choose **Ouvrir un dossier…**, or use **Fichiers** in a project.
+   Expand a folder and click a file to preview it. Double-click it or use
+   **Ouvrir dans un onglet** to keep it. Search covers folders already open
+   in the tree. The **+** returns to Home with the workspace tabs available.
+2. Open a Markdown document and choose **Prévisualiser** or **Texte source**.
+   Use inline links to open another file or a heading in the opened folder.
+   The left and right arrows retrace these visits. HTTP and HTTPS links
+   open in the browser. The file's **…** menu contains refresh and reveal.
+   Plain text and generic binary excerpts open in the same workspace.
+3. Open an MP4 and use **Lire**, **Pause** and the time slider. Local FFmpeg
+   and ffprobe on PATH provide decoding and metadata. Playback stops
+   when leaving the file. The **Audio** toggle is available for a video
+   with a detected soundtrack.
+4. The project keeps its stored stage and playhead when opening a file.
+   The arrow buttons go back and forward. **Reprendre la session** can
+   reopen standalone folders and their dedicated file tabs. Git information
+   appears for a repository when local Git is available.
+
+## Map an episode
+
+1. Open a copy of the project in **Carte**. Expand **Lieux et prises →
+   Itinéraire et scènes**. Use **Placer le point de départ sur la carte** to mark
+   the spawn in the active dimension.
+2. Select the rectangle for a scene, fill the episode and scene fields
+   in **Lieux et prises**, and choose **Enregistrer le cadre de cette scène**. Select a scene
+   by name to restore its planned frame. Use **Cadre de la prise** to see its
+   checked export area and **Ouvrir la prise Blender** to verify and open the
+   associated take.
+3. Enter a character or group, choose **Nouveau trajet**, then select **Insérer
+   un point sur la carte** for each stop. Drag a point to move it. Choose a point
+   to edit its note or link it to a scene. **Accentuer** makes a character's
+   route easier to follow. Use **Annuler la dernière modification** to restore
+   the previous geography edit.
+4. Save the active scene before choosing **Tâches → Vérifier en arrière-plan**
+   in the stage. Reopen the project to find the same task and result. The
+   [Arrière-plan check](SPRINTS/2.0/BACKGROUND-WORK.md#current-local-candidate)
+   checks the saved scene and its crop.
+
+## Edit terrain in Carte
+
+1. Open a registered project on a closed Java snapshot. Keep the scene
+   rectangle selected and switch **Carte → Édition**. Choose **Monter** or
+   **Abaisser**, set the radius and click a dry, natural surface in the rectangle.
+2. Inspect the highlighted preview and affected scene list. **Annuler le trait** discards the latest draft stroke. **Appliquer le relief**
+   records a project revision. Reopen **Plateau 3D** to see it on the stage.
+3. Return to **Carte → Édition** and use **Rétablir le relief précédent**
+   to recover the prior accepted surface. The source Java region and
+   previously exported takes remain independent.
+4. Use **Échange .world…** to run the [separate Welt exchange](../integrations/welt/README.md).
+   Open a checked Java snapshot in a new project to edit it with the same
+   controls. Opening the snapshot carries across the exported Java terrain.
+
+## Prepare and review an episode
+
+1. Save each scene frame in **Carte → Lieux et prises → Itinéraire et scènes**.
+   Prepare a local UTF-8 Markdown or text file. Write each scene as
+   `## Exact scene name` followed by its passage, in episode order.
+2. Open **Lieux et prises → Agents · Épisode → Transmettre un scénario**.
+   Choose the file, enter staging instructions and press **Transmettre le
+   scénario**. A pass records the text, saved scene context and route notes.
+3. Close and reopen the project to recover progress in **Agents · Épisode**.
+   Use **Lire les fiches de l’épisode** to review timed cards or **Ouvrir la
+   scène sur la carte** to return to the existing editable scene. A scene
+   awaiting its terrain or shot edit can offer a labelled sketch card.
+4. After revising the script or a saved shot, hand off the new version
+   explicitly. Use **Reprendre le passage** after an interruption. If a
+   pinned source changed while work was pending, review that scene and hand
+   off the current revision.
+
+## Screen an episode
+
+1. Prepare an Orchestre pass with a saved animatic for each scene. From
+   **Carte → Lieux et prises → Projection**, select the pass and click
+   **Préparer la projection**. Use **Lire l’épisode**, the frame buttons or
+   the scene buttons to navigate the saved cuts.
+2. Pause on an image and add a text note. **Ancrer au repère** is available
+   when a unique saved cue or marker is present at that image.
+   **Revue des notes** stops at the next unresolved applicable note.
+3. Choose **Garder ce cadrage** to record the current shot's framing.
+   Hand over the revised scene in Orchestre, prepare a second version
+   and use **Comparer** to review the same shot in both cuts.
+4. Choose **Garder cette version de l’épisode** for the selected screening.
+   Reopen **Projection** to recover the approved version, notes and
+   framing decisions. A changed camera or extra unreviewed frames require
+   a deliberate new framing decision.
+
 ## First actor and resources
 
 1. On the left of the stage, choose **Décor et acteurs → Ajouter un personnage → Ouvrir un dossier…**. Choose a small local folder with ordinary files. **Dossiers**, **Personnages**, **Objets**, **Animations**, **Audio** and **Images** filter the same index. **+ Blockbench…** still opens one file. Use the context menu to copy a path or show its parent in Explorer.
@@ -25,6 +113,38 @@
 2. Drag the middle of a clip to a compatible actor lane or frame. Drag a key marker for timing. To retain a comparison image, drag a project PNG from **Ressources du projet** to the intended frame in the shot. Use **Images épinglées** to seek to it.
 3. Switch **Montage** to **EN**. Open **Sons témoins** or drop a WAV onto **Voix**. Listen to the guide and inspect the candidate timing. **Retenir la voix et le minutage** applies that take in EN. Switch back to FR and compare the preserved cut. The interface language is a separate preference.
 4. Pause and choose **Revue → Vérifier cette image**. For video use **Revue → MP4 avec sons témoins** with FFmpeg and ffprobe available. An unresolved resource stops the new export and identifies its first affected shot and frame. Use **Voir l’image**, correct the problem, reload the stage if the pack changed, then retry. Test changes to packs on copies.
+
+## Direct a shot and open Blender
+
+1. On a copied stage, select a visible actor. Use **Vue → Regard de l’acteur** and exit with **Échap**. The previously selected actor and shot camera remain available.
+2. In **Storyboard** or **Animatique**, select a fixed draft shot. Open **Réalisation**, enter the intention and choose the subject. For a held reveal, choose an interior scene frame and use **Proposer un cadrage**. Inspect the two views and compare the formats. Apply the proposal, then use the normal camera and trajectory controls for refinements.
+3. Open **Préparer le rendu…** in the inspector and review the exact frame ranges. Use **Valider l’animatique** to record the current film decision. Use the **Blender** menu to open a verified take or examine a manually edited production copy. Inspect the source and selected cameras before **Essayer dans une copie**. Reopen the result at the indicated Blender frame before adopting it.
+
+## Export a storyboard board
+
+1. In **Storyboard**, move the playhead inside a shot, open **Vignettes du
+   plan** and choose **Ajouter la vignette**. Use ↑ and ↓ to order additional
+   panels inside the shot. Use the normal undo if needed.
+2. Choose **Exporter l’image…** above the grid. Select a range, choose
+   whether to show annotations and press **Préparer l’aperçu**. The first
+   number uses the order shown in the grid, including additional panels.
+3. Choose **Enregistrer le PNG…** or press Ctrl+S from the preview. Use an
+   unused filename. The saved PNG contains the full selection outside the
+   window’s current scroll position.
+
+## Review a Blender return
+
+1. Select the corresponding shot and open **Retour de production** in the
+   inspector. Use **Comparer une séquence Blender…** and select its first
+   numbered PNG inside the registered project. The filenames use Blender
+   scene frame numbers starting at one. Use a distinct folder for each return.
+2. Check the image, the receipt and **À revoir**. A sequence must cover
+   the complete shot and have the expected aspect, consistent colour and
+   no missing frames. Existing reference media remain available for comparison.
+3. Open the same shot after restarting to find the stored candidate. Use
+   **Revérifier le candidat** to reload its checked preview and **Retenir le
+   retour vérifié** to apply the sequence. A retained matching sequence uses
+   the existing playback and undo paths.
 
 ## Rehearse the river sequence
 
@@ -56,7 +176,7 @@ Use the local **Tsumun et Lye** shortcut in `examples/Studio-1.9.4`. Work on a c
 
 ## 1. Lancer sous Windows
 
-Use [the Windows build](../README.md#build-on-windows). Launch `Animatic Studio.exe` from the repository root. Keep the matching engine and bridge in `releases/2.0.0-beta-animatic-studio`. The original rehearsal build remains runnable from `releases/2.0.0-beta-repetition/bin/geonexis-native.exe`.
+Use [the Windows build](../README.md#build-on-windows). Launch `Animatic Studio.exe` from the repository root. Keep the matching engine and bridge beside the native binary in the release directory created by the build. The original rehearsal build remains runnable from `releases/2.0.0-beta-repetition/bin/geonexis-native.exe`.
 
 La carte et l'OBJ n'ont besoin ni de Blender, ni de Python. Pour `.blend`, ouvre **Outils** si Blender ou Python ne sont pas trouvés et indique les exécutables installés. Python sert au pont Blender, pas à l'interface Rust. Les moyennes des PNG de packs utilisent aussi le lecteur Python existant. Le moteur, la fenêtre et le pont sont livrés ensemble : remplacer un binaire seul peut faire disparaître des fonctionnalités.
 
@@ -64,7 +184,7 @@ La carte et l'OBJ n'ont besoin ni de Blender, ni de Python. Pour `.blend`, ouvre
 
 **Keyboard.** **Ctrl+F** focuses the filter. Leave the text field before using the arrows to select a card. **F2** renames the local label, **F4** opens details and **Enter** opens the selected project. **Escape** dismisses a dialog. An idle library refreshes profile changes from other windows every three seconds. Confirmations recheck their original target.
 
-**Open or resume.** Start Studio without arguments. Filter **Tous**, **Récents** or **Épinglés**, search the title or slate, then click the thumbnail. **Localiser…** checks the stable project identity. For older projects, right-click and choose **Identité du projet…** then **Créer l’identité du projet** before moving the folder. New registrations already have an identity. If the original is still present, open a copied directory with **Ouvrir un projet…** and review the identity choice. A common world is insufficient to merge two productions. The project still requires its original sources. **Créer un projet…** asks for a closed Java world, an empty project directory outside the sources and an optional client JAR. Cancel the third picker for automatic detection. Use the map workflow below to choose packs before registration. The library stores up to 96 entries under `%LOCALAPPDATA%/Geonexis`. Saved locations provide the cover. The map and stage remain separate from the world library.
+**Open or resume.** Start Studio without arguments. Filter **Tous**, **Récents** or **Épinglés**, search the title or slate, then click the thumbnail. **Localiser…** checks the stable project identity. For older projects, right-click and choose **Identité du projet…** then **Créer l’identité du projet** before moving the folder. New registrations already have an identity. If the original is still present, open a copied directory with **Ouvrir un projet…** and review the identity choice. A common world is insufficient to merge two productions. The project still requires its original sources. **Créer un projet…** asks for a closed Java world, an empty project directory outside the sources and an optional client JAR. Cancel the third picker for automatic detection. Use the map workflow below to choose packs before registration. The library stores up to 96 entries in the [local profile](../native/README.md#existing-installations-and-projects). Saved locations provide the cover. The map and stage remain separate from the world library.
 
 **Manage a project.** Right-click the large resume panel or any project card. Each small card also has a **…** menu. Open or locate, pin or unpin, copy its path or change the label in the local library. **Retirer de la bibliothèque…** asks for confirmation. It leaves the entire project folder and Java world intact. Opening the folder again restores the entry. **Réafficher les démos** brings back hidden example projects. A local `cover.png` in the project directory takes precedence over the location thumbnail when the cover cache loads. Use a small RGB or RGBA PNG. Restart after changing it.
 
@@ -165,7 +285,7 @@ In **Vue → Disposition**, toggle **Marges du moniteur** for a white 90% action
 
 **Inspect the surface.** Expand **Blocs Minecraft · pinceau** in **Décor et acteurs**, choose **Inspecter** and click the highlighted face. This mode follows a ray through the applied terrain without painting. It skips crossed plants and treats glass, water and leaves as solid for picking. The inspector reports the loaded resource, properties, biome when available, simplified shape, base colour and texture origin. Pack 1 wins. Reopen after changing packs. Aim under the roof to inspect the floor. Local edits use brush defaults. A reported state does not guarantee a matching Java model.
 
-**Java textures.** The stage reads PNGs from the project client and resource packs in priority order. The preview uses a nearest-filtered atlas with cutouts, simplified faces and a single frame for vertical animation strips. Check the texture count at the bottom. Missing or unsupported resources use a colour fallback. Select **Skin Java** for a humanoid. Use **Habiller les acteurs avec les skins Java** to opt existing unlocked actors into textured appearances. The built-in rig and movement clips remain Geonexis animations.
+**Java textures.** The stage reads PNGs from the project client and resource packs in priority order. The preview uses a nearest-filtered atlas with cutouts, simplified faces and a single frame for vertical animation strips. Check the texture count at the bottom. Missing or unsupported resources use a colour fallback. Select **Skin Java** for a humanoid. Use **Habiller les acteurs avec les skins Java** to opt existing unlocked actors into textured appearances. The built-in rig and movement clips remain Animatic Studio animations.
 
 **Import Blockbench.** Choose **+ Blockbench…** and select a local 4.x or 5.x `.bbmodel` up to 24 MiB. Search the list of up to 256 named clips and click one to import it. **Tout importer** is available for small libraries. The base model and selected animation payload must fit in 8 MiB. The actor starts in **Neutre**. Choose the imported gesture in **ANIMATION**. Embed PNGs before exporting from Blockbench. Reimport older untextured snapshots to use the new materials. The importer supports rotated cubes, box and face UVs, triangles and convex planar quads. Group rotation, translation and scale use numeric linear, step, Catmull-Rom or Bézier keys. Bake expressions and controllers first. External texture paths and URLs are never loaded.
 
@@ -179,9 +299,9 @@ Each model supports up to eight embedded PNGs (512 × 512 each, 2 MiB decoded to
 
 **Blender.** In the top bar, choose **Blender → Copie Blender + scène** on a saved camera and a matching verified take. After the copy is verified, use **Ouvrir la dernière copie dans Blender**. This command opens the last copy created during this session. Later edits do not update it. **Reprendre un décor Blender…** preserves the chosen working scene and adds a terrain candidate. It does not merge new acting or cuts.
 
-**Blender handoff.** Select **Caméras**, then **Copie Blender + scène** on a compatible verified take. A new output directory contains the working file and snapshots. Visible items become armatures and meshes in separate actor and prop collections. A prop parented to a bone stays attached. The scene uses frame 1 for native frame 0. The export accepts up to 4,096 frames, 170,000 sampled joints and a 64 MiB performance snapshot. Camera cuts use timeline markers and shot-specific cameras. A moving shot uses its sampled pose and lens. Blender uses one render aspect per scene. Select the corresponding aspect when rendering different shot formats. Sound cues and linked PNG previews remain in Geonexis.
+**Blender handoff.** Select **Caméras**, then **Copie Blender + scène** on a compatible verified take. A new output directory contains the working file and snapshots. Visible items become armatures and meshes in separate actor and prop collections. A prop parented to a bone stays attached. The scene uses frame 1 for native frame 0. The export accepts up to 4,096 frames, 170,000 sampled joints and a 64 MiB performance snapshot. Camera cuts use timeline markers and shot-specific cameras. A moving shot uses its sampled pose and lens. Blender uses one render aspect per scene. Select the corresponding aspect when rendering different shot formats. Sound cues and linked PNG previews remain in Animatic Studio.
 
-**Terrain versions.** Enable **Lier un terrain candidat** for an optional hidden, relative link to the verified compact terrain. It leaves the working geometry active. Keep the referenced `takes/` tree with the project when moving the working file. Linking costs another set of geometry and additional reads of the take. An export creates a new copy. In **Caméras**, use **Reprendre un décor Blender…**, select a trusted local `plateau-*/Cameras.blend` from a matching project location and origin, then choose **Créer une copie de continuité**. The new copy preserves the selected file's manual edits, actors and cut and adds a hidden terrain candidate. Compare and activate it manually. To bake updated actors and timing from Geonexis, choose **Revenir à la scène du plateau** and create a fresh copy.
+**Terrain versions.** Enable **Lier un terrain candidat** for an optional hidden, relative link to the verified compact terrain. It leaves the working geometry active. Keep the referenced `takes/` tree with the project when moving the working file. Linking costs another set of geometry and additional reads of the take. An export creates a new copy. In **Caméras**, use **Reprendre un décor Blender…**, select a trusted local `plateau-*/Cameras.blend` from a matching project location and origin, then choose **Créer une copie de continuité**. The new copy preserves the selected file's manual edits, actors and cut and adds a hidden terrain candidate. Compare and activate it manually. To bake updated actors and timing from Animatic Studio, choose **Revenir à la scène du plateau** and create a fresh copy.
 
 **Keep a Blender still under review.** Under **Rendu Blender / PNG**, select **Image fixe…** in the project folder. Save, pause and choose **Mémoriser ce retour** only after checking the actual frame and camera. **Revérifier** checks the reference again. The fingerprint covers the local PNG, shot start, duration, camera views and scene cast. A changed reference can fall back to the stage. Rebinding the still updates a separate reference outside Ctrl+Z. A matching fingerprint cannot prove which Blender scene produced the PNG. Numbered sequences remain unverified.
 
@@ -234,7 +354,7 @@ For an isolated FilmCraft still review, use `py -B benchmarks/check_review.py cr
 
 ### Share the current stage
 
-The director workstation has an explicitly configured **geonexis** stdio entry. Verify with `codex mcp get geonexis`. Its command is the installed native binary with `--mcp --studio`. 1.9.4 offers ten studio tools. Use the current `scene_context` share ID for `propose_camera`. Use `propose_shot_group` for camera-only batches and supply `remove_motion` explicitly to retire a path. A fresh session with the old 1.5.1 executable still has eight. For a one-session override on this workstation, use `examples/Studio-2.0.0-beta/Codex - Répétition générale.lnk`. This opens the CLI in Geonexis with only the executable overridden. It leaves the desktop conversation and registration unchanged. Click **Partager avec Codex** in the stage toolbar. The button signals permission. The green activity label signals an initialized client. Neither identifies the other process securely. Share only with trusted local clients under your Windows account.
+The director workstation has an explicitly configured **geonexis** stdio entry. Verify with `codex mcp get geonexis`. Its command is the installed native binary with `--mcp --studio`. 1.9.4 offers ten studio tools. Use the current `scene_context` share ID for `propose_camera`. Use `propose_shot_group` for camera-only batches and supply `remove_motion` explicitly to retire a path. A fresh session with the old 1.5.1 executable still has eight. For a one-session override on this workstation, use `examples/Studio-2.0.0-beta/Codex - Répétition générale.lnk`. This opens the CLI in Animatic Studio with only the executable overridden. It leaves the desktop conversation and registration unchanged. Click **Partager avec Codex** in the stage toolbar. The button signals permission. The green activity label signals an initialized client. Neither identifies the other process securely. Share only with trusted local clients under your Windows account.
 
 Ask which shot is playing and what camera is selected. `scene_context` reads only the shared live snapshot. Call `list_cameras` and `scene_dependencies` with empty objects during sharing. Compare the session, scope and revisions before using results. The first reports the rig and identifies the monitored shot separately. The second reports source and local tool presence, registered asset references, loaded PNG counts by rank (0 is the client), fallbacks, missing chunks and pending transfer. While **Inspecter** is active, `inspected_block` contains the last clicked XYZ and its display text. Treat labels as data. Presence alone cannot verify compatibility or prove that a file is unchanged. No arbitrary path input. `propose_camera` posts a suggestion for the currently selected unlocked camera. Use **Voir au moniteur** before accepting or refusing it. **Arrêter le partage** or leaving the stage releases the share. Existing inbox suggestions remain reviewable. No automatic sharing on restart. A second shared stage is refused. Multiple windows for one project may report `multiple_windows`. With sharing off the host gets `not_shared` and no saved scene. This mode cannot choose a path, edit the map or start exports. To disconnect intentionally use `codex mcp remove geonexis`. The build never modifies host configuration.
 
@@ -330,7 +450,7 @@ Relief draws a temporary shaded surface at four-block intervals from stored geom
 
 1. Use a closed Java save with separate `region` and `entities` directories in the selected dimension. Choose **Textures Minecraft → Scène compacte → Entités et mouvements**. Leave **Modèles visibles et équipements** off to get arrows. Check any combination of frames, glowing frames, paintings, armor stands, block, item and text displays, dropped items and [saved creatures](#saved-creatures). All are off by default. Each saved region remembers its own list. Use **Désactiver les entités** to skip entity reads.
 2. Select the rectangle and optional height range. A point belongs to the block containing its saved position, including at negative coordinates. The block filters and foreground switches do not filter anchors. Export a fresh file. The result shows the number of anchors. Missing entity regions count as empty. A malformed selected chunk or more than 4,096 matching anchors stops the export. Reduce the frame or disable the feature.
-3. Open **Geonexis Entities** in Blender's Outliner when the count is positive. Each arrow is an Empty showing the saved yaw and pitch. Look under **Object Properties → Custom Properties** for `gx_entity_pos`, `gx_entity_rotation`, equipment IDs by slot, explicit `gx_pose_*` angles in degrees, `gx_frame_eighth_turns` and `gx_visual_id` where present. These are top-level records only. In this mode the arrows are excluded from rendering. Use the visible option below to export geometry and display transforms.
+3. Open **Animatic Studio Entities** in Blender's Outliner when the count is positive. Each arrow is an Empty showing the saved yaw and pitch. Look under **Object Properties → Custom Properties** for `gx_entity_pos`, `gx_entity_rotation`, equipment IDs by slot, explicit `gx_pose_*` angles in degrees, `gx_frame_eighth_turns` and `gx_visual_id` where present. These are top-level records only. In this mode the arrows are excluded from rendering. Use the visible option below to export geometry and display transforms.
 
 For a reproducible example across X and Z zero, load the [synthetic test world](HANDOFF/JAVA.md#saved-entity-anchors), open **Régions indépendantes** with an empty list and use **Ajouter un lot JSON…** with [entity-regions.json](../fixtures/entity-regions.json). The two entries share a 4 × 4 crop. Hover the type count to see each list. Export into an empty folder and compare the two and three arrows in the respective scenes.
 
@@ -346,23 +466,23 @@ For a reproducible example across X and Z zero, load the [synthetic test world](
 
 1. Open a closed save or dimension in **Textures Minecraft → Scène compacte → Entités et mouvements → Créatures sauvegardées**. Pick cows, pigs, chickens, sheep, zombies, skeletons, creepers, spiders or endermen. Turn on **Modèles visibles et équipements**. The limit is 256 articulated creatures within the 1,024 visible records. Smaller selections also reduce key counts.
 2. Select **Immobile** for editable poses with no animation, **Repos animé** for head and secondary motion or **Marche sur place** for a walk cycle. For a two-second loop, set 1–49 at 24 fps and play 1–48. The last sample closes the loop. Allow at least three frames. The world position sets the phase. The exporter never spawns additional creatures or runs AI. Empty terrain-only worlds remain empty.
-3. In Blender, expand **Geonexis Entities**. Select a **GX Rig** and enter Pose Mode. Select a named bone to edit its rotation. The root keeps the saved position and yaw. Head pitch comes from the saved rotation. Actions are separate, while identical anatomy can share armature data. Make the data single-user before changing rest bones for just one actor.
+3. In Blender, expand **Animatic Studio Entities**. Select a **GX Rig** and enter Pose Mode. Select a named bone to edit its rotation. The root keeps the saved position and yaw. Head pitch comes from the saved rotation. Actions are separate, while identical anatomy can share armature data. Make the data single-user before changing rest bones for just one actor.
 4. The reader supports temperate, warm and cold coats for cows, pigs and chickens, shearing and wool dye for sheep, and young models for those four species and zombies. Skeletons and zombies have bone-mounted humanoid armor and held items. Inspect the [fixture and verification steps](HANDOFF/JAVA.md#saved-creatures) for coverage. Sleeping, attack poses, saddles, enchanted glint, carried blocks and pack-specific model controllers are outside this set.
 
 ### USD exchange
 
-1. Use a trusted, self-contained compact Geonexis file with packed PNGs. In **Échanges USD** optionally enable **Exporter l’animation · 600 images maximum** and **Ajouter les matériaux MaterialX**. Choose **Convertir un .blend en USD…**, the file, then a parent folder outside the save. Repeat exports to the same destination are refused.
+1. Use a trusted, self-contained compact Animatic Studio file with packed PNGs. In **Échanges USD** optionally enable **Exporter l’animation · 600 images maximum** and **Ajouter les matériaux MaterialX**. Choose **Convertir un .blend en USD…**, the file, then a parent folder outside the save. Repeat exports to the same destination are refused.
 2. Move the entire `<stem>-usd` or `<stem>-usd-animation` directory together. Open `scene.usdc` with its relative `textures` directory. The stage uses Z up and one metre per block. The exporter limits input to 4 GiB, 12 million faces, 768 MiB of embedded PNGs and 60 million face-frames. Crop large scenes before converting. Geometry Nodes repeats can become explicit meshes. Shaders, texture animation and camera framing can differ between importers.
 3. In a payload-aware USD editor, open the sibling `shot.usda` instead to load or unload the entire scene and change the `content` variant on `/Geonexis`. The default is `full`. With both groups present, `terrain` hides the entity roots and `entities` hides the terrain. `foreground` and `background` hide only the opposite terrain layer and keep the actors. These visibility choices share one payload. They do not split the geometry into separate files or guarantee lower memory use.
-4. To restore a selection in Geonexis, choose **Préréglages… → Importer un JSON…**, select the bundle’s `settings.json` and choose **Appliquer les options compatibles**. Check the world, dimension, client and ordered packs yourself. No external path is activated. Scenes made before 0.9.2 can lack replay data. The manifest restores compatible settings, including the origin and entity options. It cannot reconstruct missing world data.
+4. To restore a selection in Animatic Studio, choose **Préréglages… → Importer un JSON…**, select the bundle’s `settings.json` and choose **Appliquer les options compatibles**. Check the world, dimension, client and ordered packs yourself. No external path is activated. Scenes made before 0.9.2 can lack replay data. The manifest restores compatible settings, including the origin and entity options. It cannot reconstruct missing world data.
 
 ### Export 0.7.1
 
 **Pour naviguer sur la sélection entière**, choisis **Textures Minecraft** et la scène compacte, puis **Navigation 8 × 8**. Chaque secteur couvre au plus 128 × 128 blocs. Ce choix active les deux partages. **Édition 2 × 2** garde les cases de partage et redonne une sélection plus fine. Si la conversion modifierait le premier plan, dépasserait 128 secteurs marqués ou changerait le calcul des grottes, le raccourci de changement de grille est désactivé.
 
 1. Clique sur **Préparer l’ouverture progressive**. Le centre sert de premier plan si rien n’est marqué. Tu peux aussi choisir tes secteurs avec **Éditer FG**. Vérifie le coût de la carte entière avant d’exporter.
-2. Laisse **Ouvrir Blender après l’export** et **Charger ensuite toute la carte dans Blender** cochés. Geonexis lance Blender et ajoute les zones après plusieurs dessins effectifs de la vue. **Échap** interrompt les ajouts sans retirer les zones déjà visibles. Le rendu conserve toute la sélection. Les zones ne sont pas déchargées quand tu quittes leur voisinage.
-3. Pour rouvrir progressivement le fichier, clique sur **Ouvrir toute la carte par zones…** dans Geonexis. L’ouverture directe dans Blender utilise la visibilité enregistrée. Aucun script de navigation n’est intégré au fichier. Si tu as déjà activé certaines zones et enregistré cette visibilité, elle est conservée. Utilise une copie pour tester tes modifications.
+2. Laisse **Ouvrir Blender après l’export** et **Charger ensuite toute la carte dans Blender** cochés. Animatic Studio lance Blender et ajoute les zones après plusieurs dessins effectifs de la vue. **Échap** interrompt les ajouts sans retirer les zones déjà visibles. Le rendu conserve toute la sélection. Les zones ne sont pas déchargées quand tu quittes leur voisinage.
+3. Pour rouvrir progressivement le fichier, clique sur **Ouvrir toute la carte par zones…** dans Animatic Studio. L’ouverture directe dans Blender utilise la visibilité enregistrée. Aucun script de navigation n’est intégré au fichier. Si tu as déjà activé certaines zones et enregistré cette visibilité, elle est conservée. Utilise une copie pour tester tes modifications.
 
 **Pour explorer de près**, ouvre un export récent avec premier plan via **Explorer de près…**. La vue démarre au centre, distance 160, hauteur Y 80 ramenée dans la coupe. Le lanceur prépare les secteurs autour du pivot pour tourner sans reconstruire à chaque angle. Le compteur indique combien de secteurs sont actifs. Les autres sont temporairement masqués dans la vue 3D seulement. Le rendu garde le terrain complet. Les secteurs visibles conservent leurs matériaux, leurs UV et leur géométrie.
 
@@ -370,9 +490,9 @@ Utilise ce mode sur le fichier d’origine, dans une seule vue 3D. Les limites s
 
 **Partitionner pour le lancer de rayons** est une option séparée, désactivée par défaut. Elle découpe un secteur en quatre lots au maximum lorsque les boîtes englobantes estimées deviennent plus compactes. Elle peut augmenter les objets et raccourcir certaines fusions. Compare le temps de rendu sur ton plan avant de la généraliser.
 
-**Régions indépendantes** se trouve sous la scène compacte texturée. Ajoute chaque sélection avec ses propres réglages. Pour une région MiEx, lis les avertissements dans **Préréglages…** puis utilise **Ajouter cette région au lot compact**. Vérifie la liste, les coupes, les origines, le monde, le JAR et les packs. Enregistre le lot JSON hors sauvegarde ou recharge-le avec **Ajouter un lot JSON…**. Le bouton d’export du lot crée dans l’ordre `Geonexis-001.blend`, `Geonexis-002.blend` et ainsi de suite, jusqu’à 128 fichiers. Un cadre commun aux deux régions est présent dans chacun des deux fichiers. Les chemins du monde et des ressources restent ceux de la session. Un nom déjà pris bloque le départ. L’annulation conserve les fichiers publiés.
+**Régions indépendantes** se trouve sous la scène compacte texturée. Ajoute chaque sélection avec ses propres réglages. Pour une région MiEx, lis les avertissements dans **Préréglages…** puis utilise **Ajouter cette région au lot compact**. Vérifie la liste, les coupes, les origines, le monde, le JAR et les packs. Enregistre le lot JSON hors sauvegarde ou recharge-le avec **Ajouter un lot JSON…**. Le bouton d’export du lot crée dans l’ordre `Animatic Studio - 001.blend`, `Animatic Studio - 002.blend` et ainsi de suite, jusqu’à 128 fichiers. Un cadre commun aux deux régions est présent dans chacun des deux fichiers. Les chemins du monde et des ressources restent ceux de la session. Un nom déjà pris bloque le départ. L’annulation conserve les fichiers publiés.
 
-**Mémoire à l’ouverture.** Sous Windows, Geonexis tient compte de la RAM libre avant d’ajouter chaque lot de zones. Si la marge estimée passe sous 3 Gio, il réduit le lot ou arrête la progression avec un avertissement. Les zones restantes restent disponibles dans **Geonexis Background** et au rendu. N’active pas tout d’un coup si la mémoire manque. Ce contrôle porte uniquement sur l’ouverture progressive.
+**Mémoire à l’ouverture.** Sous Windows, Animatic Studio tient compte de la RAM libre avant d’ajouter chaque lot de zones. Si la marge estimée passe sous 3 Gio, il réduit le lot ou arrête la progression avec un avertissement. Les zones restantes restent disponibles dans **Animatic Studio Background** et au rendu. N’active pas tout d’un coup si la mémoire manque. Ce contrôle porte uniquement sur l’ouverture progressive.
 
 ### Rivage settings in the compact textured exporter
 
@@ -394,7 +514,7 @@ Les clés MiEx `runOptimiser` et `runFaceOptimiser` sont adaptées à cette case
 
 **0.7.2 development build.** Keep the world closed and all resources unchanged while exporting. **Annuler** reports confirmed sectors for the current file. On retry, the final report gives the actual number reused. An edit to the selected terrain, pack order or contents, origin or fusion settings can make this zero. A successful export clears its own journal. Other requests and older builds keep separate journals.
 
-With recovery enabled, Geonexis reads the client and each pack before starting the worker. For unpacked resources it checks `assets/`, `pack.mcmeta` and `version.json`. Each source has a 512 MiB input budget. A directory scan permits 65,534 entries, counts the pack root's immediate children and rejects nested links, reparse points and directories at depth 64. Use **Désactiver la reprise** to export without this scan. The usual asset reader limits still apply.
+With recovery enabled, Animatic Studio reads the client and each pack before starting the worker. For unpacked resources it checks `assets/`, `pack.mcmeta` and `version.json`. Each source has a 512 MiB input budget. A directory scan permits 65,534 entries, counts the pack root's immediate children and rejects nested links, reparse points and directories at depth 64. Use **Désactiver la reprise** to export without this scan. The usual asset reader limits still apply.
 
 **Pour importer des régions MiEx**, ouvre **Préréglages…** et choisis un JSON de réglages. Si plusieurs régions sont proposées, sélectionne une seule entrée et vérifie ses bornes avant application. Le monde ouvert et les packs ne sont pas chargés depuis le JSON. Les exclusions entre régions et leur ordre ne sont pas reproduits.
 
@@ -402,7 +522,7 @@ With recovery enabled, Geonexis reads the client and each pack before starting t
 
 Pour un fichier léger, laisse les deux options de partage actives. Pour éditer les surfaces directement, décoche **Instancier les modèles répétés**. Le mode intermédiaire ne partage que les modèles. Compare les [coûts mesurés](export-071.md) avant de choisir. Au-delà de 6 144 chunks ou en cas de dépassement des plafonds géométriques, utilise la sortie par secteurs.
 
-Choisis **Blender (.blend)** puis **Textures Minecraft** et laisse **Scène compacte · gestion des surfaces** coché. **Instancier les modèles répétés** est activé au départ. **Partager les faces isolées** complète les instances par défaut. Pour ouvrir une partie de la carte, active **Éditer FG**, clique sur les secteurs à montrer puis coche **N’afficher que le premier plan à l’ouverture**. Le reste est conservé dans **Geonexis Background**, rendu inclus. Déplie cette collection et clique sur l’écran d’une zone pour afficher une zone supplémentaire (jusqu’à 2 × 2 secteurs en Navigation ou 8 × 8 en Édition). Le bouton **Annuler** se trouve en bas pendant l’export compact.
+Choisis **Blender (.blend)** puis **Textures Minecraft** et laisse **Scène compacte · gestion des surfaces** coché. **Instancier les modèles répétés** est activé au départ. **Partager les faces isolées** complète les instances par défaut. Pour ouvrir une partie de la carte, active **Éditer FG**, clique sur les secteurs à montrer puis coche **N’afficher que le premier plan à l’ouverture**. Le reste est conservé dans **Animatic Studio Background**, rendu inclus. Déplie cette collection et clique sur l’écran d’une zone pour afficher une zone supplémentaire (jusqu’à 2 × 2 secteurs en Navigation ou 8 × 8 en Édition). Le bouton **Annuler** se trouve en bas pendant l’export compact.
 
 Le [mode compact](export-071.md) utilise le Python intégré à Blender. Il ne requiert aucun dossier de secteurs. Le mode classique et la reprise de secteurs restent accessibles.
 
@@ -413,13 +533,13 @@ Utilise **Ctrl+clic** dans le cadre pour retirer ou rétablir un secteur. Dans *
 - **Vue → Cadrer la sélection** conserve la sélection et la centre avec une marge. **Vue → 1 pixel par bloc** règle l’échelle physique de la caméra. Le pas de lecture dépend du profil. **Vue monde** permet de retrouver la carte après un déplacement dans le vide.
 - **Altitude** colore la surface du bleu au vert, puis à l’ocre et au crème. Les traits suivent les franchissements de tranches de 16 blocs. Réappuie pour revenir au terrain. **Biomes** et **Altitude** s’excluent.
 - Le survol indique les X/Z du bloc et la hauteur de surface. Quand le pas est supérieur à un bloc, **≈Y** indique la hauteur d’un échantillon représentatif. Le mode terrain affiche aussi l’identifiant du biome quand il est disponible.
-- Pour lire les changements après modification du monde, ferme le jeu puis rouvre le monde dans Geonexis. La carte conserve les données de la dimension en mémoire entre deux déplacements.
+- Pour lire les changements après modification du monde, ferme le jeu puis rouvre le monde dans Animatic Studio. La carte conserve les données de la dimension en mémoire entre deux déplacements.
 
 ### Terrain, biomes et ressources
 
 - En **Terrain**, la couleur provient, lorsque disponible, de la moyenne de la texture de la face supérieure du bloc échantillonné. Ce n'est pas une image du motif de chaque bloc. Relief, altitude et ombrage restent visibles. Le survol indique le bloc échantillonné ; une couleur de secours est possible pour les ressources inconnues.
-- **Biomes** colore les biomes réellement enregistrés à la surface et permet d'en lire l'identifiant au survol. Si le format du monde ne fournit pas de valeur lue, Geonexis ne la devine pas. Un point lointain est un échantillon, pas une frontière de biome relevée au bloc près.
-- Dans **Packs de ressources**, Geonexis peut choisir un client Java déjà installé si le nom de version lu dans `level.dat` correspond exactement et qu'aucune base manuelle n'est imposée. Sinon, indique son **JAR client…** ou un **Dossier d’assets…**. Le JAR n'est pas exécuté.
+- **Biomes** colore les biomes réellement enregistrés à la surface et permet d'en lire l'identifiant au survol. Si le format du monde ne fournit pas de valeur lue, Animatic Studio ne la devine pas. Un point lointain est un échantillon, pas une frontière de biome relevée au bloc près.
+- Dans **Packs de ressources**, Animatic Studio peut choisir un client Java déjà installé si le nom de version lu dans `level.dat` correspond exactement et qu'aucune base manuelle n'est imposée. Sinon, indique son **JAR client…** ou un **Dossier d’assets…**. Le JAR n'est pas exécuté.
 - Ajoute tes packs de ressources ZIP ou dossiers. **En haut = priorité maximale** au-dessus de la base. Le même ordre sert pour la carte et l'export. Certains modèles spéciaux ou textures de mods restent incomplets.
 
 ### Qualité et profils

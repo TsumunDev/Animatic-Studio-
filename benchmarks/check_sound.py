@@ -1,4 +1,4 @@
-"""Create an isolated SoundCraft spotting session from a Geonexis review."""
+"""Create an isolated SoundCraft spotting session from a Animatic Studio review."""
 import argparse
 from collections import Counter
 import json
@@ -45,7 +45,7 @@ def prepare(cli, review, output, stems=None):
     require(0 < len(entries) <= 999, "Use a shorter cue list")
     tracks = [{"kind": "audio", "name": name, "timebase": "samples",
                "format": "mono" if name == "Voix" and stems is None else "stereo"} for name in TRACKS]
-    commands = [("session.new", {"name": "Geonexis", "sample_rate": 48000, "template": "blank"}),
+    commands = [("session.new", {"name": "Animatic Studio", "sample_rate": 48000, "template": "blank"}),
                 ("setup.session", {"frame_rate": "24", "timecode_start": 0}),
                 ("track.new", {"rows": tracks})]
     for name, start, end, ruler in entries:

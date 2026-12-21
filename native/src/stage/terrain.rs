@@ -49,10 +49,11 @@ pub struct Source {
     origin: [i32; 3],
     brush: [u16; BLOCKS.len()],
     pub atlas: Arc<Atlas>,
+    pub relief_revision: Option<u64>,
 }
 
 use crate::map::MaterialColors;
-use geonexis::{
+use animatic_studio_engine::{
     inventory::real_dir,
     mesh::{Mode, Quad, mesh_section},
     world,
@@ -201,9 +202,41 @@ pub fn read(
         origin,
         brush,
         atlas: Default::default(),
+        relief_revision: None,
     })
 }
 impl Source {
+    pub(super) fn screening_colors(
+        &mut self,
+        project: &Project,
+        cancel: &AtomicBool,
+    ) -> Result<(), String> {
+        let Some(client) = &project.binding.assets else {
+            return Ok(());
+        };
+        let (blocks, biomes) = self.palette.screening_keys();
+        let packs = project
+            .binding
+            .packs
+            .iter()
+            .rev()
+            .cloned()
+            .collect::<Vec<_>>();
+        let mut colors = MaterialColors::default();
+        for (blocks, biomes) in blocks
+            .chunks(256)
+            .map(|blocks| (blocks, &[][..]))
+            .chain(biomes.chunks(256).map(|biomes| (&[][..], biomes)))
+        {
+            active(cancel)?;
+            let batch = project.tools.map_palette(client, &packs, blocks, biomes)?;
+            colors.blocks.extend(batch.blocks);
+            colors.water.extend(batch.water);
+        }
+        self.palette.set_screening_colors(colors);
+        Ok(())
+    }
+
     pub fn material_ready(&self, index: u8) -> bool {
         self.brush
             .get(usize::from(index))
@@ -288,6 +321,34 @@ impl Source {
         digest.update(self.palette.descriptions[id].as_bytes());
         Some((format!("{:x}", digest.finalize()), name))
     }
+    pub fn apply_relief(
+        &mut self,
+        revision: &crate::project::relief::Revision,
+    ) -> Result<(), String> {
+        let changes: Vec<_> = revision
+            .cells
+            .iter()
+            .filter(|c| self.contains(c.position))
+            .collect();
+        for change in &changes {
+            let state = self
+                .original_cell(change.position)
+                .and_then(|(_, n)| crate::project::relief::material(n));
+            if state != Some(change.before) || !self.material_ready(change.after) {
+                return Err(
+                    "Le relief de Carte ne correspond plus à la source Java ou aux packs du cadre."
+                        .into(),
+                );
+            }
+        }
+        for change in &changes {
+            self.volume
+                .put(change.position, self.brush[usize::from(change.after)]);
+        }
+        self.relief_revision = (!changes.is_empty()).then_some(revision.id);
+        Ok(())
+    }
+
     pub fn writable(&self, p: [i32; 3]) -> bool {
         self.contains(p) && !self.volume.missing_at(p)
     }
@@ -338,7 +399,7 @@ impl Source {
                         || (palette.water[id as usize].is_some()
                             && palette.get(id).shape == Shape::Liquid)
                     {
-                        geonexis::mesh::Block::Air
+                        animatic_studio_engine::mesh::Block::Air
                     } else {
                         palette.block(id)
                     }

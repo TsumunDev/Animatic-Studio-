@@ -53,7 +53,9 @@ impl Studio {
         let narrow = ctx.content_rect().width() < 920.;
         if ui
             .selectable_label(
-                self.desk.open && !(narrow && self.desk.inspector),
+                self.desk.open
+                    && !self.session.explorer.visible()
+                    && !(narrow && self.desk.inspector),
                 if narrow {
                     crate::studio::theme::label(ui.ctx(), "Lieux", "Places")
                 } else {
@@ -67,7 +69,12 @@ impl Studio {
             .clicked()
             || keys && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, places_key))
         {
-            self.desk.open = !self.desk.open || narrow && self.desk.inspector;
+            if self.session.explorer.visible() {
+                self.session.explorer.toggle();
+                self.desk.open = true;
+            } else {
+                self.desk.open = !self.desk.open || narrow && self.desk.inspector;
+            }
             if narrow {
                 self.desk.inspector = false;
             }
@@ -89,6 +96,9 @@ impl Studio {
             || keys && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, export_key))
         {
             self.desk.inspector = !self.desk.inspector;
+            if narrow && self.desk.inspector && self.session.explorer.visible() {
+                self.session.explorer.toggle();
+            }
         }
         ui.separator();
         ui.menu_button("Monde", |ui| self.world_menu(ui, &ctx));
@@ -273,7 +283,7 @@ impl Studio {
         ui.separator();
         let mut changed = false;
         for (name, destination) in [
-            ("Binaire Geonexis…", &mut self.args.geonexis),
+            ("Moteur Animatic Studio…", &mut self.args.engine),
             ("Blender…", &mut self.args.blender),
             ("Python…", &mut self.args.python),
             ("Pont Blender pipeline.py…", &mut self.args.pipeline),
@@ -291,8 +301,8 @@ impl Studio {
             ui.close();
         }
         if let Some(t) = &self.tools {
-            ui.label(format!("Moteur · {}", display_name(&t.geonexis)))
-                .on_hover_text(t.geonexis.display().to_string());
+            ui.label(format!("Moteur · {}", display_name(&t.engine)))
+                .on_hover_text(t.engine.display().to_string());
         }
     }
 }

@@ -1,7 +1,11 @@
 //! The desktop and the stdio server share the same versioned project and job services.
 mod controls;
 mod entry;
+mod episode_work;
+mod geography;
 mod preview;
+mod terrain_edit;
+
 mod search;
 use crate::{
     Studio, parse_y_bounds, presets,
@@ -49,6 +53,9 @@ pub(crate) struct Desk {
     failed: bool,
     capture: Option<PathBuf>,
     capture_at: Option<Instant>,
+    geography: geography::Geography,
+    pub(in crate::studio) relief: terrain_edit::Panel,
+    episode: episode_work::Panel,
 }
 impl Studio {
     pub(super) fn director(&mut self, ui: &mut egui::Ui) {
@@ -85,19 +92,68 @@ impl Studio {
         if desk.open
             && (!desk.inspector || ui.ctx().content_rect().width() >= 920.)
             && !self.stage.active()
+            && !self.session.explorer.visible()
         {
             egui::Panel::left("director")
                 .default_size(286.)
                 .min_size(254.)
                 .resizable(true)
                 .show(ui, |ui| {
-                    super::theme::strip(ui, "STUDIO   /   REPÉRAGE");
+                    ui.horizontal(|ui| {
+                        ui.strong("Lieux et prises");
+                        if super::theme::panel_close(ui) {
+                            desk.open = false;
+                        }
+                    });
                     egui::ScrollArea::vertical()
                         .id_salt("studio-desk")
                         .show(ui, |ui| desk.controls(self, ui));
                 });
         }
+        if self.world.is_some()
+            && !self.session.explorer.visible()
+            && (!desk.open || desk.inspector && ui.ctx().content_rect().width() < 920.)
+            && self.map_rail(ui, false)
+        {
+            desk.open = true;
+            if ui.ctx().content_rect().width() < 920. {
+                desk.inspector = false;
+            }
+        }
+        let overlay = self
+            .dimensions
+            .get(self.active_dimension)
+            .map(|d| desk.map_overlay(&d.id))
+            .unwrap_or_default();
+        self.viewport.set_geography(overlay);
         self.desk = desk;
+    }
+
+    pub(super) fn map_rail(&self, ui: &mut egui::Ui, export: bool) -> bool {
+        let (id, name, english, tip) = if export {
+            (
+                "map-export-rail",
+                "Réglages",
+                "Settings",
+                "Réglages d’export · F7",
+            )
+        } else {
+            ("map-places-rail", "Lieux", "Places", "Lieux et prises · F6")
+        };
+        let panel = if export {
+            egui::Panel::right(id)
+        } else {
+            egui::Panel::left(id)
+        };
+        panel
+            .resizable(false)
+            .exact_size(76.)
+            .show(ui, |ui| {
+                ui.add(egui::Button::new(super::theme::label(ui.ctx(), name, english)).truncate())
+                    .on_hover_text(tip)
+                    .clicked()
+            })
+            .inner
     }
 }
 impl Desk {
@@ -258,6 +314,7 @@ impl Desk {
                 app.assets_pinned = true;
                 app.first_wins_packs = p.binding.packs.clone();
                 app.home.remember(&p, &self.state, true);
+                self.geography.open(&p);
                 self.project = Some(p);
                 if create
                     && app
@@ -328,6 +385,23 @@ impl Desk {
             self.restore = Some((world.clone(), self.welt.take_open_bounds()));
             self.preview = None;
             app.use_world(world, ctx);
+        }
+        if self.episode.open
+            && let Some(project) = self.project.clone()
+            && let Some(dimension) = app
+                .dimensions
+                .get(app.active_dimension)
+                .map(|d| d.id.clone())
+            && app.world_root.as_ref() == Some(&project.binding.world)
+            && let Some(frame) = self.episode.show(
+                ctx,
+                &project,
+                &dimension,
+                &self.slate.series,
+                &self.slate.episode,
+            )
+        {
+            self.apply(app, ctx, &frame)?;
         }
         if !app.world_loading
             && let Some((path, crop)) = self.restore.take()
@@ -407,5 +481,12 @@ impl Desk {
         }
         self.capture(ctx);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+impl Desk {
+    pub(in crate::studio) fn test_scene_name(&mut self, scene: &str) {
+        self.slate.scene = scene.to_owned();
     }
 }

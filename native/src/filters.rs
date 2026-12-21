@@ -1,6 +1,6 @@
 //! Desktop edits, validated by the same grammar as the exporter.
+use animatic_studio_engine::rules::{GROUPS, Rules};
 use eframe::egui;
-use geonexis::rules::{GROUPS, Rules};
 
 #[derive(Default, Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields, default)]

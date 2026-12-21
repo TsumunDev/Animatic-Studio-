@@ -1,4 +1,4 @@
-# Geonexis 0.7.0 · grandes cartes Minecraft Java
+# Animatic Studio 0.7.0 · grandes cartes Minecraft Java
 
 [Accueil](../README.md) · [Feuille de route](feuille-de-route-java.md) · [Parité MiEx](parite-miex.md) · [Relevés du banc](../benchmarks/qa-0.7.0/)
 
@@ -6,8 +6,8 @@
 
 Ces fichiers de mesure restent sur la machine de test. Pour créer tes propres scènes depuis les sources, passe à la section suivante.
 
-1. Lance [Geonexis pour Windows](../README.md). Dans **Ouvrir un .blend…**, choisis `Geonexis-Java-1024-Zones.blend`. Le fichier contient les images, les prototypes et 1 024 collections de secteurs. Aucune dépendance à un dossier de secteurs. La 0.6.5 et la 0.6.9 restent installées sur le poste de référence.
-2. La vue démarre sur **Geonexis Foreground**, les 64 secteurs centraux. Dans l’Outliner, déplie **Geonexis Background** et active l’icône d’écran de la zone X/Z voulue. Les 16 zones portent les coordonnées Minecraft en blocs. Chaque zone contient au plus 8 × 8 secteurs. Les secteurs déjà au premier plan ne sont pas dupliqués. Survole la vue 3D et appuie sur **Début** pour recadrer les objets visibles. Masque les zones inutiles avec leur écran. Le filtrage de la colonne écran dépend des préférences si Blender ignore l’interface enregistrée.
+1. Lance [Animatic Studio pour Windows](../README.md). Dans **Ouvrir un .blend…**, choisis `Geonexis-Java-1024-Zones.blend`. Le fichier contient les images, les prototypes et 1 024 collections de secteurs. Aucune dépendance à un dossier de secteurs. La 0.6.5 et la 0.6.9 restent installées sur le poste de référence.
+2. La vue démarre sur **Animatic Studio Foreground**, les 64 secteurs centraux. Dans l’Outliner, déplie **Animatic Studio Background** et active l’icône d’écran de la zone X/Z voulue. Les 16 zones portent les coordonnées Minecraft en blocs. Chaque zone contient au plus 8 × 8 secteurs. Les secteurs déjà au premier plan ne sont pas dupliqués. Survole la vue 3D et appuie sur **Début** pour recadrer les objets visibles. Masque les zones inutiles avec leur écran. Le filtrage de la colonne écran dépend des préférences si Blender ignore l’interface enregistrée.
 3. L’écran agit sur la vue. Toutes les zones restent activées pour le rendu. Le fichier livré utilise le préréglage brut. Prévois le coût de la scène complète au rendu. **Solide / Texture** sert à naviguer. Vérifie les transparences en **Aperçu matériau**. Pour une zone plus petite entièrement affichée, le fichier de comparaison est `gx70dense.blend`.
 
 ## Exporter une autre sélection
@@ -20,16 +20,16 @@ Choisis **Monde…**, la dimension, le JAR client correspondant et les packs. Da
 
 ## Mesures Windows
 
-Windows 11, Ryzen 5 7535HS, 31,32 Gio, Blender 5.3.1, copie fermée de l’Overworld Java 26.3. Secteurs de 2 × 2 chunks. Hauteur intégrale −64…319. Aucune coupe de grottes, exclusion, entité, animation ou réduction de détail. Les deux modes Geonexis utilisent le client 26.3 et les mêmes règles de visibilité sur 512². Le témoin MiEx est celui du [banc précédent](export-069.md), commit `631e9fc2fde8c749bf59d4c3495492e62a83ef6c`, base 26.3 et BlenderEEVEE. Il passe par USD et l’extension Blender. Sa recompression est hors chronométrage. La colonne 1 024² porte sur quatre fois la surface.
+Windows 11, Ryzen 5 7535HS, 31,32 Gio, Blender 5.3.1, copie fermée de l’Overworld Java 26.3. Secteurs de 2 × 2 chunks. Hauteur intégrale −64…319. Aucune coupe de grottes, exclusion, entité, animation ou réduction de détail. Les deux modes Animatic Studio utilisent le client 26.3 et les mêmes règles de visibilité sur 512². Le témoin MiEx est celui du [banc précédent](export-069.md), commit `631e9fc2fde8c749bf59d4c3495492e62a83ef6c`, base 26.3 et BlenderEEVEE. Il passe par USD et l’extension Blender. Sa recompression est hors chronométrage. La colonne 1 024² porte sur quatre fois la surface.
 
-| Mesure | Geonexis 0.6.9 512² | Geonexis 0.7.0 512² | MiEx 512² | Geonexis 0.7.0 1 024² |
+| Mesure | Animatic Studio 0.6.9 512² | Animatic Studio 0.7.0 512² | MiEx 512² | Animatic Studio 0.7.0 1 024² |
 |---|---:|---:|---:|---:|
 | Export complet | 32,86 s | 18,44 s | 169,06 + 79,55 s | 67,97 s |
 | Fichier compressé | 119 883 920 o | 41 304 089 o | 165 788 773 o | 151 445 767 o |
 | Pic Rust échantillonné | 169,6 Mio | 57,7 Mio | — | 231,6 Mio |
 | Pic Blender pendant la création | 1,52 Gio | 1,70 Gio | 3,38 Gio | 1,76 Gio |
 | Faces stockées | 3 538 984 | 885 831 | 5 122 735 | 3 151 196 |
-| Faces évaluées Geonexis | 6 821 094 | 6 821 094 | — | 26 863 119 |
+| Faces évaluées Animatic Studio | 6 821 094 | 6 821 094 | — | 26 863 119 |
 | Premier dessin | 15,13 s | 12,32 s | 28,82 s | 14,90 s |
 | Vue au démarrage | entière | entière | entière | 64 secteurs sur 1 024 |
 | Images/s | 11,50 | 12,77 | 7,08 | 35,95 |
@@ -40,7 +40,7 @@ Les bornes en blocs sont X 2048…2559 et Z −768…−257 sur 512², X 2048…
 
 Sur 512², la taille baisse de 65,5 % et la durée observée de 43,9 % comparées à la 0.6.9. Les pics Blender augmentent malgré la réduction du stockage et de la mémoire Rust. Sur 1 024², le moteur 0.6.9 a refusé la grille au-delà de 384 Mio. Une première version 0.7.0 avec un seul interrupteur d’arrière-plan a pris 49,00 s et 45,68 images/s au premier plan. La vue complète de ce premier fichier a dépassé la limite de sécurité de 9 200 Mio du banc. Le processus d’essai a été arrêté, sans mesure de fluidité complète. Le fichier livré subdivise cet arrière-plan en seize zones. La scène reste à pleine définition.
 
-Chaque colonne rapporte un passage, cache non purgé. D’autres travaux pouvaient tourner sur la machine. Les écarts ne permettent pas d’attribuer un coût précis au zonage. Le pic Rust est un échantillonnage des processus moteur lancés pendant le banc, toutes les 90 ms environ. Les pics Blender utilisent le maximum résident Windows relevé durant le processus. Ils ne s’additionnent pas. La VRAM n’est pas mesurée. La vue tourne en Solide / Texture, 1 048 × 683, 35 dessins et 30 intervalles. MiEx et Geonexis n’ont pas les mêmes matériaux, biomes, fluides ou occlusions. Aucune conclusion de vitesse à rendu égal, aucun passage MiEx sur 1 024².
+Chaque colonne rapporte un passage, cache non purgé. D’autres travaux pouvaient tourner sur la machine. Les écarts ne permettent pas d’attribuer un coût précis au zonage. Le pic Rust est un échantillonnage des processus moteur lancés pendant le banc, toutes les 90 ms environ. Les pics Blender utilisent le maximum résident Windows relevé durant le processus. Ils ne s’additionnent pas. La VRAM n’est pas mesurée. La vue tourne en Solide / Texture, 1 048 × 683, 35 dessins et 30 intervalles. MiEx et Animatic Studio n’ont pas les mêmes matériaux, biomes, fluides ou occlusions. Aucune conclusion de vitesse à rendu égal, aucun passage MiEx sur 1 024².
 
 ## Contrôles de détail et fonctionnement
 
@@ -53,7 +53,7 @@ Chaque colonne rapporte un passage, cache non purgé. D’autres travaux pouvaie
 
 ## Reproduire les mesures
 
-Ces commandes de développement ne sont pas nécessaires pour ouvrir les scènes. Depuis Geonexis, fournir dans PowerShell les chemins locaux de Blender 5.3.1, du JAR 26.3, de la copie fermée du monde et d’un dossier de sortie distinct. Le banc démarre le chronomètre avant Blender et le termine à sa fermeture.
+Ces commandes de développement ne sont pas nécessaires pour ouvrir les scènes. Depuis Animatic Studio, fournir dans PowerShell les chemins locaux de Blender 5.3.1, du JAR 26.3, de la copie fermée du monde et d’un dossier de sortie distinct. Le banc démarre le chronomètre avant Blender et le termine à sa fermeture.
 
 ```powershell
 $engine = "releases/0.7.0/bin/geonexis-studio.exe"
@@ -70,6 +70,6 @@ $start = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()/1000
 & $blender --factory-startup --disable-autoexec --offline-mode -p 25 25 1280 800 "$out/1024.blend" --python-exit-code 1 --python benchmarks/viewport.py -- "$out/1024.viewport.json" $start
 ```
 
-Le témoin Geonexis utilise les mêmes bornes, le même JAR et la même origine avec `--expanded` à la place de `--dense`. Pour MiEx, les [commandes et réglages antérieurs](../benchmarks/qa-0.6.9/) font foi. Le banc de la vue ne doit être lancé que dans un processus de test dédié. L’option de test `--all-tiles` peut dépasser la mémoire disponible.
+Le témoin Animatic Studio utilise les mêmes bornes, le même JAR et la même origine avec `--expanded` à la place de `--dense`. Pour MiEx, les [commandes et réglages antérieurs](../benchmarks/qa-0.6.9/) font foi. Le banc de la vue ne doit être lancé que dans un processus de test dédié. L’option de test `--all-tiles` peut dépasser la mémoire disponible.
 
 Les deux projets Rust ont passé `cargo fmt`, `cargo check --locked --release`, `cargo test --locked --release`, `cargo clippy --locked --release --all-targets -- -D warnings` et `cargo build --locked --release` à la racine puis avec le manifeste natif. Le test externe `real_compact` utilise les variables définies dans [son scénario](../native/src/compact.rs). Les suites Python utilisent `python -B -m unittest discover -s studio` puis `-s studio/tests` avec le moteur, Blender et le JAR locaux. Le test de sortie de dossier par lien symbolique est ignoré sur ce Windows faute de prise en charge disponible. Les [résultats ciblés](../benchmarks/qa-0.7.0/tests.txt) distinguent les tests ignorés des tests exécutés.

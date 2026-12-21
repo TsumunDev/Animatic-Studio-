@@ -13,8 +13,8 @@ use crate::{
     project::{Project, State, canonical},
 };
 use cards::CardAction;
-pub(crate) use catalog::profile;
 use catalog::{Catalog, Entry};
+pub(crate) use catalog::{profile, profile_override};
 use covers::Covers;
 use eframe::egui::{self, RichText, Ui};
 use rfd::FileDialog;
@@ -31,6 +31,7 @@ pub(crate) enum Action {
     Create,
     World,
     Worlds,
+    Folder,
     ResumeWorld(PathBuf),
     ProjectFrom(PathBuf),
 }
@@ -50,6 +51,7 @@ pub(crate) struct Home {
     book: Catalog,
     worlds: worlds::Shelf,
     reveal_world: bool,
+    focus_search: bool,
     pub(super) stamp: Option<String>,
     pub(super) session_count: usize,
     pub(super) compact: bool,
@@ -332,17 +334,20 @@ impl Home {
             action = Some(Action::Worlds);
         }
 
-        ui.separator();
         if ui
-            .link(crate::studio::theme::label(
+            .button(crate::studio::theme::label(
                 ui.ctx(),
-                "Premiers pas",
-                "Getting started",
+                "Ouvrir un dossier…",
+                "Open folder…",
             ))
             .clicked()
         {
-            self.help = true;
+            action = Some(Action::Folder);
         }
+        if super::theme::search_button(ui, "Rechercher un projet").clicked() {
+            self.focus_search = true;
+        }
+        ui.separator();
         ui.menu_button(
             crate::studio::theme::label(ui.ctx(), "Affichage", "View"),
             |ui| {
@@ -361,6 +366,24 @@ impl Home {
             },
         );
         action
+    }
+
+    pub(super) fn help_button(&mut self, ui: &mut Ui, align_right: bool) {
+        let title = crate::studio::theme::label(ui.ctx(), "Premiers pas", "Getting started");
+        let remaining = ui.available_rect_before_wrap().width();
+        if align_right && remaining >= 165. {
+            let width = ui.fonts_mut(|f| {
+                f.layout_no_wrap(
+                    title.into(),
+                    egui::TextStyle::Body.resolve(ui.style()),
+                    ui.visuals().hyperlink_color,
+                )
+                .size()
+                .x
+            });
+            ui.add_space((remaining - width - 18.).max(0.));
+        }
+        self.help |= ui.link(title).clicked();
     }
 
     pub(crate) fn show(&mut self, ui: &mut Ui) -> Option<Action> {
@@ -564,8 +587,9 @@ impl Home {
                             "Search projects · Ctrl+F",
                         )),
                 );
-                if browsing
-                    && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::F))
+                if std::mem::take(&mut self.focus_search)
+                    || browsing
+                        && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::F))
                 {
                     search.request_focus();
                     self.cursor = None;

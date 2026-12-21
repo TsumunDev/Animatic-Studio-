@@ -77,7 +77,7 @@ class StudioTest(unittest.TestCase):
 
     def test_import_failure_cleans_temp_without_launching_gui(self):
         def fake_command(label, command, folder):
-            if label == "Geonexis":
+            if label == "Animatic Studio":
                 command[3].write_text("fake crop for mocked test")
                 return '{"quads":42}'
             self.assertEqual(label, "Blender")
@@ -120,7 +120,7 @@ class StudioTest(unittest.TestCase):
 
         def fake_command(label, command, folder):
             captures.append((label, command))
-            if label == "Geonexis":
+            if label == "Animatic Studio":
                 command[3].write_text("fake crop for mocked test")
                 return '{"quads":6}'
             (folder / "scene.blend").write_bytes(b"BLENDER fixture")

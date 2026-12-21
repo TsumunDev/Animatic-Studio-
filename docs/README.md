@@ -2,6 +2,8 @@
 
 ## Animatic Studio · Beta 2.2
 
+[Réalisation · Local review](HANDOFF/2.2.2-beta.md) · [Plateau et Blender · Local review](HANDOFF/2.2.1-beta.md)
+
 [Animatique · Local review](HANDOFF/2.2.0-beta.md) · [Fidélité · Local review](HANDOFF/2.1.2-beta.md)
 
 [Atelier · Local verification](HANDOFF/2.1.1-beta.md) · [Accueil · Local verification](HANDOFF/2.1.0-beta.md) · [Start on a new map](utilisation.md#start-on-a-new-map)
@@ -33,9 +35,9 @@ Start with the [Windows build and first export](../README.md). Open a closed cop
 | Export a large area to one file | [Navigation and recovery](utilisation.md#export-071) · [Compact export measurements](export-071.md) |
 | Filter blocks, exclude sectors or set an origin | [0.6.8 export tests](export-068.md) |
 | Benchmark viewport performance and memory | [Benchmark guide](../benchmarks/README.md) · [0.6.7 map tests](carte-067.md) |
-| Compare Geonexis with MiEx | [Feature coverage and source references](parite-miex.md) · [512 × 512 test](export-069.md) |
+| Compare Animatic Studio with MiEx | [Feature coverage and source references](parite-miex.md) · [512 × 512 test](export-069.md) |
 | Build, locate code or reproduce tests | [Architecture and quality checks](architecture-pratique.md) |
 | Continue development | [Current handoff](HANDOFF/README.md) · [Java roadmap](feuille-de-route-java.md) |
 | Review releases and translated commit messages | [Changelog](CHANGELOG.md) |
 
-Geonexis reads saves without modifying them. Historical reports describe their tested builds. Some detailed guides and reports are still in French.
+Animatic Studio reads saves without modifying them. Historical reports describe their tested builds. Some detailed guides and reports are still in French.

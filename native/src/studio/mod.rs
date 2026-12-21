@@ -1,5 +1,6 @@
 //! Native Studio: visible controls, bounded background jobs, and export routing.
 mod appearance;
+mod explorer;
 mod export;
 mod jobs;
 mod library;
@@ -13,6 +14,7 @@ pub(crate) use director::Desk;
 pub(crate) use ui::PackScan;
 pub(crate) mod home;
 mod landing;
+pub(crate) mod projection;
 mod session;
 #[cfg(test)]
 mod welcome_test;

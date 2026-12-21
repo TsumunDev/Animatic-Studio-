@@ -86,7 +86,7 @@ pub struct Preset {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ray_partition: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub appearance: Option<geonexis::appearance::Appearance>,
+    pub appearance: Option<animatic_studio_engine::appearance::Appearance>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub face_fusion: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -160,7 +160,7 @@ pub(crate) fn validate(preset: &Preset) -> Result<(), String> {
         &preset.entity_types,
         preset.appearance.as_ref().unwrap_or(&Default::default()),
     )?;
-    if !geonexis::world::entities::valid_types(&preset.entity_types) {
+    if !animatic_studio_engine::world::entities::valid_types(&preset.entity_types) {
         return Err("Types d’entités invalides ou dupliqués.".into());
     }
     if let Some(a) = &preset.appearance {
@@ -312,13 +312,15 @@ fn parse(bytes: &[u8]) -> Result<Vec<NamedPreset>, String> {
     }
     if root.get("schema").is_some_and(Value::is_string) {
         let envelope: Envelope = serde_json::from_value(value)
-            .map_err(|e| format!("Préréglage Geonexis invalide : {e}"))?;
+            .map_err(|e| format!("Préréglage Animatic Studio invalide : {e}"))?;
         if envelope.schema != PRESET_ID {
-            return Err("Cette version du format de préréglage Geonexis est inconnue.".into());
+            return Err(
+                "Cette version du format de préréglage Animatic Studio est inconnue.".into(),
+            );
         }
         validate(&envelope.settings)?;
         return Ok(vec![NamedPreset {
-            name: "Geonexis".into(),
+            name: "Animatic Studio".into(),
             loaded: LoadedPreset {
                 preset: envelope.settings,
                 warnings: Vec::new(),
@@ -359,7 +361,7 @@ fn parse(bytes: &[u8]) -> Result<Vec<NamedPreset>, String> {
         })
         .collect();
     if options.is_empty() {
-        return Err("Format inconnu : ouvre un préréglage Geonexis, miex_presets.json ou les réglages JSON MiEx.".into());
+        return Err("Format inconnu : ouvre un préréglage Animatic Studio, miex_presets.json ou les réglages JSON MiEx.".into());
     }
     Ok(options)
 }
@@ -404,7 +406,7 @@ fn meaningful(value: Option<&Value>) -> bool {
 
 // MiEx Preset.java / ExportData.java / ExportBounds.java at 631e9fc.
 // chunkSize is an edge length in Minecraft chunks; min/max coordinates are
-// inclusive blocks, not chunk indices except in the Geonexis native schema.
+// inclusive blocks, not chunk indices except in the Animatic Studio native schema.
 fn read_miex(root: &Map<String, Value>) -> LoadedPreset {
     let mut preset = Preset::default();
     let mut warnings = Vec::new();
@@ -443,7 +445,7 @@ fn read_miex(root: &Map<String, Value>) -> LoadedPreset {
             preset.tile_side = Some(side);
         } else {
             warnings.push(
-                "Taille des secteurs MiEx non importée : Geonexis accepte 1 à 8 chunks par côté."
+                "Taille des secteurs MiEx non importée : Animatic Studio accepte 1 à 8 chunks par côté."
                     .into(),
             );
         }
@@ -469,7 +471,7 @@ fn read_miex(root: &Map<String, Value>) -> LoadedPreset {
         "onlyIndividualBlocks",
     );
     if f.hide || f.fill {
-        warnings.push("Grottes adaptées au masque Geonexis. La recherche par énergie est disponible en export compact.".into());
+        warnings.push("Grottes adaptées au masque Animatic Studio. La recherche par énergie est disponible en export compact.".into());
     }
     if f.individual {
         warnings.push(
@@ -587,7 +589,7 @@ fn read_miex(root: &Map<String, Value>) -> LoadedPreset {
     }
     if meaningful(root.get("resourcePacks")) {
         warnings.push(
-            "Les packs MiEx sont référencés par UUID : ajoute-les manuellement dans Geonexis."
+            "Les packs MiEx sont référencés par UUID : ajoute-les manuellement dans Animatic Studio."
                 .into(),
         );
     }

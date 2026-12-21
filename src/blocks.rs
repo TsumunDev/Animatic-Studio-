@@ -15,7 +15,7 @@ pub mod compact;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 const HELP: &str =
-    "Usage: geonexis blocks <world-or-region-dir> <min-cx> <min-cz> <max-cx> <max-cz> [--vanilla-cull] [--y-range=MIN,MAX] [--xz-range=X0,Z0,X1,Z1] (max 64 chunks)";
+    "Usage: animatic-studio-engine blocks <world-or-region-dir> <min-cx> <min-cz> <max-cx> <max-cz> [--vanilla-cull] [--y-range=MIN,MAX] [--xz-range=X0,Z0,X1,Z1] (max 64 chunks)";
 const MAX_CHUNKS: i64 = 64;
 const MIN_Y: i32 = -2048;
 const MAX_Y: i32 = 2047;

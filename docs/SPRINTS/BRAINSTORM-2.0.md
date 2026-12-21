@@ -1,4 +1,4 @@
-# New World · Geonexis 2.0 discussion sheet
+# New World · Animatic Studio 2.0 discussion sheet
 
 [Start here](../HANDOFF/README.md) · [Sprint map](README.md) · [Decision table](SPRINT-STUDIO.md#decisions-for-a-real-design-session) · [Proposed release test](../feuille-de-route-java.md#proposed-20-acceptance-for-new-world)
 

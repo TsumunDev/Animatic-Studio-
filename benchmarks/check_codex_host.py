@@ -67,6 +67,48 @@ def offer_pose(cast, actor, args, raw, tool):
     print("Codex pose pending", actor["id"], cast["head"], pose, after, changes, flush=True)
 
 
+def scene_draft(cut, cast, cameras, raw, tool, phase):
+    registered = {c["id"]: c for c in cameras["cameras"]}
+    options = []
+    shots = cut["shots"]
+    assert len(shots) == 6
+    for row in shots:
+        options.append(dict(shot_id=row["id"], camera_id=row["camera_id"], keep=True))
+    for index, row in enumerate(shots):
+        old = registered.get(row["camera_id"])
+        if old is None or old["locked"] or row.get("locked") or row.get("linked"):
+            continue
+        choices = [c for c in registered.values() if not c["locked"] and c["id"] != old["id"]
+                   and c["view"]["ortho"] == old["view"]["ortho"]
+                   and abs(c["view"]["aspect"] - old["view"]["aspect"]) < 0.0001]
+        if choices:
+            edit = dict(shot_id=row["id"], camera_id=choices[0]["id"])
+            if row.get("end_camera_id") is not None:
+                edit["remove_motion"] = True
+            options[index] = edit
+            break
+    else:
+        raise AssertionError("Need a shot with an unlocked compatible alternate camera")
+    request = {key: cut[key] for key in ("session", "scope", "share_id", "rig_revision", "cut_revision")}
+    request.update(request_id=phase, actor_ids=[cast["actors"][0]["id"]],
+                   alternatives=[dict(motivation="Variante de lisibilité", shots=options)],
+                   scene_draft=dict(title="Scène complète"))
+    if phase == "scene-blocked":
+        request["scene_draft"]["unresolved"] = ["Rôle témoin introuvable"]
+    name = "propose_shot_group"
+    partial = request | dict(request_id="partial", alternatives=[dict(
+        motivation="Hors couverture", shots=options[:-1])])
+    assert raw(name, **partial).get("isError")
+    obsolete = request | dict(request_id="obsolete", rig_revision=cut["rig_revision"] - 1)
+    assert raw(name, **obsolete).get("isError")
+    result = tool(name, **request)
+    assert result["status"] == ("review_with_unresolved_resources" if phase == "scene-blocked" else "pending_desktop_review")
+    assert result["scene_draft"] == request["scene_draft"] and result["before"][0]["start"] == 0
+    assert len(result["before"]) == 6
+    assert tool(name, **request)["proposal_id"] == result["proposal_id"]
+    print("GX_SCENE_DRAFT", phase, "***", len(result["before"]), flush=True)
+
+
 def river_group(scene, cut, cast, cameras, raw, tool, phase):
     """Camera-only offers on the disposable 432-frame rehearsal."""
     assert cut["duration"] == 432 and cut["current"] == 3 and cut["head"] == 184
@@ -245,7 +287,7 @@ def check(args):
             status = send("mcpServerStatus/list", dict(**scope, serverName="geonexis",
                                                        detail="toolsAndAuthOnly"))
             servers = [entry for entry in status["data"] if entry["name"] == "geonexis"]
-            assert len(servers) == 1, "Geonexis is not registered"
+            assert len(servers) == 1, "Animatic Studio is not registered"
             tools = sorted(servers[0]["tools"])
             print("Codex inventory", tools, flush=True)
             assert tools == STUDIO_TOOLS
@@ -314,7 +356,9 @@ def check(args):
                             assert scene["share_id"] == cut["share_id"] == cameras["share_id"]
                             assert scene["here"]["source"] == "live"
                             assert deps["here"]["tools"]["mcp"] == "reachable"
-                            if args.group.startswith("river-"):
+                            if args.group.startswith("scene-"):
+                                scene_draft(cut, cast, cameras, raw, tool, args.group)
+                            elif args.group.startswith("river-"):
                                 river_group(scene, cut, cast, cameras, raw, tool, args.group)
                             else:
                                 shot_group(cut, raw, tool, args.group)
@@ -406,7 +450,7 @@ if __name__ == "__main__":
     parser.add_argument("--profile", type=Path, help="Override the local profile for this test process only")
     parser.add_argument("--expect-block", help="Require a matching selected block label during sharing")
     parser.add_argument("--watch", type=int, default=0, choices=range(301), metavar="SECONDS")
-    parser.add_argument("--group", choices=("stale", "fresh", "retry", "reconnect", "river-stale", "river-fresh"), help="Disposable shot group review")
+    parser.add_argument("--group", choices=("stale", "fresh", "retry", "reconnect", "river-stale", "river-fresh", "scene-ready", "scene-blocked"), help="Disposable shot group review")
     parser.add_argument("--shot", action="store_true", help="Two offers for the disposable two-player cut")
     parser.add_argument("--propose", action="store_true", help="Only with a shared disposable stage")
     pose = parser.add_mutually_exclusive_group()

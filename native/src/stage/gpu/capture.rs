@@ -14,14 +14,14 @@ pub(in crate::stage) struct Capture {
 }
 
 impl Capture {
-    pub(in crate::stage) fn encode([w, h]: [u32; 2], pixels: Vec<u8>) -> Option<Vec<u8>> {
+    pub(in crate::stage) fn encode([w, h]: [u32; 2], pixels: impl AsRef<[u8]>) -> Option<Vec<u8>> {
         let mut bytes = Vec::new();
         let mut encoder = png::Encoder::new(&mut bytes, w, h);
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_compression(png::Compression::Fast);
         encoder.set_source_srgb(png::SrgbRenderingIntent::Perceptual);
         let mut writer = encoder.write_header().ok()?;
-        writer.write_image_data(&pixels).ok()?;
+        writer.write_image_data(pixels.as_ref()).ok()?;
         writer.finish().ok()?;
         Some(bytes)
     }
@@ -46,6 +46,83 @@ impl Capture {
 }
 
 impl Scene {
+    pub(in crate::stage) fn capture_board(
+        &self,
+        ctx: &egui::Context,
+        composition: &egui::Context,
+        output: egui::FullOutput,
+        size: [u32; 2],
+    ) -> R<Capture> {
+        use eframe::egui_wgpu::{Renderer, RendererOptions, ScreenDescriptor};
+        let state = &self.render.state;
+        let device = &state.device;
+        let cap = device.limits().max_texture_dimension_2d;
+        if size.iter().any(|&v| v == 0 || v > cap)
+            || u64::from(size[0]) * u64::from(size[1]) > 12_000_000
+        {
+            output.drop_without_applying_deltas();
+            return Err("Planche trop grande. Choisis moins de vignettes.".into());
+        }
+        let format = w::TextureFormat::Rgba8Unorm;
+        let texture = device.create_texture(&w::TextureDescriptor {
+            label: Some("Storyboard board"),
+            size: w::Extent3d {
+                width: size[0],
+                height: size[1],
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: w::TextureDimension::D2,
+            format,
+            usage: w::TextureUsages::RENDER_ATTACHMENT | w::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let mut renderer = Renderer::new(device, format, RendererOptions::PREDICTABLE);
+        let screen = ScreenDescriptor {
+            size_in_pixels: size,
+            pixels_per_point: output.pixels_per_point,
+        };
+        let primitives = composition.tessellate(output.shapes, output.pixels_per_point);
+        for (id, delta) in &output.textures_delta.set {
+            for image in delta {
+                renderer.update_texture(device, &state.queue, *id, image);
+            }
+        }
+        let mut encoder = device.create_command_encoder(&Default::default());
+        let commands =
+            renderer.update_buffers(device, &state.queue, &mut encoder, &primitives, &screen);
+        state.queue.submit(commands);
+        let view = texture.create_view(&Default::default());
+        {
+            let pass = encoder.begin_render_pass(&w::RenderPassDescriptor {
+                label: Some("Storyboard board"),
+                color_attachments: &[Some(w::RenderPassColorAttachment {
+                    view: &view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: w::Operations {
+                        load: w::LoadOp::Clear(w::Color::BLACK),
+                        store: w::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            renderer.render(&mut pass.forget_lifetime(), &primitives, &screen);
+        }
+        let (buffer, result) = stills::read_texture(state, ctx, &texture, size, encoder);
+        Ok(Capture {
+            device: device.clone(),
+            started: Instant::now(),
+            buffer,
+            result,
+            size,
+        })
+    }
+
     pub(in crate::stage) fn capture(&mut self, ctx: &egui::Context, view: View) -> R<Capture> {
         self.read_frame(ctx, view, false)
     }

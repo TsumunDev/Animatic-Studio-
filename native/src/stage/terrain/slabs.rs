@@ -1,7 +1,7 @@
 //! Validated Java slab and stair faces. One descriptor per state, shared across biomes.
 use super::{Mesh, Palette, Volume};
 use crate::stage::textures::Atlas;
-use geonexis::mesh::Block;
+use animatic_studio_engine::mesh::Block;
 use serde::Deserialize;
 
 // The terrain vertex alpha byte carries a surface class, never the PNG opacity.

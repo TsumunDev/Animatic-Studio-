@@ -52,7 +52,8 @@ def compose(stage, directory):
     root.GetPayloads().AddPayload("./scene.usdc", Sdf.Path("/Geonexis"))
     terrain, entities = [], []
     for child in stage.GetDefaultPrim().GetChildren():
-        if child.GetName() in ("Geonexis_Foreground", "Geonexis_Background"):
+        if child.GetName() in ("Animatic_Studio_Foreground", "Animatic_Studio_Background",
+                               "Geonexis_Foreground", "Geonexis_Background"):
             terrain.append(child.GetPath())
         elif child.HasAttribute("geonexis:gx_entity_id"):
             entities.append(child.GetPath())
@@ -61,7 +62,7 @@ def compose(stage, directory):
         choices.update(terrain=entities, entities=terrain)
     if len(terrain) == 2:
         for target in terrain:
-            label = target.name.removeprefix("Geonexis_").lower()
+            label = target.name.rsplit("_", 1)[-1].lower()
             choices[label] = [p for p in terrain if p != target]
     variants = root.GetVariantSets().AddVariantSet("content")
     for mode, hidden in choices.items():

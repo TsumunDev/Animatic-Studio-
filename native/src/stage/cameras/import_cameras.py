@@ -1,4 +1,4 @@
-"""Import a Geonexis camera registry into the matching Blender take in memory.
+"""Import a Animatic Studio camera registry into the matching Blender take in memory.
 
 Open a copy of the take and select the registry for the same world and location.
 Use Blender's Text Editor or pass the registry after the CLI '--' separator.
@@ -38,9 +38,9 @@ def import_cameras(scene, registry):
     # Validate the origin and all records before adding Blender objects.
     origin = list(scene.get("geonexis_world_origin_xyz", []))
     if scene.get("geonexis_compact") != 1 or len(origin) != 3:
-        raise ValueError("Open the matching compact Geonexis take")
+        raise ValueError("Open the matching compact Animatic Studio take")
     if any(type(value) is not int for value in origin):
-        raise ValueError("Invalid Geonexis origin")
+        raise ValueError("Invalid Animatic Studio origin")
     with Path(registry).open("rb") as file:
         payload = file.read(256 * 1024 + 1)
     if len(payload) > 256 * 1024:
@@ -79,7 +79,7 @@ def import_cameras(scene, registry):
     if active is not None and (type(active) is not int or active not in checked):
         raise ValueError("The active camera is absent")
 
-    collection = bpy.data.collections.new("Geonexis · Caméras")
+    collection = bpy.data.collections.new("Animatic Studio · Caméras")
     scene.collection.children.link(collection)
     result = {}
     for ident, camera in checked.items():
@@ -118,6 +118,6 @@ def import_cameras(scene, registry):
 
 if __name__ == "__main__":
     if "--" not in sys.argv or len(sys.argv[sys.argv.index("--") + 1:]) != 1:
-        raise SystemExit("Pass the Geonexis registry after --")
+        raise SystemExit("Pass the Animatic Studio registry after --")
     cameras = import_cameras(bpy.context.scene, sys.argv[-1])
     print(f"GX_CAMERAS_IMPORTED {len(cameras)}", flush=True)

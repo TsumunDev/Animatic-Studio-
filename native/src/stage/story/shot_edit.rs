@@ -121,16 +121,22 @@ impl Board {
 // Alternatives change snapshots only. Keep the edit boundary stricter than the single-shot inspector.
 fn stage_group(cut: &mut Cut, rig: &Rig, edits: &[ShotEdit]) -> R<()> {
     let bad = "Sélection de plans invalide ou caméra verrouillée.";
-    if !(1..=4).contains(&edits.len()) {
+    if !(1..=16).contains(&edits.len()) {
         return Err(bad.into());
     }
     let first = cut.shot_index(edits[0].shot_id)?;
     for (offset, edit) in edits.iter().enumerate() {
         let shot = cut.shots.get(first + offset).ok_or(bad)?;
-        let camera = edit.camera.as_ref().ok_or(bad)?;
-        if edit.roll != 0
-            || edit.tracking.is_some()
-            || shot.id != edit.shot_id
+        if edit.roll != 0 || edit.tracking.is_some() || shot.id != edit.shot_id {
+            return Err(bad.into());
+        }
+        let Some(camera) = edit.camera.as_ref() else {
+            if edit.movement.is_some() {
+                return Err(bad.into());
+            }
+            continue;
+        };
+        if shot.card.protects_performance()
             || shot.cameras().any(|c| c.locked)
             || shot.camera.view.ortho != camera.view.ortho
             || (shot.camera.view.aspect - camera.view.aspect).abs() > 0.0001
@@ -234,7 +240,7 @@ mod tests {
                     regions: vec![],
                 }],
                 tools: crate::Tools {
-                    geonexis: PathBuf::new(),
+                    engine: PathBuf::new(),
                     pipeline: PathBuf::new(),
                     python: None,
                     blender: None,

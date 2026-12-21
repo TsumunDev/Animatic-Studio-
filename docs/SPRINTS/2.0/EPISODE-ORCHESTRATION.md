@@ -2,9 +2,54 @@
 
 **Builds on** 2.2.5 and 2.3.0. **Demonstrable result** Go from an explicit script handoff to a complete two-scene draft with observable progress even when the studio window closes.
 
-**Status · Product design.** [Sprint index](../README.md) · [Roadmap](../../feuille-de-route-java.md#after-20) · [Codex review baseline](CODEX-REVIEW.md) · [Directing and coverage](DIRECTING-AND-COVERAGE.md)
+**Status · Local candidate for saved-scene review passes.** [Sprint index](../README.md) · [Roadmap](../../feuille-de-route-java.md#after-20) · [Codex review baseline](CODEX-REVIEW.md) · [Directing and coverage](DIRECTING-AND-COVERAGE.md)
 
 Give the writing team an editable episode draft assembled by agents from their script, staging direction and verified sources. Preserve direct human editing and explicit approval where artistic or production authority matters.
+
+## Local candidate
+
+In **Carte → Lieux et prises → Agents · Épisode**, explicitly hand over a
+local script and staging instructions. The project keeps the pinned text,
+in-order scene selections, linked route notes and saved shot revisions. A
+separate worker verifies the selected Java chunks and prepares a review for
+each scene. The panel plays timed cards using existing shot durations and
+cue annotations. It can take the director back to the editable scene on
+Carte. Missing terrain or missing cuts produce labelled cards. Later
+handoffs can reuse compatible scene results. A superseded cut is displayed
+as a conflict.
+
+The same durable passage is available to the local connector with
+`episode_passes`, `start_episode_draft` and `control_episode_draft`.
+Starting and controlling a pass require explicit project edit mode. Up to
+16 passes are kept in `episode-work-v1` under the bound project. The playable card review
+covers saved shots and fallback beats. Live script synchronization, agent
+generation of new 3D cuts, language variants and production assembly
+remain open.
+
+### Local verification
+
+The Windows package `releases/2.5.0-beta-orchestre-r2` prepared a copy of
+La vallée with two neighbouring registered frames and two saved six-shot
+cuts. A local editor submitted the script, closed its connection and a
+separate observer reopened the two results. Both cuts kept 432 frames
+each, the pinned script and a locked cue. The linked route note was
+visible in the pass record. A read-only client and a stale map revision
+were refused.
+
+In a copied task record, a worker interruption recovered the same pass
+on attempt 2. A separate 12-scene pass on the copied Welt snapshot
+was stopped while active and resumed under the same ID. A later handoff
+changed one excerpt and reused the other
+scene. A manual recut during the interrupted pass came back as a
+conflict while the other scene stayed reviewable. A third scene with
+missing Java terrain displayed a labelled 72-frame sketch. The two
+original copied cuts and geography had identical digests at the end.
+The r2 package rereads committed state after acquiring a released
+worker lease, so a finishing worker is reported as ready.
+
+The native `episode_panel_reopens_a_real_pass` rehearsal opened the
+same review on Carte, played and stopped the cards, then restored
+the neighbouring frame from its scene link.
 
 ## Confirmed workflow
 

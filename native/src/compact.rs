@@ -16,7 +16,7 @@ pub struct Options {
     pub focus: bool,
     pub entity_types: Vec<String>,
     pub motion: crate::motion::Motion,
-    pub appearance: geonexis::appearance::Appearance,
+    pub appearance: animatic_studio_engine::appearance::Appearance,
     pub ray_partition: bool,
     pub disable_fusion: bool,
     pub exceptions: Vec<String>,
@@ -134,7 +134,7 @@ impl Progress {
         };
         if let (Ok(done), Ok(total)) = (a.parse::<u64>(), b.parse::<u64>())
             && done <= total
-            && total <= geonexis::blocks::compact::MAX_CHUNKS
+            && total <= animatic_studio_engine::blocks::compact::MAX_CHUNKS
             && total > 0
         {
             self.steps.store((total << 32) | done, Ordering::Relaxed);
@@ -279,7 +279,7 @@ mod tests {
         let world = folder.join("snapshot");
         fs::create_dir(&world).unwrap();
         let region = world.join("r.4.-2.mca");
-        let source = geonexis::world::region_dir(&path("GX_WORLD"))
+        let source = animatic_studio_engine::world::region_dir(&path("GX_WORLD"))
             .unwrap()
             .join("r.4.-2.mca");
         fs::copy(&source, &region).unwrap();

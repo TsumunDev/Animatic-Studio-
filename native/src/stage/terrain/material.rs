@@ -1,5 +1,5 @@
 use crate::map::{MaterialColors, stage_swatch};
-use geonexis::mesh::Block;
+use animatic_studio_engine::mesh::Block;
 use std::collections::{BTreeMap, HashMap};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -170,6 +170,43 @@ impl Palette {
         self.names.push(id.into());
         self.materials.push(mat);
         Ok(index)
+    }
+
+    pub(super) fn screening_keys(&self) -> (Vec<String>, Vec<String>) {
+        use std::collections::BTreeSet;
+        let blocks = self
+            .names
+            .iter()
+            .filter(|name| crate::map::valid_block_name(name))
+            .cloned()
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let biomes = self
+            .biome
+            .iter()
+            .flatten()
+            .filter(|name| crate::map::valid_block_name(name))
+            .cloned()
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        (blocks, biomes)
+    }
+
+    pub(super) fn set_screening_colors(&mut self, colors: MaterialColors) {
+        self.colors = colors;
+        self.shapes.clear();
+        for index in 1..self.materials.len() {
+            let name = &self.names[index];
+            if let Some(material) = resolve(&self.colors, name, self.biome[index].as_deref()) {
+                self.materials[index] = material;
+                self.geometry[index] = *self
+                    .shapes
+                    .entry((name.clone(), material, self.axes[index]))
+                    .or_insert(index as u16);
+            }
+        }
     }
 
     pub fn stage_states(&self) -> Vec<JavaState> {

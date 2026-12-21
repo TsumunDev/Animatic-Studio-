@@ -1,10 +1,10 @@
-# Geonexis 0.6.8 · décider du contenu et ouvrir une seule scène
+# Animatic Studio 0.6.8 · décider du contenu et ouvrir une seule scène
 
 [Accueil](../README.md) · [Parité MiEx](parite-miex.md) · [Navigation et mesures de la carte](carte-067.md)
 
 ## Parcours Windows
 
-1. Lance Geonexis 0.6.8 puis **Monde…** sur une copie Java fermée. Choisis la dimension et confirme le client Java et les packs. La première ligne des packs a priorité.
+1. Lance Animatic Studio 0.6.8 puis **Monde…** sur une copie Java fermée. Choisis la dimension et confirme le client Java et les packs. La première ligne des packs a priorité.
 2. Sélectionne à la souris ou via **Bornes…**. Les X/Z du cadre sont en chunks. **Ctrl+clic** retire un secteur de toute hauteur. Un second Ctrl+clic sur la même case le rétablit. La taille du secteur se règle dans **Réglages avancés**. Les volumes restent en coordonnées absolues si le cadre change. Une exclusion rognée au bord reste limitée à son rectangle initial.
 3. Choisis **Blender (.blend)** et les textures. Dans **Réglages avancés → Contenu de l’export**, précise les filtres. La mention « filtres actifs » remplace le libellé de ce bouton quand un réglage est actif. Les réglages de carte ne réduisent pas le détail 3D.
 4. Laisse **Ouvrir Blender après l’export** coché. Clique sur **Exporter…**, choisis un nom de fichier neuf en dehors de la sauvegarde et des ressources. Par exemple, pour `Village.blend`, réserve aussi le nom `Village.secteurs`. Si l’export passe par des secteurs, ce dossier reste disponible pour la reprise. Le fichier final contient ses images et ses objets locaux. Il peut être ouvert sans ce dossier.
@@ -31,7 +31,7 @@ Les volumes et l’origine sont réinitialisés au changement de dimension. Vér
 
 Dans le [clone de référence](parite-miex.md), [USDConverter](https://github.com/BramStoutProductions/MiEx/blob/631e9fc2fde8c749bf59d4c3495492e62a83ef6c/src/nl/bramstout/mcworldexporter/export/usd/USDConverter.java) rédige une scène USD principale avec les données des secteurs, des variantes proxy et render, et des références ou PointInstancer selon les options. [MiExImport.py](https://github.com/BramStoutProductions/MiEx/blob/631e9fc2fde8c749bf59d4c3495492e62a83ef6c/extras/Blender/BlenderAddon/MiExImport.py) choisit la variante, importe à l’échelle 1/16, demande à Blender de réutiliser les matériaux existants et traite la visibilité des proxies et de l’arrière-plan. Le .blend du banc est enregistré après cet import. Le Java du clone ne l’écrit pas directement.
 
-Geonexis utilise son propre moteur Rust pour le monde, le filtrage, les états protégés, les masques de faces, les volumes, les modèles statiques de coffres et crânes et la décision d’assemblage. Le lecteur de ressources Java, le traitement des secteurs et la création des scènes utilisent encore les scripts Python existants. Au-delà de huit chunks texturés, avec origine imposée ou premier plan marqué, la fenêtre prépare les secteurs en arrière-plan puis assemble les objets localement. Les images partagent la même empreinte, le même identifiant et les mêmes paramètres de couleur et d’alpha. Pour les lots fraîchement générés, les shaders identiques de même image et teinte partagent un matériau. Le pont compresse la scène assemblée sans perte et relit sa table de données avant publication.
+Animatic Studio utilise son propre moteur Rust pour le monde, le filtrage, les états protégés, les masques de faces, les volumes, les modèles statiques de coffres et crânes et la décision d’assemblage. Le lecteur de ressources Java, le traitement des secteurs et la création des scènes utilisent encore les scripts Python existants. Au-delà de huit chunks texturés, avec origine imposée ou premier plan marqué, la fenêtre prépare les secteurs en arrière-plan puis assemble les objets localement. Les images partagent la même empreinte, le même identifiant et les mêmes paramètres de couleur et d’alpha. Pour les lots fraîchement générés, les shaders identiques de même image et teinte partagent un matériau. Le pont compresse la scène assemblée sans perte et relit sa table de données avant publication.
 
 Le regroupement automatique est limité à 128 fichiers sources, 12 millions de faces et 1 536 Mio de fichiers sources. Ces bornes ne prédisent pas le pic réel en RAM. Au-delà, le sélecteur s’ouvre. L’assemblage ne supprime ni secteur ni hauteur. Les limites de densité d’un fichier texturé direct peuvent encore exiger le mode par secteurs sur une petite zone. Les joints de deux secteurs indépendants peuvent garder des faces internes en double.
 
@@ -41,19 +41,19 @@ Copie Java 26.3, même machine que le [banc carte](carte-067.md). Tests individu
 
 ### Même zone de 32 × 32 blocs avec GXOverride
 
-X 2160…2191, Z −528…−497, colonnes entières, sans suppression de grottes, sans LOD, entités ni animation de blocs. MiEx a recalculé son origine à (2175,160,−512) et utilise BlenderEEVEE au-dessus de la base. Geonexis utilise le client et le même pack d’herbes, avec une origine à (2160,0,−528). Les cadrages, matériaux, liquides et méthodes de regroupement diffèrent. Comparaison de parcours, sans conclusion de vitesse à qualité égale.
+X 2160…2191, Z −528…−497, colonnes entières, sans suppression de grottes, sans LOD, entités ni animation de blocs. MiEx a recalculé son origine à (2175,160,−512) et utilise BlenderEEVEE au-dessus de la base. Animatic Studio utilise le client et le même pack d’herbes, avec une origine à (2160,0,−528). Les cadrages, matériaux, liquides et méthodes de regroupement diffèrent. Comparaison de parcours, sans conclusion de vitesse à qualité égale.
 
 | Parcours | Production puis conversion ou assemblage | Faces | Octets du .blend | Ouverture | Pic résident de la vue | Médiane / p95 du dessin |
 |---|---:|---:|---:|---:|---:|---:|
 | MiEx, import render puis sauvegarde | 14,05 + 7,40 s | 35 069 | 13 145 610 | 8,20 s | 768 Mio | 12,95 / 19,75 ms |
-| Geonexis avant, lot subdivisé | 237,63 + 6,67 s | 1 233 370 | 110 166 051 | 10,46 s | 1 049 Mio | 11,94 / 14,98 ms |
-| Geonexis 0.6.8, fichier direct | 17,15 s | 167 372 | 18 648 435 | 8,01 s | 742 Mio | 10,89 / 14,93 ms |
+| Animatic Studio avant, lot subdivisé | 237,63 + 6,67 s | 1 233 370 | 110 166 051 | 10,46 s | 1 049 Mio | 11,94 / 14,98 ms |
+| Animatic Studio 0.6.8, fichier direct | 17,15 s | 167 372 | 18 648 435 | 8,01 s | 742 Mio | 10,89 / 14,93 ms |
 
-L’export direct du candidat est passé sous le plafond de densité. La différence avec le lot antérieur comprend le changement de parcours. [Contrôle dédié](../benchmarks/verify_overlay.py) sur les deux scènes Geonexis, mêmes 79 images intégrées par empreinte, même ancre et mêmes 20 736 faces Grassrise avec coordonnées et UV arrondies à quatre décimales. Ce contrôle ne valide pas toute la géométrie de la scène. Les trois alertes du candidat concernent les fluides, leur superposition et le recours possible au cube de secours. Les mesures précèdent l’ajout des coffres et crânes statiques.
+L’export direct du candidat est passé sous le plafond de densité. La différence avec le lot antérieur comprend le changement de parcours. [Contrôle dédié](../benchmarks/verify_overlay.py) sur les deux scènes Animatic Studio, mêmes 79 images intégrées par empreinte, même ancre et mêmes 20 736 faces Grassrise avec coordonnées et UV arrondies à quatre décimales. Ce contrôle ne valide pas toute la géométrie de la scène. Les trois alertes du candidat concernent les fluides, leur superposition et le recours possible au cube de secours. Les mesures précèdent l’ajout des coffres et crânes statiques.
 
 ### Grande carte de 512 × 512 blocs
 
-X 2048…2559, Z −768…−257, hauteur −64…319 côté MiEx, origine recalculée (2303,185,−512). MiEx a terminé en 169,06 s puis 79,55 s de conversion Blender, pour 5 122 735 faces et 1 352 944 259 octets. Ouverture 31,07 s, pic résident de la vue 5 791 Mio, dessin médian 179,64 ms et p95 235,24 ms. La tentative Geonexis antérieure s’est interrompue au secteur 62 sur 256 après 700,85 s. Aucune durée complète ni taille finale Geonexis mesurée ici. Un lot de 256 fichiers dépasse également le plafond de regroupement automatique actuel. Il reste à comparer des traitements à qualité égale et à réduire le coût du lancement de Blender par secteur.
+X 2048…2559, Z −768…−257, hauteur −64…319 côté MiEx, origine recalculée (2303,185,−512). MiEx a terminé en 169,06 s puis 79,55 s de conversion Blender, pour 5 122 735 faces et 1 352 944 259 octets. Ouverture 31,07 s, pic résident de la vue 5 791 Mio, dessin médian 179,64 ms et p95 235,24 ms. La tentative Animatic Studio antérieure s’est interrompue au secteur 62 sur 256 après 700,85 s. Aucune durée complète ni taille finale Animatic Studio mesurée ici. Un lot de 256 fichiers dépasse également le plafond de regroupement automatique actuel. Il reste à comparer des traitements à qualité égale et à réduire le coût du lancement de Blender par secteur.
 
 ### Contrôles de livraison
 

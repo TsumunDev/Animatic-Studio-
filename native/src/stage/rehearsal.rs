@@ -125,7 +125,17 @@ impl Rehearsal {
     fn frame(&mut self, name: &str) -> Vec<u8> {
         let ctx = self.ctx.clone();
         let live = self.edit();
-        let ([w, h], pixels) = capture_frame(&mut live.scene, &ctx, live.rig.free);
+        let lens = live
+            .eye_subject
+            .and_then(|id| {
+                live.board
+                    .doc
+                    .cut
+                    .cast
+                    .actor_eye(id, live.board.doc.pos.head, live.rig.free)
+            })
+            .unwrap_or(live.rig.free);
+        let ([w, h], pixels) = capture_frame(&mut live.scene, &ctx, lens);
         let file = fs::File::create_new(self.profile.join(format!("{name}.png"))).unwrap();
         let mut encoder = png::Encoder::new(file, w, h);
         encoder.set_color(png::ColorType::Rgba);

@@ -1,4 +1,4 @@
-# Geonexis : du chunk au plan Blender
+# Animatic Studio : du chunk au plan Blender
 
 ## Décision de découpage
 

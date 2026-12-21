@@ -1,7 +1,7 @@
 //! Read folder names on demand. Only the world selected by the user is indexed.
 use crate::display_name;
+use animatic_studio_engine::inventory::real_dir;
 use eframe::egui;
-use geonexis::inventory::real_dir;
 use std::{
     collections::BTreeMap,
     fs,

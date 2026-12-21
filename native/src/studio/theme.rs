@@ -5,6 +5,14 @@ mod shortcuts;
 pub(crate) use chrome::{details, label, settings_open, stage_top, tool_status, top, workshop};
 use eframe::egui::{self, Color32 as C, Stroke, vec2};
 pub(crate) use shortcuts::{key, key_label};
+pub(crate) fn copy_board_style(source: &egui::Context, target: &egui::Context) {
+    for theme in [egui::Theme::Dark, egui::Theme::Light] {
+        target.set_style_of(theme, source.style_of(theme));
+    }
+    target.set_theme(source.theme());
+    font::install(target);
+}
+
 pub(crate) fn init(ctx: &egui::Context) {
     font::install(ctx);
     chrome::restore(ctx);
@@ -156,4 +164,31 @@ pub fn strip(ui: &mut egui::Ui, name: &str) {
             ui.set_min_width(ui.available_width());
             ui.label(egui::RichText::new(name).strong().monospace());
         });
+}
+
+pub(crate) fn destructive(ui: &mut egui::Ui, button: egui::Button<'_>) -> egui::Response {
+    ui.scope(|ui| {
+        let red = egui::Color32::from_rgb(255, 104, 104);
+        ui.visuals_mut().widgets.hovered.fg_stroke.color = red;
+        ui.visuals_mut().widgets.active.fg_stroke.color = red;
+        ui.add(button)
+    })
+    .inner
+}
+
+pub(super) fn panel_close(ui: &mut egui::Ui) -> bool {
+    destructive(ui, egui::Button::new("×").frame(false))
+        .on_hover_text(label(ui.ctx(), "Replier le volet", "Collapse panel"))
+        .clicked()
+}
+
+pub(super) fn search_button(ui: &mut egui::Ui, title: &str) -> egui::Response {
+    let response = ui.add_sized([23., 23.], egui::Button::new(""));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), title));
+    let center = response.rect.center() - vec2(1.6, 1.6);
+    let pen = ui.style().interact(&response).fg_stroke;
+    ui.painter().circle_stroke(center, 4., pen);
+    ui.painter()
+        .line_segment([center + vec2(2.9, 2.9), center + vec2(6.7, 6.7)], pen);
+    response.on_hover_text(title)
 }

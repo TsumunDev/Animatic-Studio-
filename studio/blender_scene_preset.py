@@ -1,4 +1,4 @@
-"""Non-destructive scene framing and daylight defaults for Geonexis .blend files."""
+"""Non-destructive scene framing and daylight defaults for Animatic Studio .blend files."""
 
 from itertools import product
 from math import isfinite, radians
@@ -35,7 +35,7 @@ def _rig_collection(bpy, scene):
     for col in scene.collection.children:
         if col.get(_ID) == "collection":
             return col
-    col = bpy.data.collections.new("Geonexis | Caméra et lumière")
+    col = bpy.data.collections.new("Animatic Studio | Caméra et lumière")
     col[_ID] = "collection"
     scene.collection.children.link(col)
     return col
@@ -62,7 +62,7 @@ def _camera(bpy, col, scene, low, high, direction, padding):
     aspect = scene.render.resolution_x / scene.render.resolution_y
     width = max(size[0], size[1] * aspect, 1.0) * padding
     distance = depth + max(8.0, size[2] * 0.40, width * 0.60)
-    camera = _rig_object(bpy, col, "camera", "Geonexis | Caméra", bpy.data.cameras.new, "CAMERA")
+    camera = _rig_object(bpy, col, "camera", "Animatic Studio | Caméra", bpy.data.cameras.new, "CAMERA")
     camera.location = center + back * distance
     camera.rotation_mode = "QUATERNION"
     camera.rotation_quaternion = rotation
@@ -91,13 +91,13 @@ def _sun(bpy, col, role, label, center, width, direction, color, energy, angle, 
 
 def _daylight(bpy, scene, col, center, width, mode):
     hero = mode == "isometric"
-    _sun(bpy, col, "key", "Geonexis | Soleil", center, width, (0.90, -0.55, 1.40),
+    _sun(bpy, col, "key", "Animatic Studio | Soleil", center, width, (0.90, -0.55, 1.40),
          (1.0, 0.89, 0.73), 2.15 if hero else 1.90, 6 if hero else 8, True)
-    _sun(bpy, col, "fill", "Geonexis | Remplissage", center, width, (-0.85, 0.70, 0.95),
+    _sun(bpy, col, "fill", "Animatic Studio | Remplissage", center, width, (-0.85, 0.70, 0.95),
          (0.63, 0.79, 1.0), 0.52 if hero else 0.70, 18, False)
     world = scene.world
     if world is None or world.get(_ID) != "world" or world.users > 1:
-        world = bpy.data.worlds.new("Geonexis | Ciel clair")
+        world = bpy.data.worlds.new("Animatic Studio | Ciel clair")
         world[_ID] = "world"
         scene.world = world
     world.use_nodes = True

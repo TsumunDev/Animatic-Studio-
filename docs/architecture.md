@@ -46,4 +46,4 @@ code du prototype. `flate2` est la dépendance directe pour la décompression.
 **Critère de comparaison avec MiEx :** même monde, sélection, fidélité,
 politique de grottes, ressources et caméra. Mesurer export et import
 séparément, avec pic RSS et ensemble des fichiers. Les gains mesurés entre
-les deux modes de Geonexis ne sont pas des gains face à MiEx.
+les deux modes de Animatic Studio ne sont pas des gains face à MiEx.

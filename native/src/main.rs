@@ -47,10 +47,12 @@ struct Args {
     studio: bool,
     edit: bool,
     allow_export: bool,
+    background: Option<PathBuf>,
+    episode_work: Option<PathBuf>,
     scene: Option<PathBuf>,
     sectors: Option<PathBuf>,
     world: Option<PathBuf>,
-    geonexis: Option<PathBuf>,
+    engine: Option<PathBuf>,
     blender: Option<PathBuf>,
     python: Option<PathBuf>,
     pipeline: Option<PathBuf>,
@@ -90,6 +92,8 @@ fn parse_args(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<Opti
                 opts.allow_export = true;
                 continue;
             }
+            Some("--background-check") => &mut opts.background,
+            Some("--episode-work") => &mut opts.episode_work,
             Some("--project") => &mut opts.project,
             Some("--client") => &mut opts.client,
             Some("--pack") => {
@@ -99,7 +103,7 @@ fn parse_args(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<Opti
             Some("--scene") => &mut opts.scene,
             Some("--sectors") => &mut opts.sectors,
             Some("--world") => &mut opts.world,
-            Some("--geonexis") => &mut opts.geonexis,
+            Some("--engine" | "--geonexis") => &mut opts.engine,
             Some("--blender") => &mut opts.blender,
             Some("--python") => &mut opts.python,
             Some("--pipeline") => &mut opts.pipeline,
@@ -114,7 +118,16 @@ fn parse_args(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<Opti
             .ok_or_else(|| format!("chemin requis pour {}", k.to_string_lossy()))?;
         *dst = Some(PathBuf::from(value));
     }
-    if (opts.stage && (opts.project.is_none() || opts.mcp || opts.register))
+    if opts.background.is_some() && opts.episode_work.is_some()
+        || (opts.background.is_some() || opts.episode_work.is_some())
+            && (opts.project.is_none()
+                || opts.stage
+                || opts.mcp
+                || opts.register
+                || opts.world.is_some()
+                || opts.scene.is_some()
+                || opts.sectors.is_some())
+        || (opts.stage && (opts.project.is_none() || opts.mcp || opts.register))
         || (opts.mcp && opts.register)
         || (opts.register || opts.mcp) && opts.project.is_none() && !opts.studio
         || opts.studio
@@ -122,7 +135,7 @@ fn parse_args(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<Opti
                 || opts.project.is_some()
                 || opts.edit
                 || opts.allow_export
-                || opts.geonexis.is_some()
+                || opts.engine.is_some()
                 || opts.blender.is_some()
                 || opts.python.is_some()
                 || opts.pipeline.is_some())
@@ -144,7 +157,7 @@ struct PreviewJob {
 }
 
 type TerrainKey = (i32, i32, u8, u8);
-type MapRead = std::sync::Arc<geonexis::terrain::Atlas>;
+type MapRead = std::sync::Arc<animatic_studio_engine::terrain::Atlas>;
 
 enum JobResult {
     Usd(Result<String, String>),
@@ -233,12 +246,13 @@ struct Studio {
     home: studio::home::Home,
     at_home: bool,
     session: studio::Session,
+    projection: Option<studio::projection::Desk>,
     stage: stage::Stage,
     create_at: Option<(PathBuf, PathBuf)>,
     desk: studio::Desk,
     tx: Sender<JobResult>,
     rx: Receiver<JobResult>,
-    atlas: Option<std::sync::Arc<geonexis::terrain::Atlas>>,
+    atlas: Option<std::sync::Arc<animatic_studio_engine::terrain::Atlas>>,
     tools: Option<Tools>,
     args: Args,
     viewport: MapViewport,
@@ -246,7 +260,7 @@ struct Studio {
     world_root: Option<PathBuf>,
     library: studio::Library,
     world_version: Option<String>,
-    level_map: geonexis::world::LevelMap,
+    level_map: animatic_studio_engine::world::LevelMap,
     dimensions: Vec<Dimension>,
     active_dimension: usize,
     revision: u64,
@@ -316,7 +330,7 @@ struct Studio {
     detected_clients: Vec<(String, PathBuf)>,
     open_when_ready: bool,
     progressive: bool,
-    appearance: geonexis::appearance::Appearance,
+    appearance: animatic_studio_engine::appearance::Appearance,
     ray_partition: bool,
     face_fusion: bool,
     no_fusion: String,
@@ -359,7 +373,7 @@ impl Studio {
             _ => None,
         };
         let tools = Tools::discover(
-            args.geonexis.clone(),
+            args.engine.clone(),
             args.blender.clone(),
             args.python.clone(),
             args.pipeline.clone(),
@@ -372,6 +386,7 @@ impl Studio {
         let mut app = Self {
             home: Default::default(),
             session: Default::default(),
+            projection: None,
             at_home: args.project.is_none()
                 && args.scene.is_none()
                 && args.sectors.is_none()
@@ -498,7 +513,7 @@ impl Studio {
     }
 }
 
-const STUDIO_VERSION: &str = "2.1.0-beta";
+const STUDIO_VERSION: &str = "2.5.1-beta";
 fn display_name(path: &Path) -> String {
     path.file_name()
         .unwrap_or(path.as_os_str())
@@ -579,18 +594,36 @@ fn main() -> eframe::Result<()> {
         Ok(Some(args)) => args,
         Ok(None) => {
             println!(
-                "Usage : geonexis-native [--project <dossier> [--stage | --storyboard | --animatic]] [--mcp --studio | --mcp [--edit] [--allow-export] | --register --world <monde> [--client <jar>] [--pack <pack>]] [--scene <fichier.blend>] [--sectors <lot>] [--world <dossier>] [--geonexis <exe>] [--blender <exe>] [--python <exe>] [--pipeline <script>]"
+                "Usage : animatic-studio-native [--project <dossier> [--stage | --storyboard | --animatic]] [--mcp --studio | --mcp [--edit] [--allow-export] | --register --world <monde> [--client <jar>] [--pack <pack>]] [--scene <fichier.blend>] [--sectors <lot>] [--world <dossier>] [--engine <exe>] [--blender <exe>] [--python <exe>] [--pipeline <script>]"
             );
             return Ok(());
         }
         Err(e) => {
-            eprintln!("geonexis-native : {e}");
+            eprintln!("animatic-studio-native : {e}");
             std::process::exit(2);
         }
     };
+    if let Some(job) = args.background.as_ref().or(args.episode_work.as_ref()) {
+        let run = || -> project::R<()> {
+            let root = args.project.as_deref().ok_or("Projet requis.")?;
+            let id = job.to_str().ok_or("Tâche invalide.")?;
+            let tools = Tools::discover(args.engine, args.blender, args.python, args.pipeline)?;
+            let project = project::Project::open(root, tools)?;
+            if args.episode_work.is_some() {
+                project::episode::run(&project, id)
+            } else {
+                project::background::run(&project, id)
+            }
+        };
+        if let Err(error) = run() {
+            eprintln!("Animatic Studio · {error}");
+            std::process::exit(2);
+        }
+        return Ok(());
+    }
     if args.mcp || args.register {
         if let Err(e) = connector::run(&args) {
-            eprintln!("Geonexis · {e}");
+            eprintln!("Animatic Studio · {e}");
             std::process::exit(2)
         }
         return Ok(());
@@ -600,8 +633,10 @@ fn main() -> eframe::Result<()> {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1420.0, 850.0])
             .with_min_inner_size([820.0, 550.0])
-            .with_app_id("Geonexis · Studio natif")
-            .with_title("Animatic Studio   /   2.1.0-beta   /   Accueil"),
+            .with_app_id("Animatic Studio")
+            .with_title(format!(
+                "Animatic Studio   /   {STUDIO_VERSION}   /   Accueil"
+            )),
         ..Default::default()
     };
     eframe::run_native(

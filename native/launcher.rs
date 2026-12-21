@@ -7,7 +7,7 @@ fn main() -> io::Result<()> {
     let own = env::current_exe()?.canonicalize()?;
     let root = own.parent().ok_or(io::ErrorKind::NotFound)?;
     let directory = root.join("releases").join(env!("GX_RELEASE")).join("bin");
-    let app = directory.join("geonexis-native.exe");
+    let app = directory.join("animatic-studio-native.exe");
     if app.canonicalize()? != app || !app.is_file() {
         return Err(io::ErrorKind::InvalidInput.into());
     }

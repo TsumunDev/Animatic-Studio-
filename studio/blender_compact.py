@@ -35,7 +35,7 @@ def array(stream, count, dtype="<f4"):
 
 
 def instancer(collection):
-    tree = bpy.data.node_groups.new("Geonexis | Instances de blocs", "GeometryNodeTree")
+    tree = bpy.data.node_groups.new("Animatic Studio | Instances de blocs", "GeometryNodeTree")
     for direction in ("INPUT", "OUTPUT"):
         tree.interface.new_socket(name="Geometry", in_out=direction, socket_type="NodeSocketGeometry")
     def add(kind, x, y):
@@ -79,10 +79,10 @@ class Builder:
     def __init__(self, palette, origin, foreground):
         self.palette, self.origin, self.foreground = palette, origin, foreground
         self.scene = bpy.context.scene
-        self.groups = [bpy.data.collections.new("Geonexis " + layer) for layer in ("Background", "Foreground")]
+        self.groups = [bpy.data.collections.new("Animatic Studio " + layer) for layer in ("Background", "Foreground")]
         for group in self.groups:
             self.scene.collection.children.link(group)
-        self.library = bpy.data.collections.new("Geonexis | Modèles locaux")
+        self.library = bpy.data.collections.new("Animatic Studio | Modèles locaux")
         self.points = []
         self.tiles = []
         self.meshes = self.vertices = self.stored = self.instances = self.realized = 0
@@ -308,7 +308,7 @@ class Builder:
 
 
 def build(a, folder, anchors):
-    cmd = [a.geonexis, "compact", a.world, *a.bounds, a.side]
+    cmd = [a.engine, "compact", a.world, *a.bounds, a.side]
     if a.rules:
         cmd.extend(pipeline.rule_flags(a.rules))
     if a.y_range:
@@ -404,7 +404,7 @@ def build(a, folder, anchors):
             add_anchors(a, builder.scene, anchors, position, check_active, pack, folder, result)
             if a.entity_models and anchors:
                 bpy.context.view_layer.update()
-                for obj in bpy.data.collections["Geonexis Entities"].objects:
+                for obj in bpy.data.collections["Animatic Studio Entities"].objects:
                     if obj.type == "MESH":
                         for co in obj.bound_box:
                             point = obj.matrix_world @ Vector(co)
@@ -428,7 +428,7 @@ def main():
     parser.add_argument("world", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("bounds", type=int, nargs=4)
-    parser.add_argument("--geonexis", required=True, type=Path)
+    parser.add_argument("--engine", "--geonexis", dest="engine", required=True, type=Path)
     parser.add_argument("--assets", required=True, type=Path)
     parser.add_argument("--pack", type=Path, action="append", default=[])
     parser.add_argument("--scene-preset", choices=("raw","preview","isometric"), default="raw")

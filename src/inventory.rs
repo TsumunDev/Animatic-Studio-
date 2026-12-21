@@ -391,7 +391,9 @@ fn inventory(input: &Path, mut out: impl Write) -> Result<()> {
 
 pub fn run(args: &[OsString]) -> Result<()> {
     if args.len() != 2 || args[0] != "world-info" {
-        return Err("Usage: geonexis world-info <world-or-dimension-or-region-dir>".into());
+        return Err(
+            "Usage: animatic-studio-engine world-info <world-or-dimension-or-region-dir>".into(),
+        );
     }
     inventory(Path::new(&args[1]), BufWriter::new(io::stdout().lock()))
 }

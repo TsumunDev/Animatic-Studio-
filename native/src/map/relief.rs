@@ -1,5 +1,5 @@
 //! Display colours only. Never change the height, biome or exported material.
-use geonexis::terrain::Cell;
+use animatic_studio_engine::terrain::Cell;
 
 /// Replace the neutral map tint with the same water colour as the compact
 /// shader. Preserve texture brightness and darken deep columns on the map.

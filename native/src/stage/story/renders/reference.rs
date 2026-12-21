@@ -2,6 +2,7 @@
 mod colour;
 mod sequence;
 use colour::Media;
+pub(in crate::stage::story) use sequence::ReturnDesk;
 pub(super) use sequence::Scans;
 #[cfg(test)]
 mod tests;
@@ -19,13 +20,13 @@ const STALE: &str = "Retour périmé";
 type Hash = [u8; 32];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) struct Proof {
+pub(in crate::stage::story) struct Proof {
     pub(super) digest: Hash,
     modified: SystemTime,
     bytes: u64,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Stamp {
     version: u8,
@@ -232,7 +233,7 @@ impl Board {
         src.validate()?;
         let key = binding(&self.doc, shot, src)?;
         let bytes = read_png(&p.root, &src.frame_path(0)?)?;
-        let (_, size) = decode_png(&bytes)?;
+        let (_, size) = resource_png(&bytes)?;
         if (size.x - size.y * shot.camera.view.aspect).abs() > 1. {
             return Err("Le format de l’image ne correspond pas au cadrage du plan.".into());
         }
@@ -341,5 +342,46 @@ impl Renders {
     }
     pub(in crate::stage::story) fn recheck(&mut self) {
         self.clear();
+    }
+}
+
+pub(in crate::stage::story) enum PanelInput {
+    Stage,
+    Pending,
+    File(PathBuf, Option<Proof>),
+}
+impl PanelInput {
+    pub(in crate::stage::story) fn load(self, root: &Path) -> Result<Pixels, String> {
+        match self {
+            Self::File(path, proof) => decode(root, &path, proof),
+            _ => Err("Image de planche indisponible.".into()),
+        }
+    }
+}
+impl Renders {
+    pub(in crate::stage::story) fn panel_input(
+        &mut self,
+        root: &Path,
+        doc: &Document,
+        panel: super::super::board_view::Panel,
+    ) -> Result<PanelInput, String> {
+        let shot = &doc.cut.shots[panel.shot];
+        if let Some(src) = super::super::board_view::reference(shot, panel) {
+            return Ok(PanelInput::File(src.frame_path(0)?, None));
+        }
+        let Some(src) = &shot.source else {
+            return Ok(PanelInput::Stage);
+        };
+        let offset = panel.local.checked_add(shot.trim).ok_or(OUTSIDE_SEQUENCE)?;
+        let proof = if src.frames.is_some() {
+            match self.sequence_state(root, doc, panel.shot, offset)? {
+                sequence::State::Pending => return Ok(PanelInput::Pending),
+                sequence::State::Legacy => None,
+                sequence::State::Verified(pair) => pair[0],
+            }
+        } else {
+            self.checks.check(root, doc, panel.shot)?
+        };
+        Ok(PanelInput::File(src.frame_path(offset)?, proof))
     }
 }

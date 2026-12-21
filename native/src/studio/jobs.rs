@@ -48,7 +48,7 @@ impl Studio {
 
     pub(super) fn discover(&mut self, ctx: &egui::Context) {
         match Tools::discover(
-            self.args.geonexis.clone(),
+            self.args.engine.clone(),
             self.args.blender.clone(),
             self.args.python.clone(),
             self.args.pipeline.clone(),
@@ -65,7 +65,7 @@ impl Studio {
 
     pub(crate) fn use_world(&mut self, path: PathBuf, ctx: &egui::Context) {
         let Some(tools) = self.tools.clone() else {
-            self.notice = Notice::error("Choisis le moteur Geonexis dans Outils.");
+            self.notice = Notice::error("Choisis le moteur Animatic Studio dans Outils.");
             return;
         };
         self.revision = self.revision.wrapping_add(1);
@@ -114,9 +114,9 @@ impl Studio {
         self.filters.clear_regions();
         self.filters.origin = None;
         self.world = Some(dim.region_dir.clone());
-        self.atlas = Some(std::sync::Arc::new(geonexis::terrain::Atlas::new(
-            dim.region_dir.clone(),
-        )));
+        self.atlas = Some(std::sync::Arc::new(
+            animatic_studio_engine::terrain::Atlas::new(dim.region_dir.clone()),
+        ));
         self.foreground.clear();
         self.editing_fg = false;
         self.desired = None;

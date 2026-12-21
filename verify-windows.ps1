@@ -4,12 +4,12 @@ param([string]$ToolRoot)
 
 $ErrorActionPreference = 'Stop'
 Push-Location -LiteralPath $PSScriptRoot
-$settings = 'CARGO_HOME','RUSTUP_HOME','CARGO_TARGET_DIR','PATH','RUSTFLAGS','LIBRARY_PATH','CARGO_NET_OFFLINE','GEONEXIS_PROFILE'
+$settings = 'CARGO_HOME','RUSTUP_HOME','CARGO_TARGET_DIR','PATH','RUSTFLAGS','LIBRARY_PATH','CARGO_NET_OFFLINE','ANIMATIC_STUDIO_PROFILE'
 $prior = @{}
 foreach ($key in $settings) { $prior[$key] = [Environment]::GetEnvironmentVariable($key) }
 try {
-    $env:GEONEXIS_PROFILE = Join-Path $PSScriptRoot ('target/verify-' + [Guid]::NewGuid().ToString('N'))
-    [IO.Directory]::CreateDirectory($env:GEONEXIS_PROFILE) | Out-Null
+    $env:ANIMATIC_STUDIO_PROFILE = Join-Path $PSScriptRoot ('target/verify-' + [Guid]::NewGuid().ToString('N'))
+    [IO.Directory]::CreateDirectory($env:ANIMATIC_STUDIO_PROFILE) | Out-Null
     if ($ToolRoot) {
         $root = (Resolve-Path -LiteralPath $ToolRoot).Path
         $env:CARGO_HOME = Join-Path $root 'cargo'

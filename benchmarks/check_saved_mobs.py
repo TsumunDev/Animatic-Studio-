@@ -12,7 +12,7 @@ TYPES = "cow,pig,sheep,chicken,zombie,skeleton,creeper,spider,enderman"
 CHECK = """
 import bpy
 scene = bpy.context.scene
-group = scene.collection.children["Geonexis Entities"]
+group = (scene.collection.children.get("Animatic Studio Entities") or scene.collection.children["Geonexis Entities"])
 rigs = [o for o in group.objects if o.type == "ARMATURE"]
 assert not bpy.data.texts
 assert len(rigs) == scene["geonexis_entity_models"] > 0

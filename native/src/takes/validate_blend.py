@@ -28,7 +28,7 @@ check_active()
 scene = bpy.context.scene
 if ("FINISHED" not in status or scene is None or scene.get("geonexis_compact") != 1
         or bpy.data.libraries or not bpy.data.meshes):
-    raise RuntimeError("La prise ne contient pas une scène Geonexis compacte autonome.")
+    raise RuntimeError("La prise ne contient pas une scène Animatic Studio compacte autonome.")
 if any(image.source in {"FILE", "MOVIE", "SEQUENCE", "TILED"} and not image.packed_file
        for image in bpy.data.images):
     raise RuntimeError("La prise référence une image externe.")

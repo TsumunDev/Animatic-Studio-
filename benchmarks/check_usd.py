@@ -1,4 +1,4 @@
-"""Verify a relocated Geonexis USD family through OpenUSD and Blender's importer."""
+"""Verify a relocated Animatic Studio USD family through OpenUSD and Blender's importer."""
 import argparse
 import hashlib
 import json
@@ -43,8 +43,9 @@ def verify(directory, source=None):
     assert str(stage.GetDefaultPrim().GetPath()) == "/Geonexis"
     assert UsdGeom.GetStageUpAxis(stage) == "Z"
     assert UsdGeom.GetStageMetersPerUnit(stage) == 1.0
-    assert stage.GetPrimAtPath("/Geonexis/Geonexis_Foreground")
-    assert stage.GetPrimAtPath("/Geonexis/Geonexis_Background")
+    root = stage.GetDefaultPrim()
+    for layer in ("Foreground", "Background"):
+        assert root.GetChild(f"Animatic_Studio_{layer}") or root.GetChild(f"Geonexis_{layer}")
     assert sum(prim.IsInstance() for prim in stage.Traverse()) == info["instances"]
     assert sum(prim.IsA(UsdShade.Material) for prim in stage.Traverse()) > 0
     t = Usd.TimeCode(info["timeline"]["start"]) if info["animation"] else Usd.TimeCode.Default()

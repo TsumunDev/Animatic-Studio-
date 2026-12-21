@@ -13,11 +13,13 @@ pub(super) use turntable::Turntable;
 mod tests;
 
 pub(super) use catalog::Catalog;
+pub(crate) use folder::reveal as reveal_resource;
 pub(super) use folder::{Folder, LocalModel};
 use images::Image;
 pub(super) use motion::Playback;
 use motion::{Channel, Clip};
 pub(super) use replacement::Replacement;
+pub(crate) use source::local_path as local_resource_path;
 use surfaces::Quad;
 
 use super::models::{Bone, Cube, Model};

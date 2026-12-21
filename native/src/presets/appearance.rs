@@ -1,5 +1,5 @@
 use super::{Map, Value};
-use geonexis::appearance::Appearance;
+use animatic_studio_engine::appearance::Appearance;
 const KEYS: &[(&str, &str)] = &[
     ("forceDoubleSidedOnEverything", "double_sided"),
     ("preventZFighting", "prevent_z_fighting"),

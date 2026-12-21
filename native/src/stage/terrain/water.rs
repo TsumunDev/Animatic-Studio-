@@ -1,6 +1,6 @@
 //! Neighbour-aware fluid strips. Geometry, picking and inspection share the same height.
 use super::{Mesh, Palette, Shape, Volume, slabs, steps};
-use geonexis::mesh::Block;
+use animatic_studio_engine::mesh::Block;
 
 pub(super) fn height(level: u8, above: bool) -> f32 {
     if above {

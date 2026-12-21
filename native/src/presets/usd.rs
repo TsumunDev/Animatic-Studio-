@@ -11,7 +11,7 @@ pub(super) fn restore(root: &Map<String, Value>) -> Result<NamedPreset, String> 
         .and_then(Value::as_str)
         .filter(|s| s.len() <= 8192)
         .ok_or(
-            "Cette scène ne contient pas les options de reprise. Réexporte avec Geonexis 0.9.2.",
+            "Cette scène ne contient pas les options de reprise. Réexporte avec Animatic Studio 0.9.2.",
         )?;
     let mut preset: Preset =
         serde_json::from_str(replay).map_err(|_| "Réglages de reprise USD illisibles.")?;
@@ -52,7 +52,7 @@ pub(super) fn restore(root: &Map<String, Value>) -> Result<NamedPreset, String> 
             .map_err(|_| "Apparence USD inconnue.")?,
     });
     validate(&preset)?;
-    Ok(NamedPreset{name:"Geonexis · reprise USD".into(),loaded:LoadedPreset{
+    Ok(NamedPreset{name:"Animatic Studio · reprise USD".into(),loaded:LoadedPreset{
         preset,warnings:vec!["Vérifie le monde, le JAR et l’ordre des packs. Aucun chemin externe n’est importé.".into()]
     }})
 }
