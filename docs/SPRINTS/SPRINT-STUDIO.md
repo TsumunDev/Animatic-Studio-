@@ -101,7 +101,7 @@ The 1.5.2 catalogue reads a source up to 24 MiB with at most 256 clip entries. T
 
 ## Version delivery
 
-**21 December 2026.** The [version sheets](README.md#version-plan) specify the delivery order for this studio sprint. A–I below remain the common engineering and acceptance contracts. The [roadmap](../feuille-de-route-java.md#versions-through-20) lists dependencies. Reconcile Poursuite against the [shared record](../HANDOFF/1.8.0.md), then start the first unresolved result. The creative exercise is a test case and does not determine the series location or story.
+The [version sheets](README.md#version-plan) specify the delivery order from the 2.0 rehearsal through the later betas. A–I below remain the common engineering and acceptance contracts. The [roadmap](../feuille-de-route-java.md#after-20) links delivery groups and audits. Consult the current [version handoff](../HANDOFF/README.md) to identify the first unresolved result and retain earlier proofs as regression evidence. The creative exercise is a test case and does not determine the series location or story.
 
 | Question before writing | Rule for every sheet |
 |---|---|
@@ -109,18 +109,26 @@ The 1.5.2 catalogue reads a source up to 24 MiB with at most 256 clip entries. T
 | What is the smallest useful result? | Deliver the first ordinary director action through the real desktop with a reversible outcome. Keep optional detail collapsed. Commands in the sheets are proposed French labels unless the current UI confirms them |
 | What must survive? | Separate profile preferences, project decisions, derived caches and immutable approved transfers. Preserve stable identities. Absolute frame intervals use [start,end), with a distinct clock for actor clips and source trims |
 | What happens on a bad input? | Bound files and queues. Validate external data, identifiers, destination and revision at the point of effect. Preview the impact, cancel without partial writes and preserve the last good revision. Never interpret media as commands |
-| What does passing mean? | Exercise success, refusal, cancellation, repeat, undo and reopen where applicable. Record observed evidence, scope, limitations and the next human test in the existing version handoff. A plan or empty checkbox establishes no implementation status |
+| What does passing mean? | Exercise success, refusal, cancellation, repeat, undo and reopen where applicable. Record observed evidence, scope and limitations in the existing version handoff. Ask the director only for decisions or observations the implementing agent cannot make in the available environment |
 | When can work continue? | During authorized development, move to independent work after local checks without a version-by-version approval pause. Keep the specific blocked dependency open. A director decision, acceptance and release publication remain separate |
 
 **Release priorities.** Protect the original sources and accepted work first. Fix defects that change framing, character identity, motion or timing next. Preserve the shortest map → situation → shot → animatic → Blender route. Add advanced controls progressively. When scope conflicts, defer optional integrations and unobserved variants before compromising a required shot. Record a concrete reason for any deferral.
 
 ## Execution rules
 
-Work in the version order above and consult every affected section. Each section ends in a visible result and a repeatable scenario. Deliver small changes through the existing desktop entry, then expose the same operation through a scoped API when justified. A section can contain multiple sessions. Record checks in the current handoff. A local pass leaves the relevant human trial open. If a third-party application is missing, qualify the native side on a fixture and identify exactly which external step is still open.
+Work in the version order above and consult every affected section. Each section ends in a visible result and a repeatable scenario. Deliver through the existing desktop entry and expose the same operation through a scoped API when justified. Where the intended workflow is background work, verify the saved operation, restart and desktop review as part of the same slice. Record checks in the current handoff. If a third-party application is missing, qualify the native side on a fixture and identify exactly which external step is still open.
 
 Use the existing project formats where possible. New records need a version, bounded inputs, an owner, an older-fixture test, failure handling and a rollback path before any migration. Keep user preferences separate from creative settings. Preserve older projects by testing migrations on copies. No silent upgrades of the only working copy.
 
+### Interaction consistency
+
+A new action starts from the relevant project, scene, shot, actor or resource already selected. Reuse its existing inspector, menu, timeline or review surface when it can carry the action. Keep labels and states consistent wherever the same operation appears. A new permanent control or panel needs a concrete reason tied to the normal workflow. Put specialist adjustments where the selected item makes their use clear.
+
+Simple and advanced controls use the same project data, operation, progress and undo. When testing a sprint, run one complete workflow across the affected views and reopen it. Verify that selection and context survive the transitions, that an existing action has a single clear meaning, and that multiple entry points reach the same result.
+
 ## A. Project library and daily interaction
+
+The [Home and stage entry sprint](2.0/HOME-AND-STAGE.md) holds the director's current decisions on the two home sections, the direct stage creation flow and the terminology around locations, takes and Blender.
 
 **First increment • 1.4.2.** The thumbnail, text, controls and large resume card share right-click actions. The small card also has a visible **…** entry. Open or locate, pin or unpin, copy path, rename the display label, and remove from the library with confirmation. A label change must not rename a project directory. A removal must never delete files. A hidden built-in demo can be restored. An unrelated refresh cannot resurrect a removed project merely because it was active.
 
@@ -164,6 +172,8 @@ Use the existing project formats where possible. New records need a version, bou
 
 ### Current server and proposed operations
 
+The [background-work audit](2.0/BACKGROUND-WORK.md#what-exists-today) records the verified distinction between the live connector, project-bound process and current export worker. Its [proposed job model](2.0/BACKGROUND-WORK.md#proposed-project-and-worker-model) owns the closed-window and restart requirements. Use it for current capability and release claims.
+
 The [stdio contract](../utilisation.md#local-connector) starts with one trusted project. Its seven default tools are `project_state`, `map`, `location`, `search`, `adjacent`, `plan` and `scene_context`. The `--edit` flag adds `propose`, `draft`, `save_location` and `propose_camera`. The separate `--allow-export` flag adds `export`, `progress` and `cancel`. Two local clients exercised the saved/live distinction, stale requests and deduplication. The desktop owns comparison, acceptance, rejection and undo. At frame 26 the second client observed the desktop preview, accept and undo for camera 9 with the playhead unchanged. Run the full host exercise below. Extended dependency checks and reviewed pose proposals are next. The table describes target capabilities, not additional registered tools.
 
 | Proposed operation | Required result | Write rule |
@@ -179,7 +189,7 @@ The [stdio contract](../utilisation.md#local-connector) starts with one trusted 
 ### Interaction and safety
 
 - Treat “here” as a specific selection and revision. Expose both the director's free view and monitored camera. Keep the agent's inspection camera independent. **Show me** presents a proposal. Optional follow stops at the first user navigation.
-- A minimal first implementation should publish a bounded read-only context from the open studio with a session ID and freshness indicator. In a closed studio the server reads the last saved record explicitly. Do not infer unsaved state from a stale file. Decide how to mediate multiple open windows before allowing writes.
+- Open-stage inspection uses the current share and freshness indicator. A project-bound background task uses an explicit saved revision and its own authority. An old viewport snapshot cannot authorize a draft operation after closing. Multiple windows or revisions require an unambiguous project, scene and source revision before application.
 - Compare project identity, scope, expected revision and affected object IDs at application time. A stale write returns a conflict with enough information to refresh. Never retry a mutation blind. Undo one accepted proposal as a single operation. Preserve director edits on disconnect.
 - Provide a small connection drawer with local session name, project, granted operations, last activity, job and disconnect status. The green dot reports an initialized connection. The declared client name is not proof of identity.
 - Use Codex as the first cross-tool orchestrator. Let Geonexis expose registered records and narrow jobs. Call each application's own verified MCP or CLI through the host. A native multi-server client inside Geonexis is an open architecture question. Avoid a general command relay, unrestricted file reads, script execution from models, automatic network listeners or desktop input.
@@ -271,9 +281,9 @@ This timeline answers “What happens at this frame?” It needs enough editing 
 - Retain earlier accepted revisions. Show what changed after a pack, world or adjacent crop changes. Rebase disjoint cells, show conflicting cells and permit a manual choice. Keep location identity stable across moved projects. Do not equate “last exported” with “approved”.
 - Replace the whole-preview Blender override with changed sections or a specific patch once the surface comparison proves equivalent geometry. Hide only superseded originals in a new copy. Keep unrelated production work visible.
 
-**J40 • Welt / WorldPainter** • The original spoken name “Wild” is interpreted as Welt because that is the existing terrain bridge. Confirm terminology before committing to a second product. Use the [manual route](../../integrations/welt/README.md) first. On trusted fixtures export two adjacent 128 × 128 block tiles across zero separately and together. Compare shared heights, water, trees, biome and Java data version. Check generation margin, a sub-tile crop, cancellation, an occupied destination and a missing tile.
+**J40 • Integrated Welt editing.** [Welt in Carte](2.0/WELT-IN-CARTE.md) owns the optional Welt mode in **Carte**. Use the [existing manual exchange](../../integrations/welt/README.md) as a qualification reference. On trusted fixtures export two adjacent 128 × 128 block tiles across zero separately and together. Compare shared heights, water, trees, biomes and Java data version. Check generation margin, a sub-tile crop, cancellation, an occupied destination and a missing tile.
 
-Choose after the trial. Keep the external editor for broad world creation if the handoff is adequate. Evaluate a versioned external worker for repetitive masked operations only if the editor exposes the necessary controls. Keep scene dressing in Rust. Reusing external code or embedding an editor needs a separate compatibility, distribution and maintenance decision. Existing worlds must remain fully usable without Welt.
+The [world and scene coverage sprint](2.0/WORLD-AND-SCENE-COVERAGE.md#director-decisions) defines the director's priority for terrain edits and the refresh policy for existing shots. Qualify the integrated operation against the comparison baseline before choosing wider terrain capabilities. Verify compatibility, distribution and maintenance for the chosen integration. Keep normal Java world use independent of the optional editing mode.
 
 **Pass** • Revisit the same river after restarting. Extend east with an explicit one-chunk overlap. A tree at the seam appears once in the combined set. Its coordinates agree in both cameras and the next Blender transfer. A new bank version can coexist with the earlier approved one.
 
@@ -354,7 +364,7 @@ The director approved the overall roadmap and the simple animatic workflow. Keep
 | What is the correct appearance? | Java client plus selected pack order, judged from the shot camera | An intentional art-direction override needs its own named reference |
 | How are models shared? | Versioned local shelf with per-instance pins, trusted source link | Repeated imports across episodes warrant a separately managed master shelf |
 | What can be automated in acting? | Manual poses, targets and contact hints before automatic solving | Contact errors remain frequent on actual production walks |
-| What does “Wild” refer to? | Treat it provisionally as Welt, complete the manual tile test | The director identifies a different tool or wants original terrain authoring inside Geonexis |
+| How is terrain edited? | Welt editing inside **Carte**, with the director as primary builder | Qualify integrated editing against the existing Welt tile exercise and demonstrate a vegetation brush for a special episode |
 | Who owns a manually edited Blender set? | Blender owns creative edits, updates arrive as candidate copies | Stable object IDs and conflict tests prove safe selective replacement |
 | What does “delete” mean? | Remove from personal library. Keep files intact | A separate managed archive or OS recycle action has explicit scope, preview and restore |
 | How do we distribute it? | Local Windows builds with user-provided resources | A friend needs a portable install with asset setup, fonts, licenses and first-run checks |
@@ -375,4 +385,4 @@ Preserve the historical [Java checklist](../feuille-de-route-java.md#suivi-des-f
 
 For each increment record the dataset, build, active entry, expected result, observed result, exclusions, costs and next unresolved failure in [HANDOFF](../HANDOFF/README.md). Run formatting, checks, strict Clippy, tests and a release build for both manifests after code changes. Run relevant opt-in fixtures, Python and Blender checks where the bridge changes. Open the installed package without source overrides. Verify shortcuts, documentation links and diff integrity. Keep the current Windows studio, previous working studio and Java baseline. Never put private worlds, client assets, generated demos or build products into Git.
 
-The first human acceptance run should cover the home actions, correct recovery of a previously edited scene, two camera proposals, a changed Blockbench model, one brush action, the cut at seven seconds, a protected manual Blender light and the returned preview. A desktop build passing automated tests is a candidate for this run. Record failures with project, revision, frame, selected item, expected and actual image, and a sanitized local diagnostic. No automatic push, publication or global MCP registration.
+The implementing agent runs the relevant rehearsal in the packaged desktop app following [the repository delivery rules](../../AGENTS.md#own-verification-through-delivery). Exercise home actions, recovery of a previously edited scene, a camera conflict, a changed Blockbench model, one brush action, the cut at seven seconds, a protected manual Blender light and a returned preview when qualifying the full workflow. Record failures with project, revision, frame, selected item, expected and actual image, and a sanitized local diagnostic. Fix defects, rerun affected steps and hand over the qualified build with evidence. Reserve the director's review for artistic decisions or a specific observation the agent demonstrably cannot perform.

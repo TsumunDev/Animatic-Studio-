@@ -1,14 +1,14 @@
-# Geonexis · Sprint guide
+# Animatic Studio · Sprint guide
 
-**Active work · 2.0.0-beta Répétition générale.** [Audit and acceptance](../HANDOFF/2.0.0-beta.md) · [Development workflow](DEVELOPMENT.md) · [Design cases](BRAINSTORM-2.0.md). The director approved the direction. Each milestone still requires evidence and human review.
+**Next proposed sprint · [2.1.0-beta · Accueil](2.0/HOME-AND-STAGE.md).** [Rehearsal beta evidence](../HANDOFF/2.0.0-beta.md) · [Development workflow](DEVELOPMENT.md) · [Design cases](BRAINSTORM-2.0.md).
 
 The [complete studio sprint](SPRINT-STUDIO.md) is the single working specification. Read it in full before development. The [roadmap](../feuille-de-route-java.md#current-studio-order) sets priority. The [version records](../HANDOFF/README.md#find-the-right-record) contain observations, test commands and exceptions. Use this index to jump to the owner of a decision.
 
 ## Version plan
 
-**Current phase · Beta 2.0.** The next numbered milestones remain beta. [Release qualification](2.0/2.0.0.md) begins when the director chooses the release scope.
+**Current phase · Beta 2.0.** The table below assigns planned beta versions. The published rehearsal label and package remain the baseline. [Release qualification](2.0/2.0.0.md) begins when the director chooses the release scope.
 
-**21 December 2026.** The shared [studio specification](SPRINT-STUDIO.md#version-delivery) defines the product rules. These sheets divide the same work by version and replace the old tentative numbering. Read the current [evidence](../HANDOFF/README.md) before allocating work. 1.8.1 belongs to Poursuite. The four local candidates have separate test records. Physical and visual acceptance remains open. The next planned product increment is Découpage. A later patch may change the package number without changing the director’s outcome.
+The shared [studio specification](SPRINT-STUDIO.md#version-delivery) defines the product rules. Read the current [evidence](../HANDOFF/README.md) before allocating work. The 1.8 and 1.9 sheets preserve the earlier scope and outstanding checks. The rehearsal beta is delivered. Home and stage entry is the next product increment. The version labels below are proposed planning targets. The current qualification checklist applies across all increments, and each actual package number is confirmed from the installed baseline before building.
 
 | Sprint | Axes | First useful result | Exit test |
 |---|---|---|---|
@@ -24,9 +24,66 @@ The [complete studio sprint](SPRINT-STUDIO.md) is the single working specificati
 | [1.9.4 · Robustesse](2.0/1.9.4.md) | A–I | Recover safely on a large Windows project | Interrupt work, restore a verified revision and use the previous package. |
 | [2.0.0-beta · Répétition générale](2.0/2.0.0-beta.md) | A–I | Direct a complete practice sequence | Run one continuous six-shot production and record director feedback. |
 
+### 2.1 · Daily studio
+
+| Sprint | Axes | Builds on | Demonstrable result |
+|---|---|---|---|
+| [2.1.0-beta · Accueil](2.0/HOME-AND-STAGE.md) | A · H | 2.0.0-beta | Create and resume a native stage from a new world. |
+| [2.1.1-beta · Atelier](2.0/WORKSPACE-AND-RESOURCES.md) | A · D · E · F | 2.1.0 | Add a real actor, find its source and recover a customized workspace. |
+| [2.1.2-beta · Fidélité](2.0/JAVA-FIDELITY-AND-COQUELICOT.md) | C · H | 2.1.0 | Match Minecraft Java in the live stage and animatic, then verify the separate Coquelicot finish in Blender. |
+
+### 2.2 · Scene direction
+
+| Sprint | Axes | Builds on | Demonstrable result |
+|---|---|---|---|
+| [2.2.0-beta · Animatique](2.0/STORYBOARD-AND-ANIMATIC.md) | D · E · F | 2.1.1 and 2.1.2 | Cut across one continuous performance with matching sound, timing and scene state. |
+| [2.2.1-beta · Plateau et Blender](2.0/STAGE-AND-BLENDER.md) | D · H | 2.2.0 | Open the correct frame and preserve the original Blender work through a verified camera update. |
+| [2.2.2-beta · Réalisation](2.0/DIRECTING-AND-COVERAGE.md) | D · F | 2.2.0 | Build editable camera coverage from written staging instructions. |
+| [2.2.3-beta · Jeu](2.0/ACTING-AND-MOTION.md) | D · E · F | 2.2.0 and 2.2.2 | Direct a path, reaction and handoff across cuts with one scene clock. |
+| [2.2.4-beta · Revue Codex](2.0/CODEX-REVIEW.md) | B · F | 2.2.0 and 2.2.2 | Receive and review a complete playable single-scene proposal under scoped sharing. |
+| [2.2.5-beta · Arrière-plan](2.0/BACKGROUND-WORK.md) | A · B · F · H | 2.2.4 | Prepare a scoped scene draft with the window closed and rediscover the same verified local job after a client restart. |
+
+### 2.3 · Episode geography and boards
+
+| Sprint | Axes | Builds on | Demonstrable result |
+|---|---|---|---|
+| [2.3.0-beta · Décor](2.0/WORLD-AND-SCENE-COVERAGE.md) | G · H | 2.1.0, 2.1.2 and 2.2.1 | Trace episode routes on the canonical map and restore a scene-sized Blender set. |
+| [2.3.1-beta · Planches](2.0/STORYBOARD-BOARDS.md) | F · I | 2.2.0 | Share a clean storyboard image using the board’s selected layout. |
+
+### 2.4 · Tool integration
+
+| Sprint | Axes | Builds on | Demonstrable result |
+|---|---|---|---|
+| [2.4.0-beta · Passerelles](2.0/TOOL-BRIDGES.md) | E · H · I | 2.2.1 and 2.2.3 | Preserve authored motion through one Blender production rig, return its verified preview and test a selective library update. |
+| [2.4.1-beta · Welt](2.0/WELT-IN-CARTE.md) | G · H | 2.3.0 and its two-tile qualification reference | Qualify terrain editing in Carte from a Java world and a WorldPainter project. Track further parity by tool family. |
+
+### 2.5 · Episode drafting and review
+
+| Sprint | Axes | Builds on | Demonstrable result |
+|---|---|---|---|
+| [2.5.0-beta · Orchestre](2.0/EPISODE-ORCHESTRATION.md) | B · F · H | 2.2.5 and 2.3.0 | Hand off the script once, follow live or background progress and review the complete episode. |
+| [2.5.1-beta · Projection](2.0/SCREENING-AND-ALTERNATIVES.md) | B · D · F | 2.5.0 | Review a whole episode, compare a variation and keep one decision across a recut. |
+
+### 2.6 · Continuity and production
+
+| Sprint | Axes | Builds on | Demonstrable result |
+|---|---|---|---|
+| [2.6.0-beta · Continuité](2.0/STORY-CONTINUITY.md) | B · E · G | 2.3.0 and 2.5.1 | Carry accepted state through a flashback and parallel action. |
+| [2.6.1-beta · Production](2.0/PRODUCTION-AND-PORTABILITY.md) | A · E · G · H | 2.1.1, 2.4.0 and 2.5.1 | Relink a library once and reopen a portable episode against the same approved edit. |
+
+### 3.0 · Series
+
+| Sprint | Axes | Builds on | Demonstrable result |
+|---|---|---|---|
+| [3.0.0-beta · Série](2.0/SERIES-AND-ARCS.md) | A · B · F · G · H | 2.5.1, 2.6.0 and 2.6.1 | Review connected seasons on the same map and retain the standalone workflow. |
+
 **How to read a sheet.** The first demonstrable action comes before advanced controls. Open boxes are work or qualification to reconcile with the version record. Existing behavior needs a regression check when affected, not a second implementation. Use the same handoff for results and open director checks. No checklist is a release announcement.
 
 **Dependencies.** Test the Blender copy and offline workflow from the first changed shot. Shape and surface queries feed both acting and camera warnings. Keep action ownership explicit before offering grouped edits. A revised location and a reviewed camera are the inputs to Production. Rehearse recovery throughout. A missing optional application defers that recipient’s proof only.
+
+**Completing a sprint.** The individual sheet owns scope, the normal user route and its failure cases. The agent proves the result on the installed build or clearly records a pending check in the version handoff. A connector route is qualified after the intended client can discover and execute it in the stated mode on a representative project, including recovery where relevant. Use the [integration matrix](2.0/TOOL-BRIDGES.md#integration-audit) to track the file and tool paths independently.
+
+**Qualifying the sequence.** The [cumulative rehearsal plan](../feuille-de-route-java.md#cumulative-rehearsal-plan) says what each group of sprints hands to the next. Keep an earlier passing artifact and rerun the pathways affected by new behaviour. This carries the same project from opening a world through a verified delivery and gives each beta an observable result.
 
 ## Product areas
 
